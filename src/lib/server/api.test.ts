@@ -4,6 +4,7 @@ import {
   ensureRequestId,
   getCityHome,
   getListing,
+  getSimilar,
   getSitemapBuckets,
   getPlace,
   requestIdFrom,
@@ -188,5 +189,23 @@ describe("hub getters (FE1-05)", () => {
     const buckets = await getSitemapBuckets();
     expect(buckets.map((x) => x.citySlug)).toEqual(["pune", "goa"]);
     expect(String(fetchMock.mock.calls[1][0])).toBe("http://api.test/api/v1/seo/sitemap/buckets?after=c%2F1");
+  });
+});
+
+describe("getSimilar (FE1-11)", () => {
+  it("asks for 8 similar homes with a 1 s budget, and skips non-ids", async () => {
+    fetchMock.mockResolvedValue(json(200, [{ id: "a" }]));
+    const id = "926C77AA-7754-498B-AECB-9AE8EFF2045C";
+    expect(await getSimilar(id)).toEqual([{ id: "a" }]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "http://api.test/api/v1/properties/926c77aa-7754-498b-aecb-9ae8eff2045c/similar?size=8",
+    );
+    expect(await getSimilar("../x")).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("throws on an upstream failure so the rail is left out", async () => {
+    fetchMock.mockResolvedValue(json(500, {}));
+    await expect(getSimilar("926c77aa-7754-498b-aecb-9ae8eff2045c")).rejects.toBeInstanceOf(UpstreamError);
   });
 });

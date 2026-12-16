@@ -2,7 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 
-import type { SearchCriteria } from "@/lib/api/types";
+import type { PropertySummary, SearchCriteria } from "@/lib/api/types";
 import type {
   PlaceCity,
   PlaceResolve,
@@ -13,6 +13,7 @@ import type {
   SitemapBucketsPage,
   SitemapListingIndex,
   SitemapListingShard,
+  SeoPropertySummary,
 } from "@/lib/api/types-seo";
 import { criteriaToSearchParams } from "@/lib/search-params";
 
@@ -224,4 +225,23 @@ export const getSitemapListingIndex = cache(
 export const getSitemapListingShard = cache((shard: number): Promise<Fetched<SitemapListingShard>> => {
   if (!Number.isInteger(shard) || shard < 0) return Promise.resolve(NOT_FOUND);
   return serverGet<SitemapListingShard>(`/api/v1/seo/sitemap/listings/${shard}`, { revalidate: 900, tags: ["sitemap"] });
+});
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The similar-homes budget: the rail is below the fold and optional (FE1-11). */
+export const SIMILAR_TIMEOUT_MS = 1000;
+
+/**
+ * Similar homes for a listing (BE2-17): ACTIVE, same city and listing type,
+ * never the listing itself. `[]` for an unknown listing; throws on failure or
+ * after 1 s, and the rail then simply isn't shown.
+ */
+export const getSimilar = cache(async (listingId: string): Promise<SeoPropertySummary[]> => {
+  if (!UUID.test(listingId)) return [];
+  const result = await serverGet<(PropertySummary & SeoPropertySummary)[]>(
+    `/api/v1/properties/${listingId.toLowerCase()}/similar?size=8`,
+    { revalidate: 300, tags: [`similar:${listingId.toLowerCase()}`], timeoutMs: SIMILAR_TIMEOUT_MS },
+  );
+  return result.ok && Array.isArray(result.data) ? result.data : [];
 });

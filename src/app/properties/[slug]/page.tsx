@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { MapPin } from "lucide-react";
 
@@ -12,6 +13,7 @@ import {
   ListingStickyContactBar,
 } from "@/components/listing/listing-contact-islands";
 import { ListingViewBeacon } from "@/components/listing/listing-view-beacon";
+import { SimilarRail } from "@/components/listing/similar-rail";
 import { Specs } from "@/components/listing/specs";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ShortlistButton } from "@/components/shortlist-button";
@@ -265,6 +267,10 @@ export default async function ListingPage({ params }: { params: Params }) {
           </div>
         </aside>
       </div>
+
+      <Suspense fallback={null}>
+        <SimilarRail listing={listing} />
+      </Suspense>
 
       <ListingStickyContactBar listing={contactListing} />
       <ListingViewBeacon listingId={listing.id} params={analytics} />

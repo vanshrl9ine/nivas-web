@@ -113,7 +113,7 @@ export function register(router, { startedAt }) {
     return ok({
       named: Object.fromEntries(Object.entries(NAMED).map(([name, ref]) => [name, listing(ref)])),
       listings: state.listings.map((l) => ({ ...listing(l.ref), citySlug: l.citySlug, localitySlug: l.localitySlug, listingType: l.listingType, propertyType: l.propertyType, bedrooms: l.bedrooms, ownerKey: l.ownerKey })),
-      accounts: state.users.map((u) => ({ key: u.key, email: u.email, phone: u.phone, role: u.role, phoneVerified: u.phoneVerified, password: u.hasPassword ? DEMO_PASSWORD : null, accessToken: `mock-access.${u.key}` })),
+      accounts: state.users.map((u) => ({ key: u.key, email: u.email, phone: u.phone, role: u.role, phoneVerified: u.phoneVerified, password: u.hasPassword ? DEMO_PASSWORD : null, accessToken: `mock-access.${u.key}${u.sessionGeneration ? `~g${u.sessionGeneration}` : ""}` })),
       otpCode: MOCK_OTP_CODE,
       cities: CITIES,
       localities: LOCALITIES,

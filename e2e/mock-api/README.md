@@ -48,7 +48,9 @@ MOVED: bangalore, gurgaon, bombay, madras, new-delhi. Renamed localities:
 Accounts (password `demo-password-1234`, every OTP `123456`; send
 `Authorization: Bearer mock-access.<key>` to skip signing in): `seeker`,
 `seeker-unverified`, `owner`, `owner2`, `agent`, `admin`, `phone-only`,
-`new-owner`.
+`new-owner`. `POST /auth/logout-all` ("Sign out of all devices") revokes every
+earlier session of that user: later tokens read `mock-access.<key>~g<n>`, and
+older ones answer 401. Only ever call it for an account the run created.
 
 Images are served at `/__img/<ref>/<n>.jpg` and `/__img/<ref>/og.jpg`
 (1200x630). Media uploads PUT to `/__upload/<id>` on the mock itself.

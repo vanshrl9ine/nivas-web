@@ -1,6 +1,6 @@
 // Accounts the mock knows. Every password is `demo-password-1234`, as on the
 // demo stack. Phones are in a fake range (+91 98000 0xxxx); emails use the
-// reserved .demo / .test TLDs. Access tokens are `mock-access.<key>`.
+// reserved .demo / .test TLDs. Access tokens are `mock-access.<key>` (lib/auth.mjs).
 import { uuidFrom } from "../lib/util.mjs";
 
 export const DEMO_PASSWORD = "demo-password-1234";

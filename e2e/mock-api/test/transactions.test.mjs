@@ -202,6 +202,21 @@ describe("identity (§3.7)", () => {
     assert.equal((await mock.api("/api/v1/auth/me")).json.code, "unauthenticated");
   });
 
+  it("sign out of all devices revokes every earlier session, the caller's included (UAT-225)", async () => {
+    const reg = await mock.api("/api/v1/auth/register", { method: "POST", body: { email: "everywhere@example.com", password: "long-enough-1", fullName: "Two Devices" } });
+    const other = await mock.api("/api/v1/auth/login", { method: "POST", body: { email: "everywhere@example.com", password: "long-enough-1" } });
+    const bearer = (t) => ({ headers: { Authorization: `Bearer ${t}` } });
+    assert.equal((await mock.api("/api/v1/auth/logout-all", { method: "POST", ...bearer(reg.json.accessToken) })).status, 204);
+    assert.equal((await mock.api("/api/v1/auth/me", bearer(other.json.accessToken))).status, 401);
+    assert.equal((await mock.api("/api/v1/auth/me", bearer(reg.json.accessToken))).status, 401);
+    assert.equal((await mock.api("/api/v1/auth/refresh", { method: "POST", body: { refreshToken: other.json.refreshToken } })).status, 401);
+    const again = await mock.api("/api/v1/auth/login", { method: "POST", body: { email: "everywhere@example.com", password: "long-enough-1" } });
+    assert.match(again.json.accessToken, /~g1$/);
+    assert.equal((await mock.api("/api/v1/auth/me", bearer(again.json.accessToken))).json.email, "everywhere@example.com");
+    assert.equal((await mock.api("/api/v1/auth/refresh", { method: "POST", body: { refreshToken: again.json.refreshToken } })).status, 200);
+    assert.equal((await mock.api("/api/v1/auth/logout-all", { method: "POST" })).status, 401);
+  });
+
   it("phone OTP sign-in creates an account on first use", async () => {
     assert.equal((await mock.api("/api/v1/auth/otp/request", { method: "POST", body: { phone: "9876500010" } })).json.phone, "+91******0010");
     assert.equal((await mock.api("/api/v1/auth/otp/verify", { method: "POST", body: { phone: "9876500010", code: "111111" } })).status, 400);

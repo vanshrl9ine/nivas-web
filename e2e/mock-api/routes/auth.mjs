@@ -2,7 +2,7 @@
 // Reset and email-verification tokens are readable by tests at
 // GET /__recorded?kind=password-reset and kind=email-verify.
 import { DEMO_PASSWORD, MOCK_OTP_CODE, publicUser } from "../data/users.mjs";
-import { requireUser } from "../lib/auth.mjs";
+import { requireUser, userOfToken } from "../lib/auth.mjs";
 import { PRIVATE, empty, fieldErrors, json, ok, problem, scenarioFor } from "../lib/http.mjs";
 import { isoNow, newId } from "../lib/util.mjs";
 import { releasePlacements } from "./listings.mjs";
@@ -59,13 +59,20 @@ export function register(router, { tokens }) {
 
   router.add("POST", "/api/v1/auth/refresh", ({ body, state }) => {
     const m = /^mock-refresh\.(.+)$/.exec(String(body?.refreshToken ?? ""));
-    const user = m ? state.userByKey(m[1]) : null;
+    const user = m ? userOfToken(state, m[1]) : null;
     if (!user || !user.enabled) return problem(401, "invalid_token", "Sign in again");
     return ok(tokens(user));
   }, { group: "auth" });
 
   router.add("POST", "/api/v1/auth/logout", () => empty(204), { group: "auth" });
-  router.add("POST", "/api/v1/auth/logout-all", (ctx) => requireUser(ctx).error ?? empty(204), { group: "auth" });
+  // Revokes every session of the user, this one included (UAT-225): their earlier tokens answer 401.
+  router.add("POST", "/api/v1/auth/logout-all", (ctx) => {
+    const { user, error } = requireUser(ctx);
+    if (error) return error;
+    user.sessionGeneration = (user.sessionGeneration ?? 0) + 1;
+    ctx.state.record("logout-all", { userId: user.id });
+    return empty(204);
+  }, { group: "auth" });
 
   router.add("POST", "/api/v1/auth/otp/request", (ctx) => {
     const { body, state } = ctx;

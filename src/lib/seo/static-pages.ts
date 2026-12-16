@@ -1,9 +1,10 @@
 /**
  * Indexable pages with no data behind them, for `/sitemaps/static.xml`
- * (FE1-08). A page is listed only once it ships and is indexable; fe2 asks fe1
- * to add its pages (legal, `/about`, `/contact`, `/safety`) as they land;
- * `/post-property` is FE1-19.
+ * (FE1-08). A page is listed only once it ships and is indexable.
  */
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
+import { SAFETY } from "@/lib/safety";
+
 export type ChangeFrequency = "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
 
 export interface StaticPage {
@@ -12,18 +13,14 @@ export interface StaticPage {
   changefreq: ChangeFrequency;
 }
 
+/**
+ * The home page, `/post-property` (FE1-19), every page of fe2's legal and
+ * company registry and `/safety` (wave-1 review W1-FE1-3): derived from the
+ * registries, so a document added there is listed when it ships. Drafts are
+ * listed too: DEC-09 marks them with a notice, not noindex.
+ */
 export const STATIC_PAGES: readonly StaticPage[] = [
   { path: "/", changefreq: "daily" },
-  // FE1-19: the seller landing.
   { path: "/post-property", changefreq: "monthly" },
-  // fe2's pages (FE2-09, FE2-22): 200, indexable and self-canonical.
-  { path: "/about", changefreq: "yearly" },
-  { path: "/contact", changefreq: "yearly" },
-  { path: "/safety", changefreq: "yearly" },
-  { path: "/terms", changefreq: "yearly" },
-  { path: "/privacy", changefreq: "yearly" },
-  { path: "/cookies", changefreq: "yearly" },
-  { path: "/listing-policy", changefreq: "yearly" },
-  { path: "/refunds", changefreq: "yearly" },
-  { path: "/grievance", changefreq: "yearly" },
+  ...[...LEGAL_DOCUMENTS, SAFETY].map((doc): StaticPage => ({ path: doc.path, changefreq: "yearly" })),
 ];

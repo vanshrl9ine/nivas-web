@@ -1,7 +1,10 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
+
+import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
+import { SAFETY } from "@/lib/safety";
 
 import { STATIC_PAGES } from "./static-pages";
 
@@ -29,4 +32,25 @@ describe("STATIC_PAGES", () => {
       expect.arrayContaining(["/about", "/contact", "/safety", "/terms", "/privacy", "/grievance"]),
     );
   });
+
+  it("lists every page built with legalMetadata, and every registry page (W1-FE1-3)", () => {
+    const listed = new Set(STATIC_PAGES.map((page) => page.path));
+    const pages = pageFiles(APP).filter((file) => readFileSync(file, "utf8").includes("legalMetadata("));
+    expect(pages.length).toBeGreaterThanOrEqual(9);
+    for (const file of pages) {
+      const segments = file.slice(APP.length + 1).split("/").slice(0, -1);
+      const route = "/" + segments.filter((segment) => !/^\(.+\)$/.test(segment)).join("/");
+      expect(listed.has(route), route).toBe(true);
+    }
+    for (const doc of [...LEGAL_DOCUMENTS, SAFETY]) expect(listed.has(doc.path), doc.path).toBe(true);
+    expect(listed.has("/post-property")).toBe(true);
+  });
 });
+
+function pageFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) return pageFiles(path);
+    return name === "page.tsx" ? [path] : [];
+  });
+}

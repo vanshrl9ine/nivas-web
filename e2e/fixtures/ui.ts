@@ -40,6 +40,25 @@ export function emailField(page: Page): Locator {
   return page.getByRole("textbox", { name: /^email( address)?$/i }).first();
 }
 
+/**
+ * Picks an option in a select, whether native or a custom combobox, inside
+ * `scope` (the page, or e.g. a dialog). Header controls are never matched.
+ */
+export async function chooseOption(page: Page, label: RegExp, option: RegExp, scope: Page | Locator = page): Promise<void> {
+  const inScope = scope === page ? page.locator("main, [role=dialog]") : (scope as Locator);
+  const field = inScope.getByRole("combobox", { name: label }).or(inScope.getByLabel(label)).first();
+  if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
+    const value = await field.evaluate(
+      (el, source) => [...(el as HTMLSelectElement).options].find((o) => new RegExp(source, "i").test(o.text))?.value ?? "",
+      option.source,
+    );
+    await field.selectOption(value);
+    return;
+  }
+  await field.click();
+  await page.getByRole("option", { name: option }).first().click();
+}
+
 /** Phone numbers and email addresses in the rendered page: visible text, link targets and form values. */
 export async function personalDataOnPage(page: Page): Promise<string[]> {
   const surface = await page.evaluate(() => {

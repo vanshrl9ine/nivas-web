@@ -5,14 +5,15 @@ import type { Page } from "@playwright/test";
 import { API_URL, BASE_URL } from "../env";
 import { runTitle } from "../fixtures/run";
 import { check, expect, test } from "../fixtures/test";
-import { createRunAccount, dismissConsent, organicListingLinks, signInWithEmail } from "../fixtures/ui";
+import { chooseOption, createRunAccount, dismissConsent, organicListingLinks, signInWithEmail } from "../fixtures/ui";
 
 /**
  * Owner journey (QA2-D `owner.spec.ts`, UAT-040, UAT-042, UAT-053, UAT-117):
  * a new owner posts a listing through the form, it appears in search, an edit
  * keeps its ref and photos, closing it takes it out of search and its public
  * URL answers 410. The owner is a run account (deleted by the teardown, which
- * also closes anything it still has live).
+ * also closes anything it still has live). Listings go to Hyderabad, where no
+ * demo account has an instant saved search, so no demo inbox gets an alert.
  */
 
 interface OwnerListing {
@@ -26,21 +27,6 @@ interface OwnerListing {
 }
 
 const PHOTO = path.join(__dirname, "..", "mock-api", "assets");
-
-/** Picks an option in a select, whether native or a custom combobox. */
-async function choose(page: Page, label: RegExp, option: RegExp): Promise<void> {
-  const field = page.getByRole("combobox", { name: label }).or(page.getByLabel(label)).first();
-  if ((await field.evaluate((el) => el.tagName)) === "SELECT") {
-    const value = await field.evaluate(
-      (el, source) => [...(el as HTMLSelectElement).options].find((o) => new RegExp(source, "i").test(o.text))?.value ?? "",
-      option.source,
-    );
-    await field.selectOption(value);
-    return;
-  }
-  await field.click();
-  await page.getByRole("option", { name: option }).first().click();
-}
 
 async function fillIfVisible(page: Page, label: RegExp, value: string): Promise<void> {
   const field = page.getByLabel(label).first();
@@ -70,24 +56,24 @@ async function mine(api: import("../fixtures/api").Api, token: string): Promise<
 test(...check("journey.owner.post-edit-close", "UAT-040, UAT-042, UAT-053 post → in search → edit keeps ref and photos → close → out of search", async ({ page, api }) => {
   test.setTimeout(120_000);
   const owner = await createRunAccount(api, "OWNER", "poster");
-  const title = runTitle("2 BHK flat near the lake");
+  const title = runTitle("2 BHK flat near Durgam Cheruvu");
   await signInWithEmail(page, owner.email, owner.password, "/dashboard/listings/new");
   await dismissConsent(page);
 
   await page.getByLabel(/^title$/i).fill(title);
-  await choose(page, /listing type|rent or sell|i want to/i, /rent/i);
-  await choose(page, /property type/i, /apartment|flat/i);
+  await chooseOption(page, /listing type|rent or sell|i want to/i, /rent/i);
+  await chooseOption(page, /property type/i, /apartment|flat/i);
   await page.getByLabel(/^description$/i).fill(`${title}. Two bedrooms, two bathrooms, covered parking and a balcony facing the park.`);
   await page.getByLabel(/monthly rent|^price|rent \(₹\)/i).first().fill("41000");
   await fillIfVisible(page, /^bedrooms$/i, "2");
   await fillIfVisible(page, /^bathrooms$/i, "2");
   await fillIfVisible(page, /carpet area/i, "900");
-  await choose(page, /^city$/i, /bengaluru/i);
-  await choose(page, /^locality$/i, /koramangala/i);
-  await fillIfVisible(page, /^state$/i, "Karnataka");
-  await fillIfVisible(page, /^pincode$/i, "560034");
-  await fillIfVisible(page, /^latitude$/i, "12.935");
-  await fillIfVisible(page, /^longitude$/i, "77.625");
+  await chooseOption(page, /^city$/i, /hyderabad/i);
+  await chooseOption(page, /^locality$/i, /madhapur/i);
+  await fillIfVisible(page, /^state$/i, "Telangana");
+  await fillIfVisible(page, /^pincode$/i, "500081");
+  await fillIfVisible(page, /^latitude$/i, "17.448");
+  await fillIfVisible(page, /^longitude$/i, "78.391");
   await addPhotos(page);
   await page.getByRole("button", { name: /^(save and publish|publish)/i }).click();
   // "Published" (a toast that may already be gone) or the listing in the seller's list; the API says ACTIVE.
@@ -101,7 +87,7 @@ test(...check("journey.owner.post-edit-close", "UAT-040, UAT-042, UAT-053 post �
 
   // Searchable within 30 s (UAT-040).
   await expect.poll(async () => {
-    await page.goto("/search?city=bengaluru&listingType=RENT&sort=NEWEST");
+    await page.goto("/search?city=hyderabad&listingType=RENT&sort=NEWEST");
     await page.locator("main a[href*='/properties/']").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
     return (await organicListingLinks(page)).some((c) => c.text.includes(title));
   }, { message: "the new listing is in search", timeout: 30_000, intervals: [2_000] }).toBe(true);
@@ -128,13 +114,13 @@ test(...check("journey.owner.post-edit-close", "UAT-040, UAT-042, UAT-053 post �
   // Close as rented out (UAT-053), from the listing's own page.
   await page.goto(`/dashboard/listings/${posted!.id}`);
   await page.getByRole("button", { name: /close listing/i }).first().click();
-  await choose(page, /reason|why|what happened/i, /rented/i).catch(async () => {
+  await chooseOption(page, /reason|why|what happened/i, /rented/i).catch(async () => {
     await page.getByRole("radio", { name: /rented/i }).first().check();
   });
   await page.getByRole("dialog").getByRole("button", { name: /close listing|confirm|close it/i }).first().click();
   await expect.poll(async () => (await mine(api, owner.token)).find((l) => l.id === posted!.id)?.status).toBe("RENTED");
   await expect.poll(async () => {
-    await page.goto("/search?city=bengaluru&listingType=RENT&sort=NEWEST");
+    await page.goto("/search?city=hyderabad&listingType=RENT&sort=NEWEST");
     await page.locator("main a[href*='/properties/']").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
     return (await organicListingLinks(page)).some((c) => c.text.includes(title));
   }, { message: "the closed listing left search", timeout: 30_000, intervals: [2_000] }).toBe(false);
@@ -151,11 +137,11 @@ test(...check("journey.owner.closed-is-gone", "UAT-117 a listing its owner close
     bedrooms: 2,
     bathrooms: 2,
     carpetAreaSqft: 900,
-    city: "Bengaluru",
-    localitySlug: "bengaluru-koramangala",
-    state: "Karnataka",
-    latitude: 12.935,
-    longitude: 77.625,
+    city: "Hyderabad",
+    localitySlug: "hyderabad-madhapur",
+    state: "Telangana",
+    latitude: 17.448,
+    longitude: 78.391,
     images: [{ url: `${API_URL}/__img/b1r2k0a1/1.jpg` }],
   }, { bearer: owner.token });
   await api.json("PATCH", `/properties/${created.id}/status`, { bearer: owner.token, data: { status: "ACTIVE" } });
@@ -167,5 +153,5 @@ test(...check("journey.owner.closed-is-gone", "UAT-117 a listing its owner close
   expect(res.status(), `GET ${publicPath}`).toBe(410);
   const html = await res.text();
   expect(html, "the 410 page says the home is no longer available").toMatch(/no longer available|rented out|has been rented/i);
-  expect(html, "the 410 page links to the city's homes").toMatch(/href="\/(city\/bengaluru|rent\/[^"]*bengaluru)/);
+  expect(html, "the 410 page links to the city's homes").toMatch(/href="\/(city\/hyderabad|rent\/[^"]*hyderabad)/);
 }));

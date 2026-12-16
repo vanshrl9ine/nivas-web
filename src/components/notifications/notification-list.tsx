@@ -11,6 +11,7 @@ import type { NotificationItem } from "@/lib/api/types";
 import { formatRelative } from "@/lib/format";
 import { safeInternalHref } from "@/lib/links";
 import { cn } from "@/lib/utils";
+import { track } from "@/lib/analytics";
 
 /**
  * Inbox rows, shared by the header popover and the full page.
@@ -89,6 +90,7 @@ export function NotificationList({
                 className="block rounded-md p-1 hover:bg-accent"
                 onClick={() => {
                   void markRead(item);
+                  track("notification_opened", { notification_type: item.template });
                   onNavigate?.();
                 }}
               >

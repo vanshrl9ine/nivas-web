@@ -11,6 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
 import { leadApi } from "@/lib/api/endpoints";
 import { useAuth } from "@/lib/auth-context";
+import { track, type ListingParams } from "@/lib/analytics";
 
 /**
  * Fields hold `null` until the user types in them.
@@ -29,7 +30,14 @@ interface Draft {
 
 const DEFAULT_MESSAGE = "I'd like to know more about this property.";
 
-export function LeadForm({ propertyId }: { propertyId: string }) {
+export function LeadForm({
+  propertyId,
+  listing,
+}: {
+  propertyId: string;
+  /** Analytics context for the enquiry; just the id when absent. */
+  listing?: ListingParams;
+}) {
   const { user } = useAuth();
   const [submitted, setSubmitted] = useState(false);
   const [sending, setSending] = useState(false);
@@ -75,6 +83,7 @@ export function LeadForm({ propertyId }: { propertyId: string }) {
       );
       setSubmitted(true);
       toast.success("Enquiry sent — the owner will be in touch.");
+      track("generate_lead", { ...(listing ?? { listing_id: propertyId }), lead_source: "listing_page" });
     } catch (error) {
       // The backend allows five enquiries an hour per caller, and reports how
       // long to wait in the Retry-After header.

@@ -1,0 +1,119 @@
+"use client";
+
+import { Suspense, useEffect, useState } from "react";
+import Script from "next/script";
+import { usePathname, useSearchParams } from "next/navigation";
+
+import { Button } from "@/components/ui/button";
+import {
+  ANALYTICS_DEBUG,
+  GA_MEASUREMENT_ID,
+  pageView,
+  setAnalyticsConsent,
+} from "@/lib/analytics";
+
+const CONSENT_KEY = "nivas.analytics.consent";
+
+/**
+ * Loads GA4 after hydration, with Consent Mode v2 defaulting to denied.
+ *
+ * Renders nothing at all without a measurement id, which is how dev and
+ * preview builds stay out of the production property. GA's own page_view is
+ * off; PageViewTracker sends one per route instead.
+ */
+export function Analytics() {
+  if (!GA_MEASUREMENT_ID) return null;
+
+  const id = JSON.stringify(GA_MEASUREMENT_ID);
+  const debugMode = ANALYTICS_DEBUG ? ", debug_mode: true" : "";
+  return (
+    <>
+      <Script id="ga-consent-defaults" strategy="afterInteractive">
+        {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+window.gtag = gtag;
+var stored = null;
+try { stored = localStorage.getItem(${JSON.stringify(CONSENT_KEY)}); } catch (e) {}
+gtag('consent', 'default', {
+  analytics_storage: stored === 'granted' ? 'granted' : 'denied',
+  ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied'
+});
+gtag('js', new Date());
+gtag('config', ${id}, { send_page_view: false${debugMode} });`}
+      </Script>
+      <Script
+        id="ga-loader"
+        strategy="afterInteractive"
+        src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(GA_MEASUREMENT_ID)}`}
+      />
+      <Suspense fallback={null}>
+        <PageViewTracker />
+      </Suspense>
+      <ConsentBanner />
+    </>
+  );
+}
+
+/** One page_view per client-side route, query string included. */
+function PageViewTracker() {
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const query = searchParams.toString();
+
+  useEffect(() => {
+    pageView(query ? `${pathname}?${query}` : pathname);
+  }, [pathname, query]);
+
+  return null;
+}
+
+/**
+ * Asks once whether analytics may use cookies. Until the visitor answers, and
+ * if they decline, GA runs cookieless: counts without identifying the browser.
+ */
+function ConsentBanner() {
+  const [answered, setAnswered] = useState(true);
+
+  useEffect(() => {
+    try {
+      // Read after mount: the server cannot know, and guessing would flash.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setAnswered(window.localStorage.getItem(CONSENT_KEY) !== null);
+    } catch {
+      setAnswered(true);
+    }
+  }, []);
+
+  if (answered) return null;
+
+  function answer(granted: boolean) {
+    try {
+      window.localStorage.setItem(CONSENT_KEY, granted ? "granted" : "denied");
+    } catch {
+      // Not stored: we ask again next visit, which is the safe direction.
+    }
+    setAnalyticsConsent(granted);
+    setAnswered(true);
+  }
+
+  return (
+    <div
+      role="region"
+      aria-label="Analytics cookies"
+      className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-xl flex-col gap-3 rounded-lg border bg-background p-4 shadow-lg sm:flex-row sm:items-center"
+    >
+      <p className="flex-1 text-sm text-muted-foreground">
+        We use analytics cookies to learn which features help people find homes. No ads, and
+        nothing that identifies you to anyone else.
+      </p>
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" onClick={() => answer(false)}>
+          Decline
+        </Button>
+        <Button size="sm" onClick={() => answer(true)}>
+          Allow
+        </Button>
+      </div>
+    </div>
+  );
+}

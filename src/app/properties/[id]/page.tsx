@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -37,6 +37,7 @@ import {
   formatRelative,
   humanise,
 } from "@/lib/format";
+import { listingParams, track } from "@/lib/analytics";
 import { useAsync } from "@/lib/use-async";
 
 export default function PropertyDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -47,6 +48,11 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   // viewer for 30 minutes, so a refresh does not inflate the count. The same
   // view puts the listing in the viewer's "recently viewed" trail.
   const { data: property, error, loading } = useAsync(() => propertyApi.get(id), [id]);
+
+  const analyticsListing = useMemo(() => (property ? listingParams(property) : null), [property]);
+  useEffect(() => {
+    if (analyticsListing) track("view_item", analyticsListing);
+  }, [analyticsListing]);
 
   const [activeImage, setActiveImage] = useState(0);
 
@@ -156,7 +162,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
               <Badge variant="outline">{humanise(property.propertyType)}</Badge>
               {property.status !== "ACTIVE" && <Badge variant="destructive">{humanise(property.status)}</Badge>}
               <div className="ml-auto">
-                <ShortlistButton propertyId={property.id} />
+                <ShortlistButton propertyId={property.id} listing={analyticsListing ?? undefined} />
               </div>
             </div>
 
@@ -270,7 +276,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                   <div className="text-muted-foreground">{property.owner.phone}</div>
                 )}
               </div>
-              <LeadForm propertyId={property.id} />
+              <LeadForm propertyId={property.id} listing={analyticsListing ?? undefined} />
             </CardContent>
           </Card>
         </aside>

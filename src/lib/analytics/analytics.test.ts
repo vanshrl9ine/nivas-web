@@ -1,0 +1,233 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  identify,
+  listingParams,
+  pendingOrders,
+  planItem,
+  resetIdentity,
+  searchParams,
+  track,
+} from "@/lib/analytics";
+import { EVENT_NAMES } from "@/lib/analytics/events";
+import {
+  isValidName,
+  MAX_EVENT_NAME_LENGTH,
+  MAX_PARAM_VALUE_LENGTH,
+  MAX_PARAMS_PER_EVENT,
+  sanitizeParams,
+} from "@/lib/analytics/limits";
+import type { UserResponse } from "@/lib/api/types";
+import { isNewAccount } from "@/lib/auth-context";
+
+function fakeWindow() {
+  const store = new Map<string, string>();
+  const gtag = vi.fn();
+  vi.stubGlobal("window", {
+    gtag,
+    location: { origin: "https://nivas.test" },
+    localStorage: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => void store.set(key, value),
+    },
+  });
+  vi.stubGlobal("document", { title: "Nivas" });
+  return gtag;
+}
+
+const user: UserResponse = {
+  id: "7b0c1c9e-0000-4000-8000-000000000001",
+  email: "someone@example.com",
+  fullName: "Someone",
+  phone: "+919800000000",
+  role: "OWNER",
+  emailVerified: true,
+  phoneVerified: true,
+  createdAt: "2026-01-01T00:00:00Z",
+};
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("the event catalogue", () => {
+  it("names every event in GA4's snake_case, within 40 characters", () => {
+    for (const name of EVENT_NAMES) {
+      expect(isValidName(name, MAX_EVENT_NAME_LENGTH), name).toBe(true);
+    }
+  });
+
+  it("lists each event once", () => {
+    expect(new Set(EVENT_NAMES).size).toBe(EVENT_NAMES.length);
+  });
+});
+
+describe("sanitizeParams", () => {
+  it("drops empty values and keeps falsy ones that mean something", () => {
+    const { params } = sanitizeParams({
+      a: undefined,
+      b: null,
+      c: "  ",
+      d: 0,
+      e: false,
+      f: Number.NaN,
+    });
+    expect(params).toEqual({ d: 0, e: false });
+  });
+
+  it("clamps long strings to GA's 100-character limit", () => {
+    const { params } = sanitizeParams({ search_term: "x".repeat(250) });
+    expect((params.search_term as string).length).toBe(MAX_PARAM_VALUE_LENGTH);
+  });
+
+  it("refuses keys GA would reject, and says which", () => {
+    const { params, dropped } = sanitizeParams({ okay: 1, BadKey: 2, ga_reserved: 3 });
+    expect(params).toEqual({ okay: 1 });
+    expect(dropped.sort()).toEqual(["BadKey", "ga_reserved"]);
+  });
+
+  it("keeps at most 25 params", () => {
+    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`p${i}`, i]));
+    const { params, dropped } = sanitizeParams(many);
+    expect(Object.keys(params)).toHaveLength(MAX_PARAMS_PER_EVENT);
+    expect(dropped).toHaveLength(5);
+  });
+
+  it("keeps ecommerce items, cleaned", () => {
+    const { params } = sanitizeParams({
+      items: [{ item_id: "LISTING_5", price: 999, item_variant: null }],
+    });
+    expect(params.items).toEqual([{ item_id: "LISTING_5", price: 999 }]);
+  });
+});
+
+describe("track", () => {
+  beforeEach(() => vi.unstubAllGlobals());
+
+  it("sends a GA4 event with sanitized params", () => {
+    const gtag = fakeWindow();
+    track("login", { method: "email" });
+    expect(gtag).toHaveBeenCalledWith("event", "login", { method: "email" });
+  });
+
+  it("does nothing, and does not throw, on the server", () => {
+    expect(() => track("logout", {})).not.toThrow();
+  });
+
+  it("does nothing when GA was never loaded", () => {
+    vi.stubGlobal("window", {});
+    expect(() => track("logout", {})).not.toThrow();
+  });
+});
+
+describe("identify", () => {
+  it("sends the opaque account id and role, never contact details", () => {
+    const gtag = fakeWindow();
+    identify(user, "phone_otp");
+
+    const sent = JSON.stringify(gtag.mock.calls);
+    expect(sent).toContain(user.id);
+    expect(sent).toContain('"user_role":"owner"');
+    expect(sent).toContain('"sign_in_method":"phone_otp"');
+    expect(sent).not.toContain("someone@example.com");
+    expect(sent).not.toContain("9800000000");
+  });
+
+  it("clears the id on sign-out", () => {
+    const gtag = fakeWindow();
+    resetIdentity();
+    expect(gtag).toHaveBeenCalledWith("config", expect.any(String), {
+      user_id: null,
+      send_page_view: false,
+    });
+  });
+});
+
+describe("builders", () => {
+  it("reads listing params from a search result", () => {
+    expect(
+      listingParams({
+        id: "p1",
+        listingType: "RENT",
+        propertyType: "APARTMENT",
+        city: "Bengaluru",
+        localityName: "Koramangala",
+        bedrooms: 2,
+        price: 42000,
+        verified: true,
+      }),
+    ).toEqual({
+      listing_id: "p1",
+      listing_type: "RENT",
+      property_type: "APARTMENT",
+      city: "Bengaluru",
+      locality: "Koramangala",
+      bedrooms: 2,
+      price: 42000,
+      is_verified: true,
+    });
+  });
+
+  it("reads the locality from a listing detail", () => {
+    expect(listingParams({ id: "p1", locality: { name: "Indiranagar" } }).locality).toBe(
+      "Indiranagar",
+    );
+  });
+
+  it("describes a search without the page number", () => {
+    expect(
+      searchParams(
+        { q: " koramangala ", listingType: "RENT", bedrooms: [3, 2], sort: "PRICE_ASC", page: 2 },
+        2,
+        17,
+      ),
+    ).toEqual({
+      search_term: "koramangala",
+      listing_type: "RENT",
+      city: undefined,
+      bedrooms: "2,3",
+      min_price: undefined,
+      max_price: undefined,
+      sort: "price_asc",
+      near_me: false,
+      filter_count: 2,
+      result_count: 17,
+    });
+  });
+
+  it("makes a plan into an ecommerce item", () => {
+    expect(planItem({ code: "LISTING_5", name: "Listing pack", packageType: "LISTING" }, 999)).toEqual(
+      { item_id: "LISTING_5", item_name: "Listing pack", item_category: "listing", price: 999, quantity: 1 },
+    );
+  });
+});
+
+describe("pendingOrders", () => {
+  it("reports each checked-out order exactly once", () => {
+    fakeWindow();
+    pendingOrders.remember("order-1");
+    expect(pendingOrders.take("order-1")).toBe(true);
+    expect(pendingOrders.take("order-1")).toBe(false);
+  });
+
+  it("never reports an order this browser did not start", () => {
+    fakeWindow();
+    expect(pendingOrders.take("someone-elses")).toBe(false);
+  });
+});
+
+describe("isNewAccount", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z");
+
+  it("treats an account made a moment ago as a sign-up", () => {
+    expect(isNewAccount({ ...user, createdAt: "2026-12-16T11:59:30Z" }, now)).toBe(true);
+  });
+
+  it("treats an older account as a sign-in", () => {
+    expect(isNewAccount({ ...user, createdAt: "2026-12-16T11:50:00Z" }, now)).toBe(false);
+  });
+
+  it("treats an unknown creation time as a sign-in", () => {
+    expect(isNewAccount({ ...user, createdAt: null }, now)).toBe(false);
+  });
+});

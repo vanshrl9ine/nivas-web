@@ -1,0 +1,221 @@
+/**
+ * The analytics facade: the only module that talks to GA.
+ *
+ *   track("view_item", listingParams(property))
+ *
+ * Call sites pass explicit, typed params (see events.ts); nothing here reads
+ * app state. Shared context that does not change per event, like the signed-in
+ * user's role, is set once with identify() as a user property instead of being
+ * repeated on every hit.
+ *
+ * GA only loads in the browser when NEXT_PUBLIC_GA_MEASUREMENT_ID is set; dev
+ * and preview builds leave it unset, so their traffic never reaches the
+ * production property. NEXT_PUBLIC_ANALYTICS_DEBUG=true logs every event to the
+ * console (whether or not GA is loaded) and turns on GA's DebugView.
+ */
+
+import type { SearchCriteria, UserResponse } from "@/lib/api/types";
+
+import type { AnalyticsEvents, EventName, ListingParams, PlanItem, SignInMethod } from "./events";
+import { isValidName, MAX_EVENT_NAME_LENGTH, sanitizeParams } from "./limits";
+
+type Gtag = (...args: unknown[]) => void;
+
+declare global {
+  interface Window {
+    dataLayer?: unknown[];
+    gtag?: Gtag;
+  }
+}
+
+export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "";
+export const ANALYTICS_DEBUG = process.env.NEXT_PUBLIC_ANALYTICS_DEBUG === "true";
+
+function gtag(): Gtag | null {
+  if (typeof window === "undefined") return null;
+  return window.gtag ?? null;
+}
+
+function debug(label: string, payload?: unknown) {
+  if (ANALYTICS_DEBUG && typeof console !== "undefined") {
+    console.debug(`[analytics] ${label}`, payload ?? "");
+  }
+}
+
+export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]): void {
+  if (!isValidName(name, MAX_EVENT_NAME_LENGTH)) {
+    // Only reachable if events.ts gains a bad name; the catalogue test catches it.
+    debug(`refused event with invalid name "${name}"`);
+    return;
+  }
+  const { params: clean, dropped } = sanitizeParams(params as Record<string, unknown>);
+  if (dropped.length) debug(`${name}: dropped params`, dropped);
+  debug(name, clean);
+  gtag()?.("event", name, ANALYTICS_DEBUG ? { ...clean, debug_mode: true } : clean);
+}
+
+/**
+ * One page_view per route. GA's automatic page_view is off (send_page_view:
+ * false in the config call), because in a client-routed app it only sees the
+ * first load; this is called on every navigation instead.
+ */
+export function pageView(pathWithQuery: string): void {
+  if (typeof window === "undefined") return;
+  const params = {
+    page_location: window.location.origin + pathWithQuery,
+    page_path: pathWithQuery,
+    page_title: document.title,
+  };
+  debug("page_view", params);
+  gtag()?.("event", "page_view", ANALYTICS_DEBUG ? { ...params, debug_mode: true } : params);
+}
+
+/**
+ * Ties later hits to the signed-in account. Only the opaque account id goes to
+ * GA, never an email or phone number.
+ */
+export function identify(user: UserResponse, method?: SignInMethod): void {
+  const properties: Record<string, string> = {
+    user_role: user.role.toLowerCase(),
+    user_is_logged_in: "yes",
+  };
+  if (method) properties.sign_in_method = method;
+  debug("identify", { user_id: user.id, ...properties });
+  const send = gtag();
+  if (!send) return;
+  send("config", GA_MEASUREMENT_ID, { user_id: user.id, send_page_view: false });
+  send("set", "user_properties", properties);
+}
+
+/** On sign-out: later hits belong to nobody. */
+export function resetIdentity(): void {
+  debug("reset identity");
+  const send = gtag();
+  if (!send) return;
+  send("config", GA_MEASUREMENT_ID, { user_id: null, send_page_view: false });
+  send("set", "user_properties", {
+    user_role: null,
+    user_is_logged_in: "no",
+    sign_in_method: null,
+  });
+}
+
+/**
+ * Consent Mode v2. Everything starts denied (see AnalyticsScripts), which
+ * leaves GA cookieless; granting analytics storage is the visitor's choice.
+ * Ad storage stays denied: Nivas runs no ads.
+ */
+export function setAnalyticsConsent(granted: boolean): void {
+  debug("consent", { analytics_storage: granted ? "granted" : "denied" });
+  gtag()?.("consent", "update", { analytics_storage: granted ? "granted" : "denied" });
+}
+
+// ---------------------------------------------------------------- builders
+
+interface ListingLike {
+  id: string;
+  listingType?: AnalyticsEvents["view_item"]["listing_type"] | null;
+  propertyType?: AnalyticsEvents["view_item"]["property_type"] | null;
+  city?: string | null;
+  localityName?: string | null;
+  locality?: { name?: string | null } | null;
+  bedrooms?: number | null;
+  price?: number | null;
+  verified?: boolean | null;
+}
+
+/** The standard listing params from any of the API's listing shapes. */
+export function listingParams(listing: ListingLike): ListingParams {
+  return {
+    listing_id: listing.id,
+    listing_type: listing.listingType ?? undefined,
+    property_type: listing.propertyType ?? undefined,
+    city: listing.city ?? undefined,
+    locality: listing.localityName ?? listing.locality?.name ?? undefined,
+    bedrooms: listing.bedrooms ?? undefined,
+    price: listing.price ?? undefined,
+    is_verified: listing.verified ?? undefined,
+  };
+}
+
+interface PlanLike {
+  packageCode?: string;
+  code?: string;
+  packageName?: string;
+  name?: string;
+  packageType?: string;
+}
+
+/** A plan or boost as a GA4 ecommerce item. Prices are rupees. */
+export function planItem(plan: PlanLike, rupees: number): PlanItem {
+  return {
+    item_id: plan.packageCode ?? plan.code ?? "unknown",
+    item_name: plan.packageName ?? plan.name ?? "unknown",
+    item_category: (plan.packageType ?? "plan").toLowerCase(),
+    price: rupees,
+    quantity: 1,
+  };
+}
+
+/** The `search` event from the criteria the results page actually ran. */
+export function searchParams(
+  criteria: SearchCriteria,
+  filterCount: number,
+  resultCount: number,
+): AnalyticsEvents["search"] {
+  return {
+    search_term: criteria.q?.trim() || undefined,
+    listing_type: criteria.listingType,
+    city: criteria.city,
+    bedrooms: criteria.bedrooms?.length ? [...criteria.bedrooms].sort().join(",") : undefined,
+    min_price: criteria.minPrice,
+    max_price: criteria.maxPrice,
+    sort: criteria.sort?.toLowerCase(),
+    near_me: criteria.lat !== undefined && criteria.lon !== undefined,
+    filter_count: filterCount,
+    result_count: resultCount,
+  };
+}
+
+// ------------------------------------------------------- purchase handoff
+
+const PENDING_KEY = "nivas.analytics.pending-orders";
+
+/**
+ * The browser never sees a payment complete: the provider confirms it to the
+ * server by webhook. So checkout remembers the order here, and the order page
+ * reports `purchase` the first time it sees that order paid. Orders this
+ * browser did not start are never reported, so history is not re-counted.
+ */
+export const pendingOrders = {
+  remember(orderId: string) {
+    const ids = pendingOrders.all();
+    if (!ids.includes(orderId)) write([...ids, orderId].slice(-20));
+  },
+  /** True once per order: removes it as it answers. */
+  take(orderId: string): boolean {
+    const ids = pendingOrders.all();
+    if (!ids.includes(orderId)) return false;
+    write(ids.filter((id) => id !== orderId));
+    return true;
+  },
+  all(): string[] {
+    if (typeof window === "undefined") return [];
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PENDING_KEY) ?? "[]");
+      return Array.isArray(parsed) ? parsed.filter((id) => typeof id === "string") : [];
+    } catch {
+      return [];
+    }
+  },
+};
+
+function write(ids: string[]) {
+  try {
+    window.localStorage.setItem(PENDING_KEY, JSON.stringify(ids));
+  } catch {
+    // Storage full or blocked: the purchase simply goes unreported.
+  }
+}
+
+export type { AnalyticsEvents, EventName, ListingParams, PlanItem } from "./events";

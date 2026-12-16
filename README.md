@@ -91,6 +91,42 @@ the browser under the file name the server chose (the gateway exposes
 `Content-Disposition`); if the header is missing, the name is rebuilt in the
 backend's own format.
 
+## Analytics
+
+Google Analytics 4, off unless `NEXT_PUBLIC_GA_MEASUREMENT_ID` is set (see
+`.env.example`), so development and preview traffic never reaches production.
+
+- **One catalogue.** Every event and its params are typed in
+  `src/lib/analytics/events.ts`; `track()` accepts nothing else. Names are
+  GA4-native snake_case, and GA4's recommended names are used where they exist
+  (`login`, `sign_up`, `search`, `select_item`, `view_item`, `add_to_wishlist`,
+  `generate_lead`, `begin_checkout`, `purchase`), so GA's built-in reports work.
+- **GA's limits are enforced before sending** (`limits.ts`): 40-character
+  names, 100-character values, 25 params. GA truncates silently; this way what
+  is sent is what arrives.
+- **One `page_view` per route** from `PageViewTracker` in the root layout, with
+  GA's automatic page view off, which in a client-routed app would only see the
+  first load.
+- **Identity:** the account id becomes GA's `user_id` and the role a user
+  property; email and phone are never sent. Signing out clears both.
+- **Consent Mode v2:** everything starts denied, so GA runs cookieless until
+  the visitor allows analytics cookies in the banner. Ad storage stays denied.
+- **Purchases:** a payment completes by webhook on the server, so the browser
+  never sees it happen. Checkout remembers the order and the order page reports
+  `purchase` the first time it sees that order paid: once, and only for orders
+  this browser started. Sending `purchase` from the monetization service via the
+  Measurement Protocol would also catch buyers who close the tab.
+- **Debugging:** `NEXT_PUBLIC_ANALYTICS_DEBUG=true` logs each event to the
+  console and marks hits for GA's DebugView.
+
+| Area | Events |
+| --- | --- |
+| Identity | `login`, `sign_up` (method: email or phone_otp), `otp_requested`, `otp_failed`, `logout` |
+| Finding a home | `search`, `select_item`, `view_item`, `add_to_wishlist`, `remove_from_wishlist`, `generate_lead`, `saved_search_created` |
+| Selling | `post_listing_start`, `post_listing_submitted`, `listing_status_changed`, `listing_refreshed`, `lead_status_changed`, `leads_exported` |
+| Paying | `view_item_list`, `begin_checkout`, `purchase` |
+| Notifications | `notification_opened` |
+
 ## Known limitations
 
 These are deliberate, not oversights:

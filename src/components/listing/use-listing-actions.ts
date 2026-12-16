@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 
+import { track } from "@/lib/analytics";
 import { ApiError } from "@/lib/api/client";
 import { propertyApi } from "@/lib/api/endpoints";
 import type { PropertyDetailResponse, PropertyStatus } from "@/lib/api/types";
@@ -29,11 +30,13 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
       action: () => Promise<PropertyDetailResponse | void>,
       success: (updated?: PropertyDetailResponse) => string,
       failure: (caught: unknown) => string,
+      report?: () => void,
     ) => {
       setBusyId(id);
       try {
         const updated = (await action()) ?? undefined;
         toast.success(success(updated));
+        report?.();
         onChanged(updated);
         return true;
       } catch (caught) {
@@ -58,6 +61,7 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
           caught instanceof ApiError
             ? describeRefreshRefusal(caught.userMessage)
             : "Could not refresh that listing",
+        () => track("listing_refreshed", { listing_id: id }),
       ),
     [run],
   );
@@ -71,6 +75,7 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
         // Reposting counts against the plan's live-listing limit, and the
         // refusal says so; it is shown as is.
         (caught) => messageOf(caught, "Could not repost that listing"),
+        () => track("listing_status_changed", { listing_id: id, to_status: "reposted" }),
       ),
     [run],
   );
@@ -89,6 +94,7 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
         // The backend rejects illegal transitions and refuses to publish an
         // incomplete listing or one over the plan's limit. All arrive here.
         (caught) => messageOf(caught, "Could not update that listing"),
+        () => track("listing_status_changed", { listing_id: id, to_status: status.toLowerCase() }),
       ),
     [run],
   );

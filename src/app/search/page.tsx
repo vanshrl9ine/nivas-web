@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, Gauge, MapPin, Navigation, SearchIcon, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +31,7 @@ import {
   criteriaToSearchParams,
   SORT_LABELS,
 } from "@/lib/search-params";
+import { listingParams, searchParams as searchEventParams, track } from "@/lib/analytics";
 import { useAsync } from "@/lib/use-async";
 
 /** Bengaluru, used as the origin for the "near me" demo when geolocation is denied. */
@@ -107,6 +108,17 @@ function SearchView() {
   const facets = data?.facets ?? {};
   const activeFilters = countActiveFilters(criteria);
   const results = data?.results;
+
+  // One `search` per distinct query that returned, not per render. The page
+  // number is part of the query string, so paging also counts as a search.
+  const query = searchParams.toString();
+  const total = results?.totalElements;
+  useEffect(() => {
+    if (total === undefined) return;
+    track("search", searchEventParams(criteria, activeFilters, total));
+    // criteria and activeFilters derive from the query string.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, total]);
 
   const filterPanel = (
     <SearchFilters
@@ -250,8 +262,18 @@ function SearchView() {
           ) : results && results.content.length > 0 ? (
             <>
               <ResultGrid>
-                {results.content.map((property) => (
-                  <PropertyCard key={property.id} property={property} />
+                {results.content.map((property, index) => (
+                  <PropertyCard
+                    key={property.id}
+                    property={property}
+                    onSelect={() =>
+                      track("select_item", {
+                        ...listingParams(property),
+                        item_list_name: "search_results",
+                        index: results.page * results.size + index,
+                      })
+                    }
+                  />
                 ))}
               </ResultGrid>
 

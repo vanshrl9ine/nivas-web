@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
+import { Analytics } from "@/components/analytics";
 import { SiteHeader } from "@/components/site-header";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/auth-context";
@@ -42,6 +43,7 @@ export default function RootLayout({
             </div>
           </footer>
           <Toaster richColors position="top-center" />
+          <Analytics />
         </AuthProvider>
       </body>
     </html>

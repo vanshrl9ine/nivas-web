@@ -25,6 +25,8 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { savedSearchApi } from "@/lib/api/endpoints";
 import type { AlertFrequency, SearchCriteria } from "@/lib/api/types";
+import { track } from "@/lib/analytics";
+import { countActiveFilters } from "@/lib/search-params";
 
 const FREQUENCY_LABELS: Record<AlertFrequency, string> = {
   NONE: "Don't alert me",
@@ -67,6 +69,10 @@ export function SaveSearchDialog({
       });
 
       toast.success(`Saved "${name.trim()}"`);
+      track("saved_search_created", {
+        has_search_term: Boolean(filters.q?.trim()),
+        filter_count: countActiveFilters(filters),
+      });
       setOpen(false);
       setName("");
       onSaved?.();

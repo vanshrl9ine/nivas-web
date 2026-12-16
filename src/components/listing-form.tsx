@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ToggleChip } from "@/components/toggle-chip";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -43,6 +45,7 @@ import {
 } from "@/lib/api/types";
 import { listingParams, track } from "@/lib/analytics";
 import { humanise } from "@/lib/format";
+import { fieldErrorSummary, groupFieldErrors } from "@/lib/listing-field-errors";
 import { publishSteps } from "@/lib/listing-lifecycle";
 
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
@@ -107,10 +110,15 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   // coordinates, plan full); a retry must act on that listing rather than
   // create another one.
   const createdIdRef = useRef<string | null>(null);
+  // Shown once a new listing was saved but could not be published.
+  const [savedDraftId, setSavedDraftId] = useState<string | null>(null);
   // Set when the owner picks another city, so the State follows it once that
   // city's localities have loaded. Not on first load: an edited listing keeps
   // the State it was saved with.
   const cityChangedRef = useRef(false);
+  // The API's field errors, keyed like FormState (photos as "images.N"),
+  // shown under each input until that input is edited.
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     localityApi.cities().then(setCities).catch(() => setCities([]));
@@ -140,6 +148,27 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+    clearErrors(key === "imageUrls" ? "images" : key);
+  }
+
+  /** Drops the errors for a field (for "images", every photo's too). */
+  function clearErrors(field: string) {
+    setErrors((current) => {
+      const keys = Object.keys(current).filter(
+        (key) => key === field || key.startsWith(`${field}.`),
+      );
+      if (keys.length === 0) return current;
+      const next = { ...current };
+      keys.forEach((key) => delete next[key]);
+      return next;
+    });
+  }
+
+  /** Props that tie an input to its error message, for screen readers too. */
+  function errorProps(field: string) {
+    return errors[field]
+      ? { "aria-invalid": true, "aria-describedby": `${field}-error`, "data-field": field }
+      : { "data-field": field };
   }
 
   /** Copies the chosen locality's centroid, so publishing has coordinates. */
@@ -152,6 +181,9 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
       longitude: locality?.longitude ?? current.longitude,
       state: locality?.state ?? current.state,
     }));
+    clearErrors("latitude");
+    clearErrors("longitude");
+    clearErrors("localityId");
   }
 
   /**
@@ -219,21 +251,41 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           );
         }
       } else {
-        toast.success(existing ? "Changes saved" : "Draft saved");
+        toast.success(targetId ? "Changes saved" : "Draft saved");
       }
 
       router.push("/dashboard");
     } catch (caught) {
       // Publishing enforces completeness server-side: a price, coordinates, at
       // least one photo, and a bedroom count for residential listings.
-      const message = caught instanceof ApiError ? caught.userMessage : "Could not save that listing";
+      let message = caught instanceof ApiError ? caught.userMessage : "Could not save that listing";
+      if (caught instanceof ApiError && caught.fieldErrors.length > 0) {
+        // Every problem at once, each under its own field (publishing lists
+        // all that is missing, not just the first).
+        // Empty photo rows are not sent, so the API's photo indexes count
+        // only the filled ones; map them back to the rows on screen.
+        const sentRows = form.imageUrls.flatMap((url, row) => (url.trim() ? [row] : []));
+        const grouped = Object.fromEntries(
+          Object.entries(groupFieldErrors(caught.fieldErrors)).map(([key, value]) => {
+            const photo = /^images\.(\d+)$/.exec(key);
+            return [photo ? `images.${sentRows[Number(photo[1])] ?? photo[1]}` : key, value];
+          }),
+        );
+        setErrors(grouped);
+        message = fieldErrorSummary(caught.message, Object.keys(grouped).length);
+        requestAnimationFrame(() => {
+          formRef.current
+            ?.querySelector<HTMLElement>("[aria-invalid=true]")
+            ?.focus({ preventScroll: false });
+        });
+      }
       const newId = createdIdRef.current;
       if (!existing && newId) {
-        // Saved, but not published. Carry on editing that one listing, with
-        // its status and the lifecycle panel, instead of a blank /new form
-        // whose next click would create a duplicate.
+        // Saved, but not published. The form stays, with the problems marked
+        // on it, and every later save updates that one listing rather than
+        // creating another.
+        setSavedDraftId(newId);
         toast.error(`Saved, but not published: ${message}`);
-        router.replace(`/dashboard/listings/${newId}`);
         return;
       }
       toast.error(message);
@@ -267,6 +319,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Label htmlFor="title">Title</Label>
             <Input
               id="title"
+              {...errorProps("title")}
               required
               minLength={10}
               maxLength={180}
@@ -274,6 +327,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
               value={form.title}
               onChange={(event) => set("title", event.target.value)}
             />
+            <FieldMessage field="title" errors={errors} />
           </div>
 
           <div className="space-y-2">
@@ -315,11 +369,13 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Label htmlFor="description">Description</Label>
             <Textarea
               id="description"
+              {...errorProps("description")}
               rows={4}
               maxLength={8000}
               value={form.description ?? ""}
               onChange={(event) => set("description", event.target.value)}
             />
+            <FieldMessage field="description" errors={errors} />
           </div>
         </CardContent>
       </Card>
@@ -335,17 +391,20 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             </Label>
             <Input
               id="price"
+              {...errorProps("price")}
               type="number"
               required
               min={1}
               value={form.price || ""}
               onChange={(event) => set("price", Number(event.target.value))}
             />
+            <FieldMessage field="price" errors={errors} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="maintenance">Maintenance (₹/mo)</Label>
             <Input
               id="maintenance"
+              {...errorProps("maintenanceMonthly")}
               type="number"
               min={0}
               value={form.maintenanceMonthly ?? ""}
@@ -353,11 +412,13 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
                 set("maintenanceMonthly", event.target.value ? Number(event.target.value) : null)
               }
             />
+            <FieldMessage field="maintenanceMonthly" errors={errors} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="deposit">Deposit (₹)</Label>
             <Input
               id="deposit"
+              {...errorProps("securityDeposit")}
               type="number"
               min={0}
               value={form.securityDeposit ?? ""}
@@ -365,6 +426,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
                 set("securityDeposit", event.target.value ? Number(event.target.value) : null)
               }
             />
+            <FieldMessage field="securityDeposit" errors={errors} />
           </div>
           <label className="flex items-center gap-2 text-sm sm:col-span-3" htmlFor="negotiable">
             <Checkbox
@@ -385,26 +447,36 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <CardContent className="grid gap-4 sm:grid-cols-3">
             <NumberField
               label="Bedrooms"
+              field="bedrooms"
+              error={errors.bedrooms}
               value={form.bedrooms}
               onChange={(value) => set("bedrooms", value)}
             />
             <NumberField
               label="Bathrooms"
+              field="bathrooms"
+              error={errors.bathrooms}
               value={form.bathrooms}
               onChange={(value) => set("bathrooms", value)}
             />
             <NumberField
               label="Balconies"
+              field="balconies"
+              error={errors.balconies}
               value={form.balconies}
               onChange={(value) => set("balconies", value)}
             />
             <NumberField
               label="Carpet area (sq.ft)"
+              field="carpetAreaSqft"
+              error={errors.carpetAreaSqft}
               value={form.carpetAreaSqft}
               onChange={(value) => set("carpetAreaSqft", value)}
             />
             <NumberField
               label="Built-up area (sq.ft)"
+              field="builtUpAreaSqft"
+              error={errors.builtUpAreaSqft}
               value={form.builtUpAreaSqft}
               onChange={(value) => set("builtUpAreaSqft", value)}
             />
@@ -428,16 +500,22 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             </div>
             <NumberField
               label="Floor"
+              field="floorNumber"
+              error={errors.floorNumber}
               value={form.floorNumber}
               onChange={(value) => set("floorNumber", value)}
             />
             <NumberField
               label="Total floors"
+              field="totalFloors"
+              error={errors.totalFloors}
               value={form.totalFloors}
               onChange={(value) => set("totalFloors", value)}
             />
             <NumberField
               label="Age (years)"
+              field="ageYears"
+              error={errors.ageYears}
               value={form.ageYears}
               onChange={(value) => set("ageYears", value)}
             />
@@ -473,10 +551,12 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Label htmlFor="available-from">Available from</Label>
             <Input
               id="available-from"
+              {...errorProps("availableFrom")}
               type="date"
               value={form.availableFrom ?? ""}
               onChange={(event) => set("availableFrom", event.target.value || null)}
             />
+            <FieldMessage field="availableFrom" errors={errors} />
           </div>
 
           {form.listingType === "RENT" && (
@@ -570,40 +650,50 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Label htmlFor="address">Address</Label>
             <Input
               id="address"
+              {...errorProps("addressLine")}
               maxLength={255}
               value={form.addressLine ?? ""}
               onChange={(event) => set("addressLine", event.target.value)}
             />
+            <FieldMessage field="addressLine" errors={errors} />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="state">State</Label>
             <Input
               id="state"
+              {...errorProps("state")}
               required
               value={form.state}
               onChange={(event) => set("state", event.target.value)}
             />
+            <FieldMessage field="state" errors={errors} />
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="pincode">Pincode</Label>
             <Input
               id="pincode"
+              {...errorProps("pincode")}
               maxLength={12}
               value={form.pincode ?? ""}
               onChange={(event) => set("pincode", event.target.value)}
             />
+            <FieldMessage field="pincode" errors={errors} />
           </div>
 
           <NumberField
             label="Latitude"
+            field="latitude"
+            error={errors.latitude}
             value={form.latitude}
             onChange={(value) => set("latitude", value)}
             step="any"
           />
           <NumberField
             label="Longitude"
+            field="longitude"
+            error={errors.longitude}
             value={form.longitude}
             onChange={(value) => set("longitude", value)}
             step="any"
@@ -651,28 +741,34 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             the cover.
           </p>
 
+          <FieldMessage field="images" errors={errors} />
+
           {form.imageUrls.map((url, index) => (
-            <div key={index} className="flex gap-2">
-              <Input
-                value={url}
-                type="url"
-                aria-label={`Photo ${index + 1} URL${index === 0 ? " (cover)" : ""}`}
-                placeholder="https://…"
-                onChange={(event) => {
-                  const next = [...form.imageUrls];
-                  next[index] = event.target.value;
-                  set("imageUrls", next);
-                }}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                aria-label={`Remove photo ${index + 1}`}
-                onClick={() => set("imageUrls", form.imageUrls.filter((_, i) => i !== index))}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+            <div key={index} className="space-y-1">
+              <div className="flex gap-2">
+                <Input
+                  {...errorProps(`images.${index}`)}
+                  value={url}
+                  type="url"
+                  aria-label={`Photo ${index + 1} URL${index === 0 ? " (cover)" : ""}`}
+                  placeholder="https://…"
+                  onChange={(event) => {
+                    const next = [...form.imageUrls];
+                    next[index] = event.target.value;
+                    set("imageUrls", next);
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  aria-label={`Remove photo ${index + 1}`}
+                  onClick={() => set("imageUrls", form.imageUrls.filter((_, i) => i !== index))}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              </div>
+              <FieldMessage field={`images.${index}`} errors={errors} />
             </div>
           ))}
 
@@ -693,9 +789,23 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         </CardContent>
       </Card>
 
+      {savedDraftId && (
+        <Alert>
+          <AlertTitle>Saved as a draft, not published yet</AlertTitle>
+          <AlertDescription>
+            Fix what is marked above and publish again; this updates the same listing. It is
+            also in{" "}
+            <Link className="underline" href={`/dashboard/listings/${savedDraftId}`}>
+              your listings
+            </Link>
+            .
+          </AlertDescription>
+        </Alert>
+      )}
+
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="outline" disabled={saving}>
-          {saving ? "Saving…" : existing ? "Save changes" : "Save as draft"}
+          {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
         </Button>
         {steps !== null && steps.length > 0 && (
           <Button type="button" onClick={() => void save(true)} disabled={saving}>
@@ -715,11 +825,16 @@ function NumberField({
   value,
   onChange,
   step,
+  field,
+  error,
 }: {
   label: string;
   value: number | null | undefined;
   onChange: (value: number | null) => void;
   step?: string;
+  /** The API's name for it, which its errors arrive under. */
+  field: string;
+  error?: string;
 }) {
   const id = label.toLowerCase().replace(/[^a-z]+/g, "-");
   return (
@@ -730,9 +845,24 @@ function NumberField({
         type="number"
         step={step}
         value={value ?? ""}
+        data-field={field}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${field}-error` : undefined}
         onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
       />
+      <FieldMessage field={field} errors={error ? { [field]: error } : {}} />
     </div>
+  );
+}
+
+/** The API's message for a field, under its input. */
+function FieldMessage({ field, errors }: { field: string; errors: Record<string, string> }) {
+  const message = errors[field];
+  if (!message) return null;
+  return (
+    <p id={`${field}-error`} className="text-xs text-destructive">
+      {message}
+    </p>
   );
 }
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { fieldErrorSummary, groupFieldErrors } from "@/lib/listing-field-errors";
+import { priceWarningText } from "@/components/listing-form/price-warning-dialog";
+import {
+  FORM_LEVEL,
+  blockedChecks,
+  fieldErrorSummary,
+  groupFieldErrors,
+} from "@/lib/listing-field-errors";
 
 describe("groupFieldErrors", () => {
   it("keys errors by the form's field names", () => {
@@ -36,11 +42,57 @@ describe("groupFieldErrors", () => {
   });
 });
 
+describe("publish checks (F-26, F-30)", () => {
+  it("uses our words for the blocking checks, whatever the server says", () => {
+    expect(
+      groupFieldErrors([
+        { field: "description", code: "contact_details_in_text", message: "Remove phone numbers" },
+        {
+          field: "title",
+          code: "duplicate_own_listing",
+          message: "You already have this listing live",
+        },
+        { field: "reraId", code: "project_rera_required", message: "Need RERA" },
+        { field: "pincode", code: "pincode_city_mismatch", message: "This pincode is not in Pune" },
+      ]),
+    ).toEqual({
+      description: "Contact details can't go in the description. Seekers reach you through Nivas.",
+      title: "You already have this home live.",
+      reraId: "Homes under construction in this state need the project's RERA registration number.",
+      pincode: "This pincode is not in Pune",
+    });
+  });
+
+  it("puts an error that names no field above the buttons", () => {
+    expect(
+      groupFieldErrors([{ field: "", code: "duplicate_own_listing", message: "dup" }]),
+    ).toEqual({ [FORM_LEVEL]: "You already have this home live." });
+  });
+
+  it("names each blocking check once for analytics", () => {
+    expect(
+      blockedChecks([
+        { code: "contact_details_in_text" },
+        { code: "contact_details_in_text" },
+        { code: "required" },
+        {},
+      ]),
+    ).toEqual(["contact_details_in_text"]);
+  });
+
+  it("explains a price warning against the local median", () => {
+    expect(priceWarningText(2000, "RENT", 52000)).toMatch(
+      /^₹2,000\/mo is far from the ₹52,000\/mo that similar homes nearby usually ask\./,
+    );
+    expect(priceWarningText(2000, "RENT", null)).toMatch(/far from what similar homes/);
+  });
+});
+
 describe("fieldErrorSummary", () => {
   it("uses a readable detail as is", () => {
-    expect(fieldErrorSummary("This listing is not ready to publish yet. It needs coordinates.", 2)).toBe(
-      "This listing is not ready to publish yet. It needs coordinates.",
-    );
+    expect(
+      fieldErrorSummary("This listing is not ready to publish yet. It needs coordinates.", 2),
+    ).toBe("This listing is not ready to publish yet. It needs coordinates.");
   });
 
   it("replaces the generic one with a count", () => {

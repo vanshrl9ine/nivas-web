@@ -36,6 +36,7 @@ import {
 } from "@/components/listing-form/location/location";
 import { mediaApi, propertyApi } from "@/lib/api/endpoints";
 import type {
+  AddressVisibility,
   Amenity,
   Facing,
   Furnishing,
@@ -44,6 +45,8 @@ import type {
   PossessionStatus,
   PropertyDetailResponse,
   PropertyType,
+  PublishWarning,
+  PublishWarningCode,
   TenantPreference,
   UpsertPropertyRequest,
 } from "@/lib/api/types";
@@ -57,7 +60,15 @@ import {
 } from "@/lib/api/types";
 import { listingParams, track } from "@/lib/analytics";
 import { humanise } from "@/lib/format";
-import { fieldErrorSummary, groupFieldErrors } from "@/lib/listing-field-errors";
+import { useAuth } from "@/lib/auth-context";
+import {
+  FORM_LEVEL,
+  blockedChecks,
+  fieldErrorSummary,
+  groupFieldErrors,
+} from "@/lib/listing-field-errors";
+import { ChoiceGroup } from "@/components/listing-form/choice-group";
+import { PriceWarningDialog } from "@/components/listing-form/price-warning-dialog";
 import {
   DEFAULT_MEDIA_CONFIG,
   imagesPayload,
@@ -139,6 +150,15 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   // Uploads or pasted links (F-13); null until the API has said which.
   const [mediaConfig, setMediaConfig] = useState<MediaConfig | null>(null);
   const cities = useCityOptions();
+  const { user } = useAuth();
+  // F-27: an owner's street address is theirs to share; an agent's usually is not private.
+  const addressVisibility: AddressVisibility =
+    form.addressVisibility ?? (user?.sellerType === "AGENT" ? "PUBLIC" : "PRIVATE");
+  // The server's price warning (F-26), and whether that save was a publish.
+  const [priceWarning, setPriceWarning] = useState<{
+    warnings: PublishWarning[];
+    publish: boolean;
+  } | null>(null);
   // What set the coordinates last, for post_listing_submitted's location_method.
   const coordinatesRef = useRef<CoordinateSource>("centroid");
   const [saving, setSaving] = useState(false);
@@ -231,7 +251,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
     });
   }
 
-  async function save(publish: boolean) {
+  async function save(publish: boolean, confirmWarnings?: PublishWarningCode[]) {
     // "Save and publish" is not the submit button, so run the same checks the
     // browser runs for "Save as draft": required title and price, lengths.
     if (publish && !formRef.current?.reportValidity()) return;
@@ -261,6 +281,8 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         addressLine: form.addressLine?.trim() || null,
         pincode: form.pincode?.trim() || null,
         reraId: form.reraId?.trim() || null,
+        addressVisibility,
+        ...(confirmWarnings ? { confirmWarnings } : {}),
         amenities: form.amenities,
         images: imagesPayload(photos),
       };
@@ -291,6 +313,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           if (submitted) {
             track("post_listing_submitted", {
               ...listingParams(saved),
+              address_visibility: addressVisibility === "PRIVATE" ? "private" : "public",
               location_method: locationMethod({
                 manual: coordinatesRef.current === "manual",
                 pin: coordinatesRef.current === "pin",
@@ -311,8 +334,22 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
     } catch (caught) {
       // Publishing enforces completeness server-side: a price, coordinates, at
       // least one photo, and a bedroom count for residential listings.
+      if (
+        caught instanceof ApiError &&
+        caught.code === "publish_warning" &&
+        caught.warnings.length
+      ) {
+        caught.warnings.forEach((warning) =>
+          track("publish_check_warned", { check: warning.code.toLowerCase() }),
+        );
+        setPriceWarning({ warnings: caught.warnings, publish });
+        return;
+      }
       let message = caught instanceof ApiError ? caught.userMessage : "Could not save that listing";
       if (caught instanceof ApiError && caught.fieldErrors.length > 0) {
+        blockedChecks(caught.fieldErrors).forEach((check) =>
+          track("publish_check_blocked", { check }),
+        );
         // Every problem at once, each under its own field (publishing lists
         // all that is missing, not just the first).
         // Empty photo rows are not sent, so the API's photo indexes count
@@ -600,6 +637,29 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             </Select>
           </div>
 
+          {(form.listingType === "SALE" || form.reraId) && (
+            <div className="space-y-2">
+              <Label htmlFor="rera-id">Project RERA ID</Label>
+              <Input
+                id="rera-id"
+                {...errorProps("reraId")}
+                maxLength={50}
+                autoComplete="off"
+                aria-describedby={errors.reraId ? "reraId-error" : "rera-id-hint"}
+                value={form.reraId ?? ""}
+                onChange={(event) => set("reraId", event.target.value)}
+              />
+              {errors.reraId ? (
+                <FieldMessage field="reraId" errors={errors} />
+              ) : (
+                <p id="rera-id-hint" className="text-xs text-muted-foreground">
+                  The project&apos;s registration number. Required for homes under construction in
+                  some states.
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="available-from">Available from</Label>
             <Input
@@ -675,6 +735,25 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
               coordinatesRef.current = source;
             }}
             onFieldError={setFieldError}
+          />
+          <ChoiceGroup
+            className="mt-6"
+            name="addressVisibility"
+            legend="Who sees the exact address?"
+            value={addressVisibility}
+            onChange={(value) => set("addressVisibility", value)}
+            options={[
+              {
+                value: "PRIVATE",
+                label: "Only people who view my number",
+                hint: "Everyone else sees the locality and city, and the map pin is approximate.",
+              },
+              {
+                value: "PUBLIC",
+                label: "Everyone",
+                hint: "Usual for projects and gated societies.",
+              },
+            ]}
           />
         </CardContent>
       </Card>
@@ -835,6 +914,35 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         </Alert>
       )}
 
+      {errors[FORM_LEVEL] && (
+        <Alert variant="destructive" role="alert">
+          <AlertTitle>{errors[FORM_LEVEL]}</AlertTitle>
+        </Alert>
+      )}
+
+      <PriceWarningDialog
+        warnings={priceWarning?.warnings ?? null}
+        listingType={form.listingType}
+        price={form.price}
+        publishing={priceWarning?.publish ?? false}
+        onFix={() => {
+          setPriceWarning(null);
+          requestAnimationFrame(() =>
+            formRef.current?.querySelector<HTMLElement>('[data-field="price"]')?.focus(),
+          );
+        }}
+        onConfirm={() => {
+          const confirmed = priceWarning;
+          setPriceWarning(null);
+          if (confirmed) {
+            void save(
+              confirmed.publish,
+              confirmed.warnings.map((warning) => warning.code),
+            );
+          }
+        }}
+      />
+
       <div className="flex flex-wrap gap-3">
         <Button type="submit" variant="outline" disabled={saving}>
           {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
@@ -926,6 +1034,9 @@ function fromExisting(property: PropertyDetailResponse): FormState {
     latitude: property.latitude,
     longitude: property.longitude,
     reraId: property.reraId,
+    addressVisibility: property.addressVisibility,
+    contactPreference: property.contactPreference,
+    conquestOptOut: property.conquestOptOut,
     // Carried through even where this form shows no field for them: the update
     // is a PUT, so anything left out of the body is cleared on the server.
     possessionStatus: property.possessionStatus,

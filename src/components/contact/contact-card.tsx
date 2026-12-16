@@ -27,6 +27,21 @@ export function sellerNoun(seller: Pick<SeoSeller, "type">): "owner" | "agent" {
 }
 
 /**
+ * "Agent · Prestige Realty · RERA KA PRM/KA/RERA/1251/309/AG/180601/001234"
+ * (F-30): who the agent works for and their registration, as far as given.
+ */
+export function agentLine(
+  seller: Pick<SeoSeller, "type" | "agencyName" | "reraNumber" | "reraState">,
+): string | null {
+  if (seller.type !== "AGENT") return null;
+  const rera = seller.reraNumber
+    ? ["RERA", seller.reraState, seller.reraNumber].filter(Boolean).join(" ")
+    : null;
+  const parts = [seller.agencyName?.trim() || null, rera].filter(Boolean);
+  return parts.length > 0 ? ["Agent", ...parts].join(" · ") : null;
+}
+
+/**
  * The contact panel on a listing page (FE2-03): who is selling (Owner or
  * Agent, "Phone verified"), "Show phone number" through the verified reveal
  * (DEC-01), and the enquiry form. It never renders a phone number it did not
@@ -58,8 +73,10 @@ export function ContactCard({ listing, seller }: ContactCardProps) {
               </span>
             )}
           </div>
-          {noun === "agent" && seller.agencyName && (
-            <div className="text-muted-foreground">{seller.agencyName}</div>
+          {noun === "agent" && agentLine(seller) && (
+            <div className="text-muted-foreground" data-agent-line>
+              {agentLine(seller)}
+            </div>
           )}
         </div>
 

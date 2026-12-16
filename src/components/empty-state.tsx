@@ -16,7 +16,7 @@ export function EmptyState({
 }: {
   title: string;
   /** Why this page is worth coming back to. */
-  children: ReactNode;
+  children?: ReactNode;
   action?: { href: string; label: string; icon?: ReactNode; name: string };
   className?: string;
 }) {

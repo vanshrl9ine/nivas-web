@@ -15,7 +15,7 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user, loading: false, updateUser: vi.fn() }),
 }));
 
-import { ContactCard, sellerNoun } from "./contact-card";
+import { ContactCard, agentLine, sellerNoun } from "./contact-card";
 import type { ContactListing } from "./contact-listing";
 
 const listing: ContactListing = {
@@ -91,6 +91,25 @@ describe("ContactCard (FE2-03)", () => {
     expect(markup).not.toContain("Contact the owner");
     expect(sellerNoun(agent)).toBe("agent");
     expect(sellerNoun(owner)).toBe("owner");
+  });
+
+  it("shows the agent's agency and RERA registration (F-30)", () => {
+    const registered: SeoSeller = {
+      ...agent,
+      reraState: "KA",
+      reraNumber: "PRM/KA/RERA/1251/309/AG/180601/001234",
+    };
+    expect(agentLine(registered)).toBe(
+      "Agent · Homes & Co · RERA KA PRM/KA/RERA/1251/309/AG/180601/001234",
+    );
+    expect(render({ seller: registered })).toContain(
+      "Agent · Homes &amp; Co · RERA KA PRM/KA/RERA/1251/309/AG/180601/001234",
+    );
+    expect(agentLine({ ...agent, agencyName: null })).toBeNull();
+    expect(agentLine({ ...registered, agencyName: " " })).toBe(
+      "Agent · RERA KA PRM/KA/RERA/1251/309/AG/180601/001234",
+    );
+    expect(agentLine(owner)).toBeNull();
   });
 
   it("offers only the form when the seller takes enquiries only", () => {

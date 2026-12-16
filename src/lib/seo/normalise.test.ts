@@ -124,7 +124,7 @@ describe("decide", () => {
     }
   });
 
-  it("lets the page decide on NOT_FOUND, a resolver failure, or a segment that isn't a listing", async () => {
+  it("lets the page decide on a bare ref's NOT_FOUND, a resolver failure, or a segment that isn't a listing", async () => {
     expect(await decide(get("/properties/dr4ft001"), resolver({ state: "NOT_FOUND" }))).toEqual({ kind: "next" });
     expect(await decide(get(CANONICAL), resolver(null))).toEqual({ kind: "next" });
     const resolve = resolver(LIVE);
@@ -293,3 +293,25 @@ describe("place moves in the proxy (W2-QA2-FE1-5)", () => {
     expect(spy).not.toHaveBeenCalled();
   });
 });
+
+describe("hidden listings answer 404 in the proxy (DEC-102, W2-QA2-FE1-6)", () => {
+  it("answers 404 for a slugged URL whose resolver answer is a real NOT_FOUND", async () => {
+    expect(await decide(get(CANONICAL), resolver({ state: "NOT_FOUND" }))).toEqual({ kind: "not-found" });
+    expect(await decide(get(CANONICAL, "?utm_source=mail"), resolver({ state: "NOT_FOUND" }))).toEqual({ kind: "not-found" });
+    // Even before a case fix: no hop to a URL that only 404s.
+    expect(await decide(get(CANONICAL.toUpperCase().replace("/PROPERTIES/", "/properties/")), resolver({ state: "NOT_FOUND" }))).toEqual({
+      kind: "not-found",
+    });
+  });
+
+  it("answers 404 when the fresh check of a stale slug finds the listing hidden", async () => {
+    const stale = { ...LIVE, slug: "1-bhk-apartment-for-rent-in-koramangala-bengaluru" } as ListingResolve;
+    const resolve = vi.fn<Resolver>(async (_key, options) => (options?.fresh ? { state: "NOT_FOUND" } : stale));
+    expect(await decide(get(CANONICAL), resolve)).toEqual({ kind: "not-found" });
+  });
+
+  it("fails open: a timeout or 5xx (null) still goes to the page", async () => {
+    expect(await decide(get(CANONICAL), resolver(null))).toEqual({ kind: "next" });
+  });
+});
+

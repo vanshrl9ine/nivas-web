@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Flag, MoreHorizontal, Phone } from "lucide-react";
 
 import { OpenLinkButton } from "@/components/contact/open-link-button";
@@ -80,6 +80,9 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
   const [enquireOpen, setEnquireOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  // The report dialog opens from a menu item that is gone when it closes:
+  // focus goes back to the menu's button instead (UAT-213).
+  const moreButton = useRef<HTMLButtonElement>(null);
   // The reveal state the visitor closed the sheet on; a new state reopens it.
   const [dismissed, setDismissed] = useState<RevealState | null>(null);
 
@@ -120,11 +123,7 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
             <>
               {!phoneHidden &&
                 (revealed ? (
-                  <OpenLinkButton
-                    action="call"
-                    url={`tel:${revealed.phone}`}
-                    className="h-11 px-3"
-                  >
+                  <OpenLinkButton action="call" url={`tel:${revealed.phone}`} className="h-11 px-3">
                     <Phone aria-hidden />
                     Call
                   </OpenLinkButton>
@@ -156,6 +155,7 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
           <Popover open={moreOpen} onOpenChange={setMoreOpen}>
             <PopoverTrigger asChild>
               <Button
+                ref={moreButton}
                 type="button"
                 variant="ghost"
                 size="icon"
@@ -243,7 +243,12 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
         </>
       )}
 
-      <ReportListingDialog listingId={listing.id} open={reportOpen} onOpenChange={setReportOpen} />
+      <ReportListingDialog
+        listingId={listing.id}
+        open={reportOpen}
+        onOpenChange={setReportOpen}
+        returnFocusTo={moreButton}
+      />
     </>
   );
 }

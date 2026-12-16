@@ -1,5 +1,5 @@
 /**
- * Wire types, mirrored from the nivas-api DTOs.
+ * Wire types, mirrored from the backend services' DTOs.
  *
  * Hand-written rather than generated. The API publishes an OpenAPI document at
  * /v3/api-docs, so these could be generated — but that couples the frontend build
@@ -34,8 +34,28 @@ export const PROPERTY_STATUSES = [
   "SOLD",
   "RENTED",
   "ARCHIVED",
+  "EXPIRED",
 ] as const;
 export type PropertyStatus = (typeof PROPERTY_STATUSES)[number];
+
+export const POSSESSION_STATUSES = ["READY_TO_MOVE", "UNDER_CONSTRUCTION", "NEW_LAUNCH"] as const;
+export type PossessionStatus = (typeof POSSESSION_STATUSES)[number];
+
+/** Who a landlord will rent to. Rentals only; the API drops it on a sale listing. */
+export const TENANT_PREFERENCES = ["ANY", "FAMILY", "BACHELORS", "COMPANY"] as const;
+export type TenantPreference = (typeof TENANT_PREFERENCES)[number];
+
+export const FACINGS = [
+  "NORTH",
+  "NORTH_EAST",
+  "EAST",
+  "SOUTH_EAST",
+  "SOUTH",
+  "SOUTH_WEST",
+  "WEST",
+  "NORTH_WEST",
+] as const;
+export type Facing = (typeof FACINGS)[number];
 
 export const FURNISHINGS = ["UNFURNISHED", "SEMI_FURNISHED", "FULLY_FURNISHED"] as const;
 export type Furnishing = (typeof FURNISHINGS)[number];
@@ -104,11 +124,13 @@ export interface ProblemDetail {
 
 export interface UserResponse {
   id: string;
-  email: string;
+  /** Null for an account created by phone sign-in, which never gave one. */
+  email: string | null;
   fullName: string | null;
   phone: string | null;
   role: Role;
   emailVerified: boolean;
+  phoneVerified: boolean;
   createdAt: string | null;
 }
 
@@ -131,6 +153,22 @@ export interface RegisterRequest {
 export interface LoginRequest {
   email: string;
   password: string;
+}
+
+/** The same body whether or not the number has an account. */
+export interface OtpRequestedResponse {
+  /** Masked, e.g. "+91******3210". */
+  phone: string;
+  resendAfterSeconds: number;
+  expiresInSeconds: number;
+}
+
+export interface OtpVerifyRequest {
+  phone: string;
+  code: string;
+  /** Used only when this sign-in creates the account. */
+  fullName?: string;
+  role?: Role;
 }
 
 // -- catalog -----------------------------------------------------------------
@@ -191,12 +229,17 @@ export interface PropertyDetailResponse {
   latitude: number | null;
   longitude: number | null;
   reraId: string | null;
+  possessionStatus: PossessionStatus | null;
+  tenantPreference: TenantPreference | null;
+  facing: Facing | null;
   verified: boolean;
   viewCount: number;
   amenities: Amenity[];
   images: ImageResponse[];
   owner: OwnerResponse;
   publishedAt: string | null;
+  /** When a live listing drops out of search unless refreshed. Null until first published. */
+  expiresAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 }
@@ -212,7 +255,30 @@ export interface OwnerListingResponse {
   viewCount: number;
   imageCount: number;
   publishedAt: string | null;
+  expiresAt: string | null;
+  /** Why it was taken down (SOLD_ELSEWHERE, EXPIRED, ...); free-form, at most 32 characters. */
+  closedReason: string | null;
   updatedAt: string | null;
+}
+
+export interface StatusChangeRequest {
+  status: PropertyStatus;
+  /** Only meaningful for closing transitions; at most 32 characters. */
+  reason?: string | null;
+}
+
+export interface QualityTip {
+  code: string;
+  advice: string;
+  /** How much the score rises if this is done. */
+  points: number;
+}
+
+export interface ListingQuality {
+  /** 0 to 100. */
+  score: number;
+  /** Highest-value fix first. */
+  tips: QualityTip[];
 }
 
 export interface ImagePayload {
@@ -249,6 +315,10 @@ export interface UpsertPropertyRequest {
   latitude?: number | null;
   longitude?: number | null;
   reraId?: string | null;
+  /** The API defaults this to READY_TO_MOVE when absent. */
+  possessionStatus?: PossessionStatus | null;
+  tenantPreference?: TenantPreference | null;
+  facing?: Facing | null;
   amenities?: Amenity[];
   images?: ImagePayload[];
 }
@@ -271,6 +341,9 @@ export interface PropertySummary {
   latitude: number | null;
   longitude: number | null;
   verified: boolean | null;
+  possessionStatus: PossessionStatus | null;
+  /** How far below its 90-day peak this is priced; zero when it has not come down. */
+  priceDropPercent: number | null;
   imageCount: number | null;
   coverImageUrl: string | null;
   viewCount: number | null;
@@ -358,6 +431,27 @@ export interface LeadResponse {
   status: LeadStatus;
   source: string;
   createdAt: string;
+  /** Set the first time the owner acts on it: a status change out of NEW, or a note. */
+  firstRespondedAt: string | null;
+  followUpAt: string | null;
+}
+
+export interface LeadNote {
+  id: string;
+  leadId: string;
+  body: string;
+  createdAt: string;
+}
+
+export interface LeadStats {
+  /** The period every other figure covers. */
+  windowDays: number;
+  total: number;
+  newCount: number;
+  responded: number;
+  responseRatePercent: number;
+  /** Null when nothing has been answered yet. */
+  medianFirstResponseMinutes: number | null;
 }
 
 // -- saved searches ----------------------------------------------------------
@@ -376,4 +470,168 @@ export interface UpsertSavedSearchRequest {
   name: string;
   criteria: SearchCriteria;
   alertFrequency?: AlertFrequency;
+}
+
+// -- notifications -----------------------------------------------------------
+
+export interface NotificationItem {
+  id: string;
+  template: string;
+  title: string;
+  body: string;
+  /** Where tapping it should go, if anywhere. Untrusted: see safeInternalHref. */
+  link: string | null;
+  createdAt: string;
+  /** Null while unread. */
+  readAt: string | null;
+}
+
+export interface UnreadCountResponse {
+  count: number;
+}
+
+// -- billing -----------------------------------------------------------------
+
+export const PACKAGE_TYPES = ["LISTING", "BOOST", "AUDIENCE_MAXIMIZER"] as const;
+export type PackageType = (typeof PACKAGE_TYPES)[number];
+
+export const ORDER_STATUSES = ["CREATED", "PAID", "FAILED", "REFUND_DUE", "REFUNDED"] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/**
+ * Money arrives twice: paise (authoritative, used in further calls) and rupees
+ * (for display). The rupee field is what gets shown, so the client never
+ * divides by 100 itself where the server already did.
+ */
+export interface PackageResponse {
+  id: string;
+  code: string;
+  name: string;
+  description: string | null;
+  packageType: PackageType;
+  pricePaise: number;
+  priceRupees: number;
+  currency: string;
+  durationDays: number;
+  listingQuota: number | null;
+  autoVerify: boolean;
+  slotsPerSurface: Record<string, number>;
+  /** Null unless the request named a scope. */
+  freeSlots: Record<string, number> | null;
+}
+
+export interface CheckoutRequest {
+  packageCode: string;
+  /** Required for BOOST and AUDIENCE_MAXIMIZER; ignored otherwise. */
+  propertyId?: string | null;
+  city?: string | null;
+  couponCode?: string | null;
+  buyerState?: string | null;
+}
+
+export interface CheckoutResponse {
+  orderId: string;
+  gatewayOrderId: string;
+  publicKey: string;
+  amountPaise: number;
+  currency: string;
+  packageCode: string;
+  packageName: string;
+  listPricePaise: number;
+  discountPaise: number;
+  couponCode: string | null;
+}
+
+export interface OrderResponse {
+  id: string;
+  packageCode: string;
+  packageName: string;
+  status: OrderStatus;
+  amountPaise: number;
+  amountRupees: number;
+  currency: string;
+  propertyId: string | null;
+  city: string | null;
+  failureReason: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  listPricePaise: number;
+  discountPaise: number;
+  couponCode: string | null;
+  refundedAt: string | null;
+}
+
+/** Prices are GST-inclusive: taxable + cgst + sgst + igst == total, to the paisa. */
+export interface InvoiceResponse {
+  invoiceNumber: string;
+  financialYear: string;
+  issuedAt: string;
+  orderId: string;
+  packageCode: string;
+  packageName: string;
+  currency: string;
+  listPricePaise: number;
+  discountPaise: number;
+  couponCode: string | null;
+  totalPaise: number;
+  totalRupees: number;
+  taxablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  gstRatePercent: number;
+  supplyType: string;
+  sellerState: string;
+  placeOfSupply: string;
+}
+
+export interface EntitlementsResponse {
+  packageCode: string;
+  packageName: string;
+  /** Null for the free plan, which does not lapse. */
+  expiresAt: string | null;
+  listingsAllowed: number;
+  listingsUsed: number;
+  listingsRemaining: number;
+  autoVerify: boolean;
+}
+
+// -- shortlist and recently viewed -------------------------------------------
+
+/**
+ * A listing as a card in engagement-service. Field names match PropertySummary;
+ * a listing that has gone off the market stays, with `available: false`, and
+ * one the service has never seen comes back with only its id.
+ */
+export interface ListingCard {
+  id: string;
+  /** Null when the service has no snapshot of the listing yet. */
+  status: PropertyStatus | null;
+  available: boolean;
+  title: string | null;
+  listingType: ListingType | null;
+  propertyType: PropertyType | null;
+  price: number | null;
+  pricePerSqft: number | null;
+  bedrooms: number | null;
+  bathrooms: number | null;
+  areaSqft: number | null;
+  furnishing: Furnishing | null;
+  localityName: string | null;
+  city: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  verified: boolean | null;
+  possessionStatus: PossessionStatus | null;
+  priceDropPercent: number | null;
+  imageCount: number | null;
+  coverImageUrl: string | null;
+  viewCount: number | null;
+  publishedAt: string | null;
+}
+
+export interface SavedListing {
+  listing: ListingCard;
+  note: string | null;
+  savedAt: string;
 }

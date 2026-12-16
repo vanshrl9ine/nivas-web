@@ -1,19 +1,35 @@
-import { apiFetch, toQueryString } from "./client";
+import { apiFetch, apiFetchBlob, toQueryString } from "./client";
 import type {
+  CheckoutRequest,
+  CheckoutResponse,
   CreateLeadRequest,
+  EntitlementsResponse,
+  InvoiceResponse,
   LeadAcceptedResponse,
+  LeadNote,
   LeadResponse,
+  LeadStats,
   LeadStatus,
+  ListingCard,
+  ListingQuality,
   LocalityResponse,
+  NotificationItem,
+  OrderResponse,
+  OtpRequestedResponse,
+  OtpVerifyRequest,
   OwnerListingResponse,
+  PackageResponse,
   PageResponse,
   PropertyDetailResponse,
   PropertyStatus,
   RegisterRequest,
+  SavedListing,
   SavedSearchResponse,
   SearchCriteria,
   SearchResponse,
+  StatusChangeRequest,
   TokenResponse,
+  UnreadCountResponse,
   UpsertPropertyRequest,
   UpsertSavedSearchRequest,
   UserResponse,
@@ -31,6 +47,18 @@ export const authApi = {
       body: { email, password },
       anonymous: true,
     }),
+
+  /** Always 202 with the same body, registered number or not. */
+  requestOtp: (phone: string) =>
+    apiFetch<OtpRequestedResponse>("/api/v1/auth/otp/request", {
+      method: "POST",
+      body: { phone },
+      anonymous: true,
+    }),
+
+  /** Signs in, creating the account on a number's first successful code. */
+  verifyOtp: (body: OtpVerifyRequest) =>
+    apiFetch<TokenResponse>("/api/v1/auth/otp/verify", { method: "POST", body, anonymous: true }),
 
   me: () => apiFetch<UserResponse>("/api/v1/auth/me"),
 
@@ -54,7 +82,10 @@ export const searchApi = {
 };
 
 export const propertyApi = {
-  get: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`, { anonymous: true }),
+  // Not anonymous, unlike search: the view this records feeds "recently
+  // viewed", which is keyed by the signed-in user when there is one. Sent
+  // without the token, a signed-in buyer's trail would stay empty.
+  get: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`),
 
   getForOwner: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/manage`),
 
@@ -69,13 +100,26 @@ export const propertyApi = {
   update: (id: string, body: UpsertPropertyRequest) =>
     apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`, { method: "PUT", body }),
 
-  changeStatus: (id: string, status: PropertyStatus) =>
+  /** `reason` matters only when closing (SOLD, RENTED, ARCHIVED). */
+  changeStatus: (id: string, status: PropertyStatus, reason?: string | null) =>
     apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/status`, {
       method: "PATCH",
-      body: { status },
+      body: { status, reason: reason ?? null } satisfies StatusChangeRequest,
     }),
 
-  archive: (id: string) => apiFetch<void>(`/api/v1/properties/${id}`, { method: "DELETE" }),
+  /** "Still available": extends the expiry. Refused within 24h of the last one. */
+  refresh: (id: string) =>
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/refresh`, { method: "POST" }),
+
+  /** Brings an EXPIRED listing back live with everything intact. */
+  repost: (id: string) =>
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/repost`, { method: "POST" }),
+
+  quality: (id: string) => apiFetch<ListingQuality>(`/api/v1/properties/${id}/quality`),
+
+  // The reason travels as a query parameter on DELETE, not in a body.
+  archive: (id: string, reason?: string | null) =>
+    apiFetch<void>(`/api/v1/properties/${id}?${toQueryString({ reason })}`, { method: "DELETE" }),
 };
 
 export const localityApi = {
@@ -115,6 +159,29 @@ export const leadApi = {
 
   updateStatus: (leadId: string, status: LeadStatus) =>
     apiFetch<LeadResponse>(`/api/v1/leads/${leadId}`, { method: "PATCH", body: { status } }),
+
+  /** Newest first. */
+  notes: (leadId: string) => apiFetch<LeadNote[]>(`/api/v1/leads/${leadId}/notes`),
+
+  addNote: (leadId: string, body: string) =>
+    apiFetch<LeadNote>(`/api/v1/leads/${leadId}/notes`, { method: "POST", body: { body } }),
+
+  /** `null` clears the reminder. */
+  setFollowUp: (leadId: string, followUpAt: string | null) =>
+    apiFetch<LeadResponse>(`/api/v1/leads/${leadId}/follow-up`, {
+      method: "PUT",
+      body: { followUpAt },
+    }),
+
+  /** `due` narrows to follow-ups whose time has come. */
+  followUps: (due: boolean, page = 0, size = 20) =>
+    apiFetch<PageResponse<LeadResponse>>(
+      `/api/v1/leads/follow-ups?${toQueryString({ due, page, size })}`,
+    ),
+
+  stats: () => apiFetch<LeadStats>("/api/v1/leads/stats"),
+
+  exportCsv: () => apiFetchBlob("/api/v1/leads/export.csv"),
 };
 
 export const savedSearchApi = {
@@ -129,4 +196,61 @@ export const savedSearchApi = {
   run: (id: string) => apiFetch<SearchResponse>(`/api/v1/saved-searches/${id}/results`),
 
   remove: (id: string) => apiFetch<void>(`/api/v1/saved-searches/${id}`, { method: "DELETE" }),
+};
+
+export const notificationApi = {
+  /** Unread first, newest first within each group. */
+  list: (page = 0, size = 20) =>
+    apiFetch<PageResponse<NotificationItem>>(
+      `/api/v1/notifications?${toQueryString({ page, size })}`,
+    ),
+
+  unreadCount: () => apiFetch<UnreadCountResponse>("/api/v1/notifications/unread-count"),
+
+  markRead: (id: string) => apiFetch<void>(`/api/v1/notifications/${id}/read`, { method: "POST" }),
+
+  markAllRead: () =>
+    apiFetch<{ updated: number }>("/api/v1/notifications/read-all", { method: "POST" }),
+};
+
+export const billingApi = {
+  packages: () => apiFetch<PackageResponse[]>("/api/v1/packages", { anonymous: true }),
+
+  entitlements: () => apiFetch<EntitlementsResponse>("/api/v1/me/entitlements"),
+
+  /**
+   * Creates an order and registers it with the payment provider. It does not
+   * take payment: the order is PAID only once the provider's signed webhook
+   * reaches the backend.
+   */
+  checkout: (body: CheckoutRequest) =>
+    apiFetch<CheckoutResponse>("/api/v1/checkout", { method: "POST", body }),
+
+  orders: (page = 0, size = 20) =>
+    apiFetch<PageResponse<OrderResponse>>(`/api/v1/orders?${toQueryString({ page, size })}`),
+
+  order: (id: string) => apiFetch<OrderResponse>(`/api/v1/orders/${id}`),
+
+  /** 404 until the order is paid; only a paid order is invoiced. */
+  invoice: (id: string) => apiFetch<InvoiceResponse>(`/api/v1/orders/${id}/invoice`),
+};
+
+export const shortlistApi = {
+  list: () => apiFetch<SavedListing[]>("/api/v1/shortlist"),
+
+  /** PUT because saving is idempotent: a double-tapped heart is harmless. */
+  save: (propertyId: string, note?: string | null) =>
+    apiFetch<void>(`/api/v1/shortlist/${propertyId}`, {
+      method: "PUT",
+      body: { note: note ?? null },
+    }),
+
+  remove: (propertyId: string) =>
+    apiFetch<void>(`/api/v1/shortlist/${propertyId}`, { method: "DELETE" }),
+
+  /**
+   * Works signed out too — the backend falls back to a fingerprint of the
+   * client — so the token is sent when there is one, not required.
+   */
+  recentlyViewed: () => apiFetch<ListingCard[]>("/api/v1/me/recently-viewed"),
 };

@@ -154,7 +154,12 @@ async function toApiError(response: Response): Promise<ApiError> {
   return new ApiError({ ...problem, status: problem.status || response.status }, retryAfter);
 }
 
-export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+/**
+ * Sends a request with the bearer token, refreshing once on a 401, and throws
+ * an ApiError for anything that is not a 2xx. Callers decide how to read the
+ * body — almost always JSON, but the lead export is a file.
+ */
+async function send(path: string, options: RequestOptions = {}): Promise<Response> {
   const { body, anonymous, isRetry, headers, ...rest } = options;
 
   const requestHeaders = new Headers(headers);
@@ -188,7 +193,7 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   if (response.status === 401 && !anonymous && !isRetry && tokenStore.getRefreshToken()) {
     const refreshed = await refreshOnce();
     if (refreshed) {
-      return apiFetch<T>(path, { ...options, isRetry: true });
+      return send(path, { ...options, isRetry: true });
     }
     onSessionExpired();
   }
@@ -196,11 +201,35 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   if (!response.ok) {
     throw await toApiError(response);
   }
+  return response;
+}
 
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options);
   if (response.status === 204) {
     return undefined as T;
   }
   return (await response.json()) as T;
+}
+
+export interface DownloadedFile {
+  blob: Blob;
+  /** Null when the server sent none, or CORS hid the header from script. */
+  contentDisposition: string | null;
+}
+
+/**
+ * Fetches a file that needs the bearer token.
+ *
+ * A plain `<a href>` cannot carry an Authorization header, so an authenticated
+ * download has to go through fetch and be handed to the browser as a blob.
+ */
+export async function apiFetchBlob(path: string, options: RequestOptions = {}): Promise<DownloadedFile> {
+  const response = await send(path, options);
+  return {
+    blob: await response.blob(),
+    contentDisposition: response.headers.get("Content-Disposition"),
+  };
 }
 
 /**

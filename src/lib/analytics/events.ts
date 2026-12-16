@@ -18,7 +18,11 @@ export type SignInMethod = "email" | "phone_otp";
 /** Which contact surface a lead or reveal came from. */
 export type CtaLocation = "contact_card" | "sticky_bar";
 
-/** Named lists of listings (and plans), for view_item_list and select_item. */
+/**
+ * The named lists of listings (and plans) for view_item_list and select_item.
+ * The events take a plain string for now, because shared card components pass
+ * their `listName` through; use one of these.
+ */
 export type ItemListName =
   | "search_results"
   | "plans"
@@ -140,7 +144,7 @@ export interface AnalyticsEvents {
   };
   /** One filter changed on /search. Values are enums or numbers, never free text. */
   filter_applied: { filter_name: string; filter_value?: string };
-  select_item: ListingParams & { item_list_name: ItemListName; index: number };
+  select_item: ListingParams & { item_list_name: ItemListName | string; index: number };
   view_item: ListingParams;
   add_to_wishlist: ListingParams;
   remove_from_wishlist: ListingParams;
@@ -182,7 +186,7 @@ export interface AnalyticsEvents {
   leads_exported: Record<string, never>;
 
   // Lists of listings and of plans
-  view_item_list: { item_list_name: ItemListName; items: PlanItem[] | ListingItem[] };
+  view_item_list: { item_list_name: ItemListName | string; items: PlanItem[] | ListingItem[] };
 
   // Paying
   begin_checkout: {

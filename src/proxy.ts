@@ -1,13 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 import { goneResponse } from "@/lib/seo/gone-response";
+import { listingNotFoundResponse } from "@/lib/seo/not-found-response";
 import { decide } from "@/lib/seo/normalise";
 import { resolvePlace } from "@/lib/seo/place-resolve";
 import { resolveListing } from "@/lib/seo/resolve-cache";
 import { ensureRequestId, REQUEST_ID_HEADER } from "@/lib/server/upstream";
 
 /**
- * One-hop URL normalisation, listing and place redirects, and the 410 for closed listings
+ * One-hop URL normalisation, listing and place redirects, the 410 for closed
+ * listings and the 404 for hidden ones
  * (tech-design §2.4, §2.5; rules in `src/lib/seo/normalise.ts`).
  *
  * It runs on every page path, because trailing slashes are handled here for the
@@ -41,6 +43,8 @@ export async function proxy(request: NextRequest) {
       }
       case "gone":
         return goneResponse(decision.info);
+      case "not-found":
+        return listingNotFoundResponse();
       default:
         return forward();
     }

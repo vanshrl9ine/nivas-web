@@ -6,7 +6,13 @@ import { ImageOff, MapPin } from "lucide-react";
 
 import { cardHeadline, PropertyCard } from "@/components/property-card";
 import type { PromotedServeItem } from "@/lib/api/types-seo";
-import { formatArea, formatBedrooms, formatPriceFor, humanise } from "@/lib/format";
+import type { ItemListName } from "@/lib/analytics";
+import {
+  formatArea,
+  formatBedrooms,
+  formatPriceFor,
+  humanise,
+} from "@/lib/format";
 import { listingPath } from "@/lib/seo/urls";
 
 import { PromotedChip } from "./promoted-chip";
@@ -21,7 +27,7 @@ export interface PromotedSlotProps {
   /** 1-based place among the promoted cards on the page. */
   position: number;
   /** The list this slot sits in, for analytics ("search_results", "similar_homes", ...). */
-  listName: string;
+  listName: ItemListName;
   /**
    * card: a property card with the chip; spotlight: the sidebar card; rail:
    * similar homes; alert: the compact sponsored row in an in-app alert (F-07).
@@ -49,13 +55,25 @@ export function PromotedSlotView({
   variant = "card",
 }: PromotedSlotProps) {
   const pathname = usePathname();
-  const { ref: slotRef, onClick: onSlotClick } = usePromotionTracking(item, position);
-  if (!item?.listing?.id || !item.impressionToken || !promotionAllowedOn(pathname)) return null;
+  const { ref: slotRef, onClick: onSlotClick } = usePromotionTracking(
+    item,
+    position,
+  );
+  if (
+    !item?.listing?.id ||
+    !item.impressionToken ||
+    !promotionAllowedOn(pathname)
+  )
+    return null;
 
   if (variant === "spotlight")
-    return <Spotlight item={item} slotRef={slotRef} onSlotClick={onSlotClick} />;
+    return (
+      <Spotlight item={item} slotRef={slotRef} onSlotClick={onSlotClick} />
+    );
   if (variant === "alert")
-    return <AlertSponsor item={item} slotRef={slotRef} onSlotClick={onSlotClick} />;
+    return (
+      <AlertSponsor item={item} slotRef={slotRef} onSlotClick={onSlotClick} />
+    );
 
   return (
     <div
@@ -204,7 +222,9 @@ function AlertSponsor({
           </div>
           {/* The generated headline, never the seller's title (W1-FE2-1). */}
           <p className="line-clamp-1 text-sm">{cardHeadline(listing)}</p>
-          {where && <p className="truncate text-xs text-muted-foreground">{where}</p>}
+          {where && (
+            <p className="truncate text-xs text-muted-foreground">{where}</p>
+          )}
         </div>
       </Link>
     </div>

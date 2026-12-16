@@ -11,7 +11,12 @@
  * so an event cannot exist in code yet silently never reach GA.
  */
 
-import type { ListingType, PropertyType, ReportReason, Role } from "@/lib/api/types";
+import type {
+  ListingType,
+  PropertyType,
+  ReportReason,
+  Role,
+} from "@/lib/api/types";
 
 export type SignInMethod = "email" | "phone_otp";
 
@@ -42,7 +47,10 @@ export type ItemListName =
 export type OtpPurpose = "sign_in" | "verify_phone" | "lead_contact";
 
 /** How a seller placed the listing on the map (F-14). */
-export type LocationMethod = "locality_centroid" | "map_pin" | "manual_coordinates";
+export type LocationMethod =
+  | "locality_centroid"
+  | "map_pin"
+  | "manual_coordinates";
 
 /** Where a saved search was created from (F-18). */
 export type SavedSearchSource =
@@ -161,7 +169,7 @@ export interface AnalyticsEvents {
   };
   /** One filter changed on /search. Values are enums or numbers, never free text. */
   filter_applied: { filter_name: string; filter_value?: string };
-  select_item: ListingParams & { item_list_name: ItemListName | string; index: number };
+  select_item: ListingParams & { item_list_name: ItemListName; index: number };
   view_item: ListingParams;
   add_to_wishlist: ListingParams;
   remove_from_wishlist: ListingParams;
@@ -171,7 +179,11 @@ export interface AnalyticsEvents {
     phone_verified?: boolean;
   };
   /** A seller's number shown to a signed-in seeker. Never the number itself. */
-  contact_reveal: { listing_id: string; cta_location: CtaLocation; promotion?: boolean };
+  contact_reveal: {
+    listing_id: string;
+    cta_location: CtaLocation;
+    promotion?: boolean;
+  };
   /** The reason code only; the optional details text never goes to GA. */
   report_listing: { listing_id: string; reason: ReportReason };
   share: { method: string; content_type: string; item_id: string };
@@ -203,7 +215,10 @@ export interface AnalyticsEvents {
   leads_exported: Record<string, never>;
 
   // Lists of listings and of plans
-  view_item_list: { item_list_name: ItemListName | string; items: PlanItem[] | ListingItem[] };
+  view_item_list: {
+    item_list_name: ItemListName;
+    items: PlanItem[] | ListingItem[];
+  };
 
   // Paying
   begin_checkout: {

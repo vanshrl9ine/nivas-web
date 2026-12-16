@@ -1,6 +1,13 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { Bath, Bed, ImageOff, MapPin, Maximize, Navigation } from "lucide-react";
+import {
+  Bath,
+  Bed,
+  ImageOff,
+  MapPin,
+  Maximize,
+  Navigation,
+} from "lucide-react";
 
 import { summaryParams } from "@/components/listing/island-props";
 import { TrackedLink } from "@/components/listing/tracked-link";
@@ -15,7 +22,11 @@ import {
 } from "@/lib/format";
 import type { PropertySummary } from "@/lib/api/types";
 import type { ItemListName } from "@/lib/analytics";
-import { bundledImageEnv, isOptimisableImage, publicImageUrl } from "@/lib/seo/images";
+import {
+  bundledImageEnv,
+  isOptimisableImage,
+  publicImageUrl,
+} from "@/lib/seo/images";
 import { summaryHeadline } from "@/lib/seo/listing-text";
 import { listingPath, type ListingPathInput } from "@/lib/seo/urls";
 
@@ -38,10 +49,8 @@ export interface PropertyCardProps {
   position: number;
   /**
    * GA `item_list_name`, e.g. "search_results", "similar_homes", "landing_results".
-   * `ItemListName` | string until fe2's `PromotedSlot` passes the union too
-   * (request in fe1-to-fe2.md); every fe1 list passes an `ItemListName`.
    */
-  listName: ItemListName | (string & {});
+  listName: ItemListName;
   /** Rendered next to the price; the promoted chip slot. */
   label?: ReactNode;
   /** The cover is the page's LCP candidate: load it eagerly at high priority. */
@@ -55,7 +64,14 @@ export interface PropertyCardProps {
 }
 
 export function PropertyCard(props: PropertyCardProps) {
-  const { summary, position, listName, label, priority = false, trackSelect = true } = props;
+  const {
+    summary,
+    position,
+    listName,
+    label,
+    priority = false,
+    trackSelect = true,
+  } = props;
   return (
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
       <TrackedLink
@@ -66,12 +82,18 @@ export function PropertyCard(props: PropertyCardProps) {
         track={trackSelect}
         className="block"
       >
-        <Cover property={summary} priority={priority} alt={cardHeadline(summary)} />
+        <Cover
+          property={summary}
+          priority={priority}
+          alt={cardHeadline(summary)}
+        />
         <CardContent className="space-y-3 p-4">
           <PriceRow property={summary} label={label} />
           <Details property={summary} heading={cardHeadline(summary)} />
           {summary.publishedAt && (
-            <div className="border-t pt-2 text-xs text-muted-foreground">{publishedLabel(summary.publishedAt)}</div>
+            <div className="border-t pt-2 text-xs text-muted-foreground">
+              {publishedLabel(summary.publishedAt)}
+            </div>
           )}
         </CardContent>
       </TrackedLink>
@@ -79,7 +101,10 @@ export function PropertyCard(props: PropertyCardProps) {
   );
 }
 
-const PUBLISHED_DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
+const PUBLISHED_DATE = new Intl.DateTimeFormat("en-IN", {
+  dateStyle: "medium",
+  timeZone: "Asia/Kolkata",
+});
 
 /**
  * "Listed 1 Dec 2026": an absolute date in India time, so the server's render
@@ -90,7 +115,9 @@ const PUBLISHED_DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", t
 export function publishedLabel(iso: string | null | undefined): string {
   if (!iso) return "";
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : `Listed ${PUBLISHED_DATE.format(date)}`;
+  return Number.isNaN(date.getTime())
+    ? ""
+    : `Listed ${PUBLISHED_DATE.format(date)}`;
 }
 
 /** Grid columns: 1 below 640 px, 2 to 1024 px, then 3 (4 on wide rails, served the 3-column size). */
@@ -135,7 +162,10 @@ function Cover({
 
       {/* Only present when the search supplied a point and sorted by distance. */}
       {property.distanceKm != null && (
-        <Badge variant="secondary" className="absolute right-2 top-2 gap-1 backdrop-blur">
+        <Badge
+          variant="secondary"
+          className="absolute right-2 top-2 gap-1 backdrop-blur"
+        >
           <Navigation className="size-3" />
           {property.distanceKm} km
         </Badge>
@@ -144,7 +174,13 @@ function Cover({
   );
 }
 
-function PriceRow({ property, label }: { property: PropertySummary; label?: ReactNode }) {
+function PriceRow({
+  property,
+  label,
+}: {
+  property: PropertySummary;
+  label?: ReactNode;
+}) {
   const price = (
     <span className="text-lg font-semibold">
       {formatPriceFor(property.price, property.listingType)}
@@ -178,15 +214,25 @@ export function cardHeadline(property: PropertySummary): string {
   return summaryHeadline(property);
 }
 
-function Details({ property, heading }: { property: PropertySummary; heading: string }) {
+function Details({
+  property,
+  heading,
+}: {
+  property: PropertySummary;
+  heading: string;
+}) {
   return (
     <>
-      <h3 className="line-clamp-2 text-sm font-medium leading-snug">{heading}</h3>
+      <h3 className="line-clamp-2 text-sm font-medium leading-snug">
+        {heading}
+      </h3>
 
       <div className="flex items-center gap-1 text-xs text-muted-foreground">
         <MapPin className="size-3 shrink-0" />
         <span className="truncate">
-          {[property.localityName, humanise(property.city)].filter(Boolean).join(", ")}
+          {[property.localityName, humanise(property.city)]
+            .filter(Boolean)
+            .join(", ")}
         </span>
       </div>
 

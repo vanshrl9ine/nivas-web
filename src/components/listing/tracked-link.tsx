@@ -23,7 +23,7 @@ export function TrackedLink({
   href: string;
   params: ListingParams;
   /** GA `item_list_name`, e.g. "search_results", "similar_homes". */
-  listName: ItemListName | (string & {});
+  listName: ItemListName;
   /** Zero-based position in the list, as GA's `index`. */
   position: number;
   /** False: a plain link that reports nothing (the promoted card reports its own click). */
@@ -36,7 +36,14 @@ export function TrackedLink({
       href={href}
       className={className}
       onClick={
-        report ? () => track("select_item", { ...params, item_list_name: listName, index: position }) : undefined
+        report
+          ? () =>
+              track("select_item", {
+                ...params,
+                item_list_name: listName,
+                index: position,
+              })
+          : undefined
       }
     >
       {children}

@@ -120,7 +120,11 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
             <>
               {!phoneHidden &&
                 (revealed ? (
-                  <OpenLinkButton url={`tel:${revealed.phone}`} className="h-11 px-3">
+                  <OpenLinkButton
+                    action="call"
+                    url={`tel:${revealed.phone}`}
+                    className="h-11 px-3"
+                  >
                     <Phone aria-hidden />
                     Call
                   </OpenLinkButton>

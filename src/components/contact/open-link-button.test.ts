@@ -40,6 +40,8 @@ describe("RevealResult", () => {
     expect(phoneHrefs(markup)).toEqual([]);
     expect(markup).not.toContain("wa.me");
     expect(markup).not.toContain("tel:");
+    expect(markup).toContain('data-contact-action="call"');
+    expect(markup).toContain('data-contact-action="whatsapp"');
   });
 });
 

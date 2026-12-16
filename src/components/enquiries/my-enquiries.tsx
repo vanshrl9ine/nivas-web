@@ -73,7 +73,7 @@ export function MyEnquiriesList({ rows }: { rows: readonly EnquiryRow[] }) {
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {row.phone && (
-                <OpenLinkButton url={`tel:${row.phone}`} size="sm" variant="outline">
+                <OpenLinkButton action="call" url={`tel:${row.phone}`} size="sm" variant="outline">
                   <Phone className="size-4" />
                   {displayPhone(row.phone)}
                 </OpenLinkButton>

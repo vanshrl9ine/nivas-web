@@ -18,11 +18,16 @@ export function RevealResult({ result }: { result: ContactRevealResponse }) {
     <div className="space-y-3 rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm dark:border-emerald-900 dark:bg-emerald-950">
       <p className="text-muted-foreground">{result.seller.displayName}&apos;s number</p>
       <div className="flex flex-col gap-2 sm:flex-row">
-        <OpenLinkButton url={`tel:${result.phone}`} className="h-11 flex-1">
+        <OpenLinkButton action="call" url={`tel:${result.phone}`} className="h-11 flex-1">
           <Phone aria-hidden />
           {result.displayPhone}
         </OpenLinkButton>
-        <OpenLinkButton url={result.whatsappUrl} variant="outline" className="h-11 flex-1">
+        <OpenLinkButton
+          action="whatsapp"
+          url={result.whatsappUrl}
+          variant="outline"
+          className="h-11 flex-1"
+        >
           <MessageCircle aria-hidden />
           WhatsApp
         </OpenLinkButton>

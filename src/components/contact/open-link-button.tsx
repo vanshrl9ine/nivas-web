@@ -20,14 +20,22 @@ export function openContactLink(url: string): void {
   if (/^(tel|mailto):/i.test(url)) window.location.assign(url);
 }
 
+/** What the button does, for tests and styling; never the number itself. */
+export type ContactAction = "call" | "whatsapp" | "email";
+
 export function OpenLinkButton({
   url,
+  action,
   onClick,
   ...props
-}: Omit<React.ComponentProps<typeof Button>, "asChild" | "type"> & { url: string }) {
+}: Omit<React.ComponentProps<typeof Button>, "asChild" | "type"> & {
+  url: string;
+  action: ContactAction;
+}) {
   return (
     <Button
       type="button"
+      data-contact-action={action}
       {...props}
       onClick={(event) => {
         onClick?.(event);

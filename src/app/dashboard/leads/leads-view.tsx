@@ -261,6 +261,7 @@ function LeadCard({
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
           <OpenLinkButton
+            action="email"
             url={`mailto:${lead.email}`}
             variant="link"
             className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
@@ -269,6 +270,7 @@ function LeadCard({
             {lead.email}
           </OpenLinkButton>
           <OpenLinkButton
+            action="call"
             url={`tel:${lead.phone}`}
             variant="link"
             className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
@@ -278,6 +280,7 @@ function LeadCard({
           </OpenLinkButton>
           {whatsapp && (
             <OpenLinkButton
+              action="whatsapp"
               url={whatsapp}
               variant="link"
               className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"

@@ -10,6 +10,7 @@ import { NoResultsHelp } from "@/components/discovery/no-results-help";
 import { Pager } from "@/components/pager";
 import { FilterTabs } from "@/components/filter-tabs";
 import { SearchMap } from "@/components/map/search-map";
+import { AboutPromotedListings } from "@/components/promoted/about-promoted";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { SaveSearchDialog } from "@/components/search/save-search-dialog";
@@ -348,6 +349,13 @@ export function SearchView() {
             </ResultGrid>
           ) : results && results.content.length > 0 ? (
             <>
+              {/* Once per page with promoted homes (PL-4, W2-QA2-FE2-1): the chip
+                  sits inside each card's link, so the explanation is its own button. */}
+              {(promoted.above.length > 0 || promoted.third || promoted.spotlight) && (
+                <div className="mb-1 flex justify-end">
+                  <AboutPromotedListings />
+                </div>
+              )}
               {(promoted.above.length > 0 || promoted.third) && (
                 <section aria-label="Promoted homes" className="mb-4">
                   <ResultGrid>

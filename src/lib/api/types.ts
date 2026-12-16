@@ -529,6 +529,7 @@ export interface SearchCriteria {
   maxAreaSqft?: number;
   furnishing?: Furnishing[];
   amenities?: Amenity[];
+  /** @deprecated Retired (DEC-05, DEC-31 d): no listing is "verified"; the web never sends it. */
   verifiedOnly?: boolean;
   /** OWNER: "Owner only (no brokerage)" (F-19). */
   sellerType?: SellerType;

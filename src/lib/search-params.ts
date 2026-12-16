@@ -105,7 +105,6 @@ export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteri
     maxAreaSqft: num(params, "maxAreaSqft"),
     furnishing: enums<Furnishing>(params, "furnishing", FURNISHINGS),
     amenities: enums<Amenity>(params, "amenities", AMENITIES),
-    verifiedOnly: one(params, "verifiedOnly") === "true" ? true : undefined,
     lat: num(params, "lat"),
     lon: num(params, "lon"),
     radiusKm: num(params, "radiusKm"),
@@ -137,7 +136,6 @@ const KEY_ORDER: (keyof SearchCriteria)[] = [
   "maxAreaSqft",
   "furnishing",
   "amenities",
-  "verifiedOnly",
   "lat",
   "lon",
   "radiusKm",
@@ -251,7 +249,6 @@ export function describeSearch(
   } else if (criteria.minPrice !== undefined) {
     parts.push(`from ${formatPrice(criteria.minPrice)}`);
   }
-  if (criteria.verifiedOnly) parts.push("(verified)");
 
   return parts.join(" ");
 }

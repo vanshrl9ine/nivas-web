@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, Info } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -44,6 +44,11 @@ import {
   type CheckoutNotice,
 } from "@/lib/checkout-notice";
 import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
+import {
+  PAID_PLANS_COMING_SOON,
+  PAID_PLANS_COMING_SOON_DETAIL,
+  paidPlansEnabled,
+} from "@/lib/paid-plans";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
 
@@ -56,16 +61,21 @@ export default function PlansPage() {
 }
 
 function PlansView() {
+  // Off until a real payment gateway passes UAT (DEC-04): no prices, no Buy.
+  const paid = paidPlansEnabled();
   const entitlements = useAsync(() => billingApi.entitlements(), []);
-  const packages = useAsync(() => billingApi.packages(), []);
+  const packages = useAsync(
+    () => (paid ? billingApi.packages() : Promise.resolve<PackageResponse[]>([])),
+    [paid],
+  );
 
   useEffect(() => {
-    if (!packages.data?.length) return;
+    if (!paid || !packages.data?.length) return;
     track("view_item_list", {
       item_list_name: "plans",
       items: packages.data.map((entry) => planItem(entry, entry.priceRupees)),
     });
-  }, [packages.data]);
+  }, [paid, packages.data]);
   const [buying, setBuying] = useState<PackageResponse | null>(null);
 
   return (
@@ -108,43 +118,53 @@ function PlansView() {
                 value={`${entitlements.data.listingsUsed} of ${entitlements.data.listingsAllowed}`}
               />
               <Figure label="Remaining" value={String(entitlements.data.listingsRemaining)} />
-              {entitlements.data.autoVerify && (
-                <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
-                  <BadgeCheck className="size-3" />
-                  Listings verified automatically
-                </Badge>
-              )}
             </div>
           )}
         </CardContent>
       </Card>
 
-      <h2 className="mb-3 font-semibold">Available</h2>
-      {packages.error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Could not load plans</AlertTitle>
-          <AlertDescription>{packages.error.userMessage}</AlertDescription>
-        </Alert>
-      ) : !packages.data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-48 w-full" />
-          ))}
-        </div>
+      {!paid ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{PAID_PLANS_COMING_SOON}</CardTitle>
+            <CardDescription>{PAID_PLANS_COMING_SOON_DETAIL}</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            <Button asChild variant="outline">
+              <Link href="/dashboard/listings/new">List a home for free</Link>
+            </Button>
+          </CardFooter>
+        </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {packages.data
-            // On a paid plan the free one is not something to choose.
-            .filter((entry) => !(entry.pricePaise === 0 && onPaidPlan(entitlements.data)))
-            .map((salesPackage) => (
-              <PackageCard
-                key={salesPackage.id}
-                salesPackage={salesPackage}
-                current={salesPackage.code === entitlements.data?.packageCode}
-                onBuy={() => setBuying(salesPackage)}
-              />
-            ))}
-        </div>
+        <>
+          <h2 className="mb-3 font-semibold">Available</h2>
+          {packages.error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Could not load plans</AlertTitle>
+              <AlertDescription>{packages.error.userMessage}</AlertDescription>
+            </Alert>
+          ) : !packages.data ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 3 }, (_, index) => (
+                <Skeleton key={index} className="h-48 w-full" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {packages.data
+                // On a paid plan the free one is not something to choose.
+                .filter((entry) => !(entry.pricePaise === 0 && onPaidPlan(entitlements.data)))
+                .map((salesPackage) => (
+                  <PackageCard
+                    key={salesPackage.id}
+                    salesPackage={salesPackage}
+                    current={salesPackage.code === entitlements.data?.packageCode}
+                    onBuy={() => setBuying(salesPackage)}
+                  />
+                ))}
+            </div>
+          )}
+        </>
       )}
 
       <CheckoutDialog
@@ -201,7 +221,6 @@ function PackageCard({
               {salesPackage.listingQuota === 1 ? "" : "s"}
             </li>
           )}
-          {salesPackage.autoVerify && <li>Verified badge on your listings</li>}
           {Object.entries(salesPackage.slotsPerSurface).map(([surface, slots]) => (
             <li key={surface}>
               {slots} slot{slots === 1 ? "" : "s"} on {humanise(surface).toLowerCase()}
@@ -225,8 +244,8 @@ function PackageCard({
  * Starts a checkout and shows the order it created.
  *
  * Deliberately stops there. Creating an order takes no money and grants
- * nothing: the order becomes PAID only when the payment provider's signed
- * webhook reaches the backend. A "success" screen at this point would be a
+ * nothing: the order becomes PAID only when the gateway confirms the payment
+ * to the backend. A "success" screen at this point would be a
  * lie, so the dialog says what is pending and links to the order, which
  * reports the real status.
  */
@@ -301,7 +320,12 @@ function CheckoutForm({
         currency: created.currency,
         value: created.amountPaise / 100,
         coupon: created.couponCode ?? undefined,
-        items: [planItem({ ...created, packageType: salesPackage.packageType }, created.amountPaise / 100)],
+        items: [
+          planItem(
+            { ...created, packageType: salesPackage.packageType },
+            created.amountPaise / 100,
+          ),
+        ],
       });
     } catch (caught) {
       // Sold-out inventory, a used-up coupon, a listing that is not live, or a
@@ -332,11 +356,8 @@ function CheckoutForm({
           <Info className="size-4" />
           <AlertTitle>Awaiting payment</AlertTitle>
           <AlertDescription>
-            Nothing has been charged and nothing is granted yet. The plan starts only when the
-            payment provider confirms the payment to Nivas directly (by its webhook) — not when this
-            page says so. This build does not open a payment widget; with the backend&apos;s mock
-            gateway, the payment is completed by sending it a signed webhook for provider order{" "}
-            <span className="font-mono text-xs">{order.gatewayOrderId}</span>.
+            Nothing has been charged yet. Your plan starts as soon as the payment is confirmed; the
+            order page shows where it stands.
           </AlertDescription>
         </Alert>
         <DialogFooter>

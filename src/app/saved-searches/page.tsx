@@ -192,7 +192,6 @@ function describe(saved: SavedSearchResponse): string {
   if (criteria.city) parts.push(humanise(criteria.city));
   if (criteria.maxPrice) parts.push(`under ${formatPrice(criteria.maxPrice)}`);
   if (criteria.amenities?.length) parts.push(`${criteria.amenities.length} amenities`);
-  if (criteria.verifiedOnly) parts.push("verified only");
 
   return parts.length > 0 ? parts.join(" · ") : "no filters";
 }

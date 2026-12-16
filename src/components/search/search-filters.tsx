@@ -305,16 +305,6 @@ export function SearchFilters({ criteria, facets, onChange, onClear, idPrefix = 
         </div>
       </fieldset>
 
-      <Separator />
-
-      {/* Verified */}
-      <CheckRow
-        id={id("verified-only")}
-        checked={criteria.verifiedOnly ?? false}
-        label="Verified listings only"
-        count={countFor("verified", "true")}
-        onToggle={(checked) => onChange({ verifiedOnly: checked ? true : undefined })}
-      />
     </div>
   );
 }

@@ -137,8 +137,8 @@ function OrderSummary({ order }: { order: OrderResponse }) {
           <Alert>
             <AlertTitle>Awaiting payment</AlertTitle>
             <AlertDescription>
-              Payment is confirmed only when the payment provider&apos;s webhook reaches Nivas. This
-              page checks every few seconds; nothing is granted until then.
+              We&apos;re waiting for your bank to confirm the payment. This page checks every few
+              seconds; your plan starts as soon as it is confirmed.
             </AlertDescription>
           </Alert>
         )}
@@ -146,7 +146,7 @@ function OrderSummary({ order }: { order: OrderResponse }) {
           <Alert variant="destructive">
             <AlertTitle>Payment failed</AlertTitle>
             <AlertDescription>
-              {order.failureReason ?? "The provider reported the payment as failed."}
+              {order.failureReason ?? "Your bank declined the payment. Nothing was charged."}
             </AlertDescription>
           </Alert>
         )}
@@ -155,8 +155,8 @@ function OrderSummary({ order }: { order: OrderResponse }) {
             <AlertTitle>Refund on its way</AlertTitle>
             <AlertDescription>
               The payment went through but what it bought could not be delivered — usually because
-              the slot sold while you were paying. The refund is being retried until the provider
-              confirms it.
+              the slot sold while you were paying. We&apos;re refunding the full amount to the way
+              you paid.
             </AlertDescription>
           </Alert>
         )}

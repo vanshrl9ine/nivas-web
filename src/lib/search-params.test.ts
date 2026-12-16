@@ -52,12 +52,12 @@ describe("parsing", () => {
     expect(parse("lat=north").lat).toBeUndefined();
   });
 
-  it("only treats verifiedOnly=true as true", () => {
-    expect(parse("verifiedOnly=true").verifiedOnly).toBe(true);
-    // Anything else means "not filtering", so the key is dropped entirely —
-    // sending verifiedOnly=false would be a filter, not the absence of one.
-    expect(parse("verifiedOnly=false").verifiedOnly).toBeUndefined();
-    expect(parse("verifiedOnly=yes").verifiedOnly).toBeUndefined();
+  it("ignores the retired verifiedOnly filter (DEC-05, DEC-31 d)", () => {
+    // No listing is "verified" any more, so an old link must not filter to nothing.
+    expect(parse("verifiedOnly=true").verifiedOnly).toBeUndefined();
+    expect(serialise(parse("city=Pune&listingType=RENT&verifiedOnly=true"))).toBe(
+      "city=Pune&listingType=RENT",
+    );
   });
 });
 
@@ -157,7 +157,6 @@ describe("round trip", () => {
       maxPrice: 60000,
       bedrooms: [2, 3],
       amenities: ["PARKING", "LIFT"],
-      verifiedOnly: true,
       sellerType: "OWNER",
       lat: 12.9352,
       lon: 77.6245,
@@ -196,8 +195,9 @@ describe("active filter counting", () => {
     expect(countActiveFilters(parse("amenities=PARKING&amenities=LIFT&city=Pune"))).toBe(3);
   });
 
-  it("counts a boolean filter once", () => {
-    expect(countActiveFilters(parse("verifiedOnly=true"))).toBe(1);
+  it("does not count the retired verifiedOnly filter", () => {
+    expect(countActiveFilters(parse("verifiedOnly=true"))).toBe(0);
+    expect(countActiveFilters({ verifiedOnly: true })).toBe(0);
   });
 });
 

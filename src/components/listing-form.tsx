@@ -736,9 +736,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         </CardHeader>
         <CardContent className="space-y-3">
           <p className="text-xs text-muted-foreground">
-            Image URLs. There is no upload pipeline in this project — object storage and signed
-            uploads are a separate concern from what it sets out to demonstrate. The first photo is
-            the cover.
+            Add links to your photos. The first photo is the cover.
           </p>
 
           <FieldMessage field="images" errors={errors} />

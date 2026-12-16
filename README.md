@@ -87,8 +87,9 @@ gateway, a payment is completed by sending the backend a signed webhook (its
 
 **Authenticated downloads go through fetch.** The lead export needs the bearer
 token, which a plain link cannot send, so it is fetched as a blob and handed to
-the browser. The gateway does not expose `Content-Disposition` to script, so the
-filename is rebuilt client-side in the backend's own format.
+the browser under the file name the server chose (the gateway exposes
+`Content-Disposition`); if the header is missing, the name is rebuilt in the
+backend's own format.
 
 ## Known limitations
 

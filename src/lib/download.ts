@@ -8,8 +8,8 @@
 /**
  * The filename from a Content-Disposition header, or the fallback.
  *
- * Usually the fallback in practice: the gateway's CORS policy does not expose
- * Content-Disposition to script, so a cross-origin fetch reads it as null.
+ * The gateway exposes Content-Disposition to script; the fallback covers a
+ * backend that does not, where a cross-origin fetch reads the header as null.
  * Path separators are stripped either way — a header is server input, and a
  * filename is no place for a directory.
  */

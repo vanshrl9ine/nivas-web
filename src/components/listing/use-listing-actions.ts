@@ -52,8 +52,8 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
         id,
         () => propertyApi.refresh(id),
         (updated) => `Refreshed — live until ${formatDate(updated?.expiresAt)}.`,
-        // The 24-hour cooldown is the usual refusal; its message carries a raw
-        // UTC instant, which is rewritten into something readable.
+        // The 24-hour cooldown is the usual refusal; the API says how long to
+        // wait (an older one gave a raw UTC instant, which is rewritten).
         (caught) =>
           caught instanceof ApiError
             ? describeRefreshRefusal(caught.userMessage)

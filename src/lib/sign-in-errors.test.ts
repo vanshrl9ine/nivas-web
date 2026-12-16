@@ -15,6 +15,15 @@ describe("signInErrorMessage", () => {
     expect(signInErrorMessage(unauthorized, "otp")).toBe("That code is wrong or has expired.");
   });
 
+  it("shows the backend's own reason for a refused sign-in", () => {
+    const refused = new ApiError({
+      status: 401,
+      detail: "This account has been disabled",
+      code: "invalid_credentials",
+    });
+    expect(signInErrorMessage(refused, "password")).toBe("This account has been disabled");
+  });
+
   it("keeps rate-limit and validation messages as the API sent them", () => {
     const limited = new ApiError({ status: 429, detail: "Slow down", code: "rate_limited" }, 30);
     expect(signInErrorMessage(limited, "otp")).toBe("Too many requests. Try again in 30s.");

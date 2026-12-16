@@ -147,10 +147,9 @@ const ISO_INSTANT = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z/;
 /**
  * Rewrites the refresh-cooldown refusal for people.
  *
- * The API says "...try again after 2026-12-17T10:00:00.123456Z" — accurate, but
- * a raw UTC instant. There is no structured field to read instead, so the
- * instant is lifted out of the message; anything that does not match is shown
- * as it came.
+ * The current API already says how many hours to wait, and is shown as sent.
+ * An older backend said "...try again after 2026-12-17T10:00:00.123456Z", a raw
+ * UTC instant, so one found in the message is rewritten into local time.
  */
 export function describeRefreshRefusal(message: string): string {
   const match = message.match(ISO_INSTANT);

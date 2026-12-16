@@ -168,7 +168,7 @@ export function register(router, { startedAt }) {
       const placement = state.placements.find((p) => p.surface === surface && p.listingRef === listing.ref) ??
         { placementId: "00000000-0000-4000-8000-000000000000", surface, scopeKey: listing.citySlug };
       const channel = query.get("channel") ?? (surface === "ALERT_EMAIL" ? "EMAIL" : "WEB");
-      const ttl = channel === "EMAIL" ? 30 * 24 * 3600 : 24 * 3600;
+      const ttl = channel === "WEB" ? 24 * 3600 : 30 * 24 * 3600; // DEC-59
       const token = signToken("promo", { p: placement.placementId, s: surface, l: listing.id, k: placement.scopeKey, n: 1, c: channel }, ttl, at(ttl));
       return ok({ token, placementId: placement.placementId, listingId: listing.id, item: expired ? null : promotedItem(state, placement, listing, 1, channel) });
     }

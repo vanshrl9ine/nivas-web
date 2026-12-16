@@ -126,8 +126,10 @@ export function register(router) {
   }, { group: "viewer" });
 
   router.add("GET", "/api/v1/properties/:id/similar", ({ params, query, state }) => {
-    const size = Number(query.get("size") ?? 8);
-    if (!Number.isInteger(size) || size < 1 || size > 12) return problem(400, "invalid_parameter", "size must be 1 to 12");
+    // DEC-60: above 12 is capped at 12; below 1 or not a whole number is 400.
+    const asked = Number(query.get("size") ?? 8);
+    if (!Number.isInteger(asked) || asked < 1) return problem(400, "invalid_parameter", "size must be a whole number of at least 1");
+    const size = Math.min(asked, 12);
     const v = state.listingByIdOrRef(params.id);
     if (!v || !isLive(v)) return ok([], PUBLIC(300));
     const similar = state.listings

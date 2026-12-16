@@ -93,6 +93,16 @@ function deliveryOf(state, placement) {
   return view;
 }
 
+/** DEC-61: what the buyer pays for — the scope of each surface, from the listing (first one at the top level). */
+function bookedScope(p, listing) {
+  if (!listing || !isPlacementPackage(p)) return { scopeKey: null, scopeName: null, scopes: [] };
+  const scopes = p.surfaces.map((surface) => {
+    const scopeKey = scopeFor(surface, listing);
+    return { surface, scopeKey, scopeName: scopeKey === null ? null : scopeName(scopeKey) };
+  });
+  return { scopeKey: scopes[0].scopeKey, scopeName: scopes[0].scopeName, scopes };
+}
+
 function orderView(state, order) {
   const p = pkgByCode(order.packageCode);
   const listing = order.listingRef ? state.listingByRef(order.listingRef) : null;
@@ -108,6 +118,7 @@ function orderView(state, order) {
       placementId: pl.placementId, surface: pl.surface, scopeKey: pl.scopeKey, scopeName: scopeName(pl.scopeKey), startsOn: pl.startsOn, endsOn: pl.endsOn, status: pl.status,
     })),
     creditNotes: order.creditNotes,
+    ...bookedScope(p, listing),
     invoice: paid ? {
       number: `NIV/2026-27/${order.id.slice(0, 6).toUpperCase()}`,
       gstin: buyerDetails?.gstin ?? null,
@@ -151,6 +162,11 @@ function createOrder(ctx, user, body) {
   const p = pkgByCode(body?.packageCode);
   if (!p || p.pricePaise === 0) return problem(409, "package_unavailable", "This package is not available");
   if (p.surfaces.some((s) => !state.liveSurfaces.includes(s))) return problem(409, "package_unavailable", "This package is not on sale yet");
+  // DEC-62: listingId is canonical; propertyId is a deprecated alias; both and different → 400.
+  if (body.listingId && body.propertyId && body.listingId !== body.propertyId) {
+    return problem(400, "invalid_parameter", "listingId and propertyId name different listings; send listingId only");
+  }
+  // DEC-61: a client-sent city or scope is ignored; the scope comes from the listing.
   let listing = null;
   if (isPlacementPackage(p)) {
     listing = state.listingByIdOrRef(body.listingId ?? body.propertyId ?? "");
@@ -174,6 +190,7 @@ function createOrder(ctx, user, body) {
     // the pre-round-2 fields, still read by the current web
     gatewayOrderId: order.gatewayOrderId, publicKey: "rzp_test_localonly", amountPaise, packageCode: p.code, packageName: p.name,
     listPricePaise: p.pricePaise, discountPaise, couponCode: order.couponCode,
+    ...bookedScope(p, listing),
   }, PRIVATE);
 }
 

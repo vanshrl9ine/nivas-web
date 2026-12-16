@@ -4,7 +4,7 @@
 import { cityBySlug } from "../data/places.mjs";
 import { requireUser } from "../lib/auth.mjs";
 import { PRIVATE, empty, fieldErrors, json, ok, problem } from "../lib/http.mjs";
-import { isLive } from "../lib/project.mjs";
+import { isLive, sellerOf } from "../lib/project.mjs";
 import { isoNow, newId } from "../lib/util.mjs";
 import { deactivate } from "./auth.mjs";
 import { releasePlacements } from "./listings.mjs";
@@ -21,6 +21,14 @@ export function register(router) {
     if (error) return { error };
     const listing = ctx.state.listingByIdOrRef(ctx.params.id);
     return listing ? { user, listing } : { error: problem(404, "listing_not_found", "No such listing") };
+  };
+
+  // DEC-52 (g), fe2-to-qa2 FE2-11 #1: who the seller is, in the short public form.
+  const sellerSummary = (state, l) => {
+    const owner = state.userByKey(l.ownerKey);
+    if (!owner) return null;
+    const firstListedAt = state.listings.filter((x) => x.ownerKey === l.ownerKey && x.publishedAt).map((x) => x.publishedAt).sort()[0] ?? null;
+    return { userId: owner.id, displayName: sellerOf(state, l).displayName, sellerType: sellerOf(state, l).type, joinedAt: owner.createdAt ?? null, firstListedAt };
   };
 
   router.add("GET", "/api/v1/admin/moderation/queue", (ctx) => {
@@ -45,6 +53,7 @@ export function register(router) {
       const acknowledgedAt = state.moderation.acknowledged.get(l.id) ?? null;
       return {
         listing: { id: l.id, ref: l.ref, title: l.title, status: l.status, city: cityBySlug(l.citySlug).name },
+        seller: sellerSummary(state, l),
         openReports: open.length,
         reasons: [...reasons.entries()].map(([reason, count]) => ({ reason, count })),
         oldestReportAt: oldest,

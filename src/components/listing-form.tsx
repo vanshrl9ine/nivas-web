@@ -81,6 +81,7 @@ import {
 } from "@/lib/media";
 import { PhotoUploader } from "@/components/media/photo-uploader";
 import { publishSteps } from "@/lib/listing-lifecycle";
+import { postListingSource } from "@/lib/post-listing-source";
 
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
 const NOT_STATED = "NOT_STATED";
@@ -199,7 +200,10 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   // The top of the posting funnel: someone opened a blank listing form.
   const isNew = !existing;
   useEffect(() => {
-    if (isNew) track("post_listing_start", {});
+    if (isNew) {
+      const source = postListingSource(window.location.search);
+      track("post_listing_start", source ? { source } : {});
+    }
   }, [isNew]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {

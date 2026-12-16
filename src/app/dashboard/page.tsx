@@ -9,6 +9,7 @@ import {
   type ClosableListing,
 } from "@/components/listing/close-listing-dialog";
 import { PerformanceCard } from "@/components/dashboard/performance-card";
+import { SellerZeroState } from "@/components/dashboard/seller-zero-state";
 import { ExpiryNote } from "@/components/listing/expiry-note";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { Pager } from "@/components/pager";
@@ -250,9 +251,14 @@ function DashboardView() {
             Back to the first page
           </Button>
         </div>
+      ) : data && tab === "all" ? (
+        // No listings at all: a new seller (F-34).
+        <SellerZeroState />
       ) : (
         <div className="rounded-lg border border-dashed py-16 text-center">
-          <p className="font-medium">Nothing here yet</p>
+          <p className="font-medium">
+            Nothing under “{TABS.find((entry) => entry.value === tab)?.label}”
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Create a listing — it starts as a draft and stays private until you publish.
           </p>

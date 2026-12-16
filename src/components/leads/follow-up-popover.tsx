@@ -68,6 +68,9 @@ export function FollowUpPopover({
           <Input
             id={`follow-up-${lead.id}`}
             type="datetime-local"
+            // The lead service refuses a reminder more than a few minutes in
+            // the past; the picker says so up front.
+            min={toDateTimeLocal(new Date().toISOString())}
             value={value}
             onChange={(event) => setValue(event.target.value)}
           />

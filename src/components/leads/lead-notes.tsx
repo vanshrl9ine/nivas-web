@@ -44,6 +44,7 @@ export function LeadNotes({ leadId, onAdded }: { leadId: string; onAdded: () => 
     <div className="space-y-3 border-t pt-3">
       <div className="space-y-2">
         <Textarea
+          aria-label="New note"
           rows={2}
           maxLength={MAX_NOTE_LENGTH}
           placeholder="Called back, viewing on Saturday…"

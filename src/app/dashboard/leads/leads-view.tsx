@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Download, Mail, MessageSquare, Phone } from "lucide-react";
+import { Download, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
 import { toast } from "sonner";
 
 import { FollowUpPopover } from "@/components/leads/follow-up-popover";
@@ -26,9 +26,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toastApiError } from "@/lib/api/toast-error";
 import { leadApi } from "@/lib/api/endpoints";
 import type { LeadResponse, LeadStatus } from "@/lib/api/types";
-import { LEAD_STATUSES } from "@/lib/api/types";
 import { filenameFromContentDisposition, leadExportFilename, saveBlob } from "@/lib/download";
 import { formatDateTime, formatRelative, humanise } from "@/lib/format";
+import { leadStatusOptions } from "@/lib/lead-status";
+import { whatsappLink } from "@/lib/links";
 import { useAsync } from "@/lib/use-async";
 import { track } from "@/lib/analytics";
 
@@ -229,11 +230,16 @@ function LeadCard({
               value={lead.status}
               onValueChange={(value) => void onStatus(lead.id, value as LeadStatus)}
             >
-              <SelectTrigger size="sm" className="w-[140px]">
+              <SelectTrigger
+                size="sm"
+                className="w-[140px]"
+                aria-label={`Status of the enquiry from ${lead.name}`}
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {LEAD_STATUSES.map((status) => (
+                {/* Only the moves the lead service allows from here. */}
+                {leadStatusOptions(lead.status).map((status) => (
                   <SelectItem key={status} value={status}>
                     {humanise(status)}
                   </SelectItem>
@@ -260,6 +266,17 @@ function LeadCard({
             <Phone className="size-3.5" />
             {lead.phone}
           </a>
+          {whatsappLink(lead.phone) && (
+            <a
+              href={whatsappLink(lead.phone)!}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+            >
+              <MessageCircle className="size-3.5" />
+              WhatsApp
+            </a>
+          )}
           <span className="text-xs text-muted-foreground">
             {lead.firstRespondedAt
               ? `First replied ${formatDateTime(lead.firstRespondedAt)}`

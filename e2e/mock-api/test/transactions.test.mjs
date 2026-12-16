@@ -436,5 +436,11 @@ describe("notifications (§3.16)", () => {
     const { token } = (await mock.api("/__tokens?purpose=unsub&category=ALERTS")).json;
     assert.equal((await mock.api("/api/v1/notifications/preferences/unsubscribe", { method: "POST", body: { token } })).status, 204);
     assert.equal((await mock.api("/api/v1/notifications/preferences", { as: "seeker" })).json.categories.find((c) => c.key === "ALERTS").email, false);
+    // A category token for an account named by id (run accounts have no key).
+    const owner = (await mock.api("/api/v1/auth/me", { as: "owner" })).json;
+    const byId = (await mock.api(`/__tokens?purpose=unsub&category=ALERTS&user=${owner.id}`)).json.token;
+    assert.equal((await mock.api("/api/v1/notifications/preferences/unsubscribe", { method: "POST", body: { token: byId } })).status, 204);
+    assert.equal((await mock.api("/api/v1/notifications/preferences", { as: "owner" })).json.categories.find((c) => c.key === "ALERTS").email, false);
+    assert.equal((await mock.api("/__tokens?purpose=unsub&category=ALERTS&user=nobody")).status, 404);
   });
 });

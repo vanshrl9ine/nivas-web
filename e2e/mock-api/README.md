@@ -68,7 +68,7 @@ shows Pay / Decline / Close buttons (`data-testid="test-gateway-pay"`, `-decline
 | `POST /__scenario` `{"key": "value"}` | Switch behaviour; `"ok"` or `null` clears a key. `GET` shows, `DELETE` clears all. |
 | `POST /__reset` | Fixtures and scenarios back to the start state. |
 | `GET /__recorded?kind=…&since=…` | Recorded events: `request` (edge key as trusted/wrong/absent, never its value), `promotion-event`, `promotion-click`, `view`, `lead`, `reveal`, `otp`, `password-reset` and `email-verify` (with the token), `checkout`, `upload-put`, `unsubscribe`, `saved-search`, `preferences`, `job`, … `kind=counts` gives the per-placement daily counters. `DELETE` clears. |
-| `GET /__tokens?purpose=promo|unsub|smscb` | Signed tokens for tests (`listing`, `surface`, `channel`, `savedSearchId`, `category`, `user`, `expired=1`). |
+| `GET /__tokens?purpose=promo|unsub|smscb` | Signed tokens for tests (`listing`, `surface`, `channel`, `savedSearchId`, `category`, `user` as an account key or id, `expired=1`). |
 | `PATCH /__listings/<ref>` | Change a fixture (status, price, viewCount, contactPreference, …). |
 | `POST /__checkout/sign|fail|capture` | What the stub checkout calls: a valid signature, a declined payment, a captured order. |
 

@@ -2,7 +2,7 @@ import { IS_PRODUCTION_ENV, SITE_URL } from "../env";
 import { check, expect, test } from "../fixtures/test";
 import type { Crawler } from "./lib/crawler";
 import { pathOf } from "./lib/crawler";
-import { canonicalProblems, collect, expectedCanonical, onSite, robots } from "./lib/rules";
+import { canonicalProblems, collect, expectedCanonical, normalUrl, onSite, robots } from "./lib/rules";
 
 /**
  * robots.txt and sitemaps (test-strategy §2.5; tech-design §5; backlog §3.9; UAT-110, 111).
@@ -106,9 +106,9 @@ test(...check("seo.sitemap.structure", "UAT-111 sitemap index and children are v
 
 test(...check("seo.sitemap.coverage", "UAT-111 every indexable page is in a sitemap; noindex, gone and private pages are not", async ({ crawler, manifest }) => {
   const { problems, children } = await readSitemaps(crawler);
-  const listed = new Set(children.flatMap((c) => c.urls.map((u) => u.loc)));
+  const listed = new Set(children.flatMap((c) => c.urls.map((u) => normalUrl(u.loc))));
   const must = [manifest.home, ...manifest.cities, ...manifest.localities, ...manifest.landings, ...manifest.listings, ...manifest.byOwnerLandings.filter((e) => e.index)];
-  for (const entry of must) if (!listed.has(expectedCanonical(entry.path))) problems.push(`missing from the sitemaps: ${entry.path}`);
+  for (const entry of must) if (!listed.has(normalUrl(expectedCanonical(entry.path)))) problems.push(`missing from the sitemaps: ${entry.path}`);
   const mustNot = [
     ...manifest.emptyCities.map((e) => e.path),
     ...manifest.thinLocalities.map((e) => e.path),
@@ -118,7 +118,7 @@ test(...check("seo.sitemap.coverage", "UAT-111 every indexable page is in a site
     ...manifest.privatePaths,
     "/search",
   ];
-  for (const path of mustNot) if (listed.has(expectedCanonical(path))) problems.push(`in a sitemap but must not be: ${path}`);
+  for (const path of mustNot) if (listed.has(normalUrl(expectedCanonical(path)))) problems.push(`in a sitemap but must not be: ${path}`);
   for (const loc of listed) {
     const path = pathOf(loc);
     if (/^\/r\//.test(path) || /opengraph-image|twitter-image/.test(path)) problems.push(`in a sitemap but must not be: ${path}`);
@@ -130,9 +130,9 @@ test(...check("seo.sitemap.static-pages", "UAT-222, UAT-231 static pages, /safet
   const res = await crawler.get("/sitemaps/static.xml");
   if (res.status !== 200) throw new Error(`/sitemaps/static.xml: status ${res.status}`);
   const doc = await crawler.xml(res.body);
-  const listed = new Set(doc.entries.map((e) => e.loc));
+  const listed = new Set(doc.entries.map((e) => normalUrl(e.loc)));
   const problems = [manifest.home, ...manifest.staticPages]
-    .filter((e) => !listed.has(expectedCanonical(e.path)))
+    .filter((e) => !listed.has(normalUrl(expectedCanonical(e.path))))
     .map((e) => `/sitemaps/static.xml: missing ${e.path}`);
   expect(problems).toEqual([]);
 }));

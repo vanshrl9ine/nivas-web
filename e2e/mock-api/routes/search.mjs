@@ -25,7 +25,7 @@ function shuffle(items, state) {
 
 /** A served promoted item with its signed impression token (§3.0.3, §3.10). */
 export function promotedItem(state, placement, listing, position, channel = "WEB") {
-  const ttl = channel === "EMAIL" ? 30 * DAY : DAY;
+  const ttl = channel === "WEB" ? DAY : 30 * DAY; // DEC-59: WEB 24 h; EMAIL and INAPP 30 d
   return {
     surface: placement.surface,
     position,

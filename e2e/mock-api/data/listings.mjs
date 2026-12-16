@@ -363,7 +363,7 @@ function hyderabadPage() {
       citySlug: "hyderabad",
       localitySlug: `hyderabad-${locality}`,
       addressLine: `Plot ${10 + i}, ${locality === "gachibowli" ? "Gachibowli" : locality === "madhapur" ? "Madhapur" : "Kondapur"}`,
-      ownerKey: i % 5 === 4 ? "agent" : "owner2",
+      ownerKey: i === 2 ? "owner-unverified" : i % 5 === 4 ? "agent" : "owner2", // i 2 = h2kdp001 (DEC-64), within the first 30 search results
       publishedAt: `2026-12-${day}T${hour}:00:00Z`,
       viewCount: 3 + ((i * 7) % 40),
     });
@@ -394,4 +394,6 @@ export const NAMED = {
   neverPublished: "dr4ft001",
   pendingReview: "pend0001",
   takeoverCityListing: "m1b4ndr1",
+  /** Live, owned by a seller whose phone is not verified: reveal is 403 seller_enquiries_only (DEC-64, UAT-239). */
+  unverifiedSeller: "h2kdp001",
 };

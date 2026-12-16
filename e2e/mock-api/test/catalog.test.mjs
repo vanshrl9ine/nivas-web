@@ -202,7 +202,17 @@ describe("public detail, beacon, viewer, similar (§3.2, §3.4)", () => {
     }
     assert.equal(r.headers.get("cache-control"), "public, max-age=300");
     assert.deepEqual((await mock.api("/api/v1/properties/g0ne0001/similar")).json, []);
-    assert.equal((await mock.api("/api/v1/properties/b1r2k0a1/similar?size=13")).status, 400);
+    // DEC-60: above 12 is capped (200, at most 12); below 1 or not a number is 400.
+    for (const size of [13, 50]) {
+      const capped = await mock.api(`/api/v1/properties/h2gcb001/similar?size=${size}`);
+      assert.equal(capped.status, 200);
+      assert.equal(capped.json.length, 12, `size=${size} gives 12 of Hyderabad's comparables`);
+    }
+    for (const size of [0, -1, "abc", 2.5]) {
+      const bad = await mock.api(`/api/v1/properties/b1r2k0a1/similar?size=${size}`);
+      assert.equal(bad.status, 400, `size=${size}`);
+      assert.equal(bad.json.code, "invalid_parameter");
+    }
   });
 });
 

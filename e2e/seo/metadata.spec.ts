@@ -1,7 +1,7 @@
 import { IS_PRODUCTION_ENV, SITE_URL } from "../env";
 import { check, expect, test } from "../fixtures/test";
 import type { PageEntry } from "./lib/manifest";
-import { canonicalProblems, collect, expectedCanonical, onSite, requireSome, robots } from "./lib/rules";
+import { canonicalProblems, collect, expectedCanonical, normalUrl, onSite, requireSome, robots } from "./lib/rules";
 
 /**
  * Head metadata (test-strategy §2.5; tech-design §3; UAT-103…105, 112, 120):
@@ -164,7 +164,7 @@ test(...check("seo.meta.social", "UAT-105 Open Graph and Twitter cards on indexa
     for (const key of ["og:title", "og:description", "og:type", "og:url", "og:image", "og:site_name", "og:locale", "twitter:card", "twitter:title"]) {
       if (!one(key)) found.push(`${entry.path}: no ${key}`);
     }
-    if (one("og:url") && one("og:url") !== expectedCanonical(entry.path)) found.push(`${entry.path}: og:url ${one("og:url")} is not the canonical`);
+    if (one("og:url") && normalUrl(one("og:url")) !== normalUrl(expectedCanonical(entry.path))) found.push(`${entry.path}: og:url ${one("og:url")} is not the canonical`);
     if (one("og:image") && !/^https?:\/\//.test(one("og:image"))) found.push(`${entry.path}: og:image "${one("og:image")}" is not absolute`);
     if (one("og:site_name") && one("og:site_name") !== "Nivas") found.push(`${entry.path}: og:site_name "${one("og:site_name")}"`);
     if (one("og:locale") && one("og:locale") !== "en_IN") found.push(`${entry.path}: og:locale "${one("og:locale")}" (want en_IN)`);
@@ -192,7 +192,7 @@ test(...check("seo.meta.lang-hreflang", "UAT-120 lang=en-IN everywhere; hreflang
     const canonical = expectedCanonical(entry.path);
     for (const lang of ["en-IN", "x-default"]) {
       const links = snap.alternates.filter((a) => a.hreflang.toLowerCase() === lang.toLowerCase());
-      if (links.length !== 1 || links[0].href !== canonical) {
+      if (links.length !== 1 || normalUrl(links[0].href) !== normalUrl(canonical)) {
         found.push(`${entry.path}: hreflang ${lang} → ${links.map((l) => l.href).join(", ") || "(none)"} (want ${canonical})`);
       }
     }

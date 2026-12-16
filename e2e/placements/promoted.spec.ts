@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 
 import { ACCOUNTS } from "../fixtures/accounts";
-import { createRunAccount, dismissConsent, organicListingLinks, signInWithEmail } from "../fixtures/ui";
+import { CARD, PROMOTED_MARKS, createRunAccount, dismissConsent, organicListingLinks, refOf, signInWithEmail } from "../fixtures/ui";
 import { check, expect, test } from "../fixtures/test";
 import { findPersonalData } from "../pii.mjs";
 
@@ -19,44 +19,54 @@ interface Slot {
   surface: string;
   placementId: string;
   creativeSlot: string;
-  listing: { id: string; title: string };
+  listing: { id: string; ref: string; title: string };
 }
 interface Promoted {
   top: Slot[];
   rail?: Slot[];
 }
 interface SearchPage {
-  results: { content: Array<{ id: string; title: string }> };
+  results: { content: Array<{ id: string; ref: string; title: string }> };
 }
 
-/** Promoted cards in page order: elements marked as promoted (PL-4), with the title text they show. */
-async function promotedCards(page: Page): Promise<Array<{ text: string; top: number; href: string | null }>> {
-  return page.evaluate(() => {
-    const marked = [...document.querySelectorAll("main [data-promoted], main [data-placement-id]")];
-    const labelled = [...document.querySelectorAll("main article, main li, main [data-card]")].filter((card) =>
+/**
+ * Promoted cards in page order: elements marked as promoted (PL-4), with their text and link. Cards show
+ * the generated headline, not the seller's title (DEC-52-fe1 b), so checks match them by ref.
+ */
+async function promotedCards(page: Page): Promise<Array<{ text: string; top: number; href: string | null; ref: string | null }>> {
+  const cards = await page.evaluate(({ cardSelector }) => {
+    const slots = [...document.querySelectorAll("main [data-promoted], main [data-promoted-slot], main [data-placement-id]")];
+    const inSection = [...document.querySelectorAll("main section[aria-label='Promoted homes'] a[href*='/properties/']")]
+      .map((a) => a.closest(cardSelector) ?? a);
+    const marked = [...slots, ...inSection];
+    const labelled = [...document.querySelectorAll(`main :is(${cardSelector})`)].filter((card) =>
       [...card.querySelectorAll("*")].some((el) => el.children.length === 0 && /^\s*promoted\s*$/i.test(el.textContent ?? "")),
     );
-    const cards = [...new Set([...marked, ...labelled])].filter((el) => !marked.some((m) => m !== el && m.contains(el)));
+    // Responsive slots render twice with one copy hidden by CSS (DEC-52-fe1 c): only what is displayed counts.
+    const cards = [...new Set([...marked, ...labelled])]
+      .filter((el) => !marked.some((m) => m !== el && m.contains(el)))
+      .filter((el) => el.getClientRects().length > 0);
     return cards
       .map((el) => ({
         text: el.textContent?.replace(/\s+/g, " ").trim() ?? "",
         top: el.getBoundingClientRect().top + window.scrollY,
-        href: el.querySelector("a[href*='/properties/']")?.getAttribute("href") ?? null,
+        href: (el.matches("a[href*='/properties/']") ? el : el.querySelector("a[href*='/properties/']"))?.getAttribute("href") ?? null,
       }))
       .sort((a, b) => a.top - b.top);
-  });
+  }, { cardSelector: CARD });
+  return cards.map((card) => ({ ...card, ref: card.href ? refOf(card.href) : null }));
 }
 
 async function firstOrganicTop(page: Page): Promise<number> {
-  return page.evaluate(() => {
+  return page.evaluate(({ marks, cardSelector }) => {
     const promoted = (a: Element) =>
-      Boolean(a.closest("[data-promoted], [data-placement-id]")) ||
-      [...(a.closest("article, li, [data-card]") ?? a).querySelectorAll("*")].some(
+      Boolean(a.closest(marks)) ||
+      [...(a.closest(cardSelector) ?? a).querySelectorAll("*")].some(
         (el) => el.children.length === 0 && /^\s*promoted\s*$/i.test(el.textContent ?? ""),
       );
-    const first = [...document.querySelectorAll("main a[href*='/properties/']")].find((a) => !promoted(a));
+    const first = [...document.querySelectorAll("main a[href*='/properties/']")].find((a) => !promoted(a) && a.getBoundingClientRect().height > 0);
     return first ? first.getBoundingClientRect().top + window.scrollY : Number.POSITIVE_INFINITY;
-  });
+  }, { marks: PROMOTED_MARKS, cardSelector: CARD });
 }
 
 async function openSearch(page: Page, query: string): Promise<void> {
@@ -68,7 +78,7 @@ async function openSearch(page: Page, query: string): Promise<void> {
 test(...check("placement.search-top", "UAT-147, UAT-151 the SEARCH_TOP home shows above organic #1 on a matching search and not on others", async ({ page, api }) => {
   const promoted = await api.get<Promoted>("/search/promoted", { params: { city: "bengaluru", listingType: "RENT", bedrooms: 2, surfaces: "SEARCH_TOP" } });
   expect(promoted.top.length, "the mock serves SEARCH_TOP for this query").toBeGreaterThan(0);
-  const titles = promoted.top.map((p) => p.listing.title);
+  const refs = promoted.top.map((p) => p.listing.ref);
   const problems: string[] = [];
 
   await openSearch(page, QUERY);
@@ -76,14 +86,14 @@ test(...check("placement.search-top", "UAT-147, UAT-151 the SEARCH_TOP home show
   const cards = await promotedCards(page);
   const organicTop = await firstOrganicTop(page);
   for (const card of cards) {
-    if (!titles.some((t) => card.text.includes(t.slice(0, 20)))) problems.push(`promoted card "${card.text.slice(0, 50)}" is not a served placement`);
+    if (!card.ref || !refs.includes(card.ref)) problems.push(`promoted card ${card.href ?? card.text.slice(0, 50)} is not a served placement`);
   }
   if (!cards.some((c) => c.top < organicTop)) problems.push("no promoted card above organic #1");
 
   for (const other of ["city=bengaluru&listingType=SALE&bedrooms=2", "city=pune&listingType=RENT&bedrooms=2", "city=bengaluru&listingType=RENT&bedrooms=3"]) {
     await openSearch(page, other);
     await page.waitForTimeout(1_000);
-    const shown = (await promotedCards(page)).filter((c) => titles.some((t) => c.text.includes(t.slice(0, 20))));
+    const shown = (await promotedCards(page)).filter((c) => c.ref !== null && refs.includes(c.ref));
     if (shown.length) problems.push(`${other}: shows the 2 BHK rent placement`);
   }
   expect(problems).toEqual([]);
@@ -102,9 +112,9 @@ test(...check("placement.organic-untouched", "UAT-146 the organic results are th
   const organic = await api.get<SearchPage>("/search", { params: { city: "bengaluru", listingType: "RENT", bedrooms: 2 } });
   await openSearch(page, QUERY);
   await expect.poll(async () => (await organicListingLinks(page)).length).toBe(organic.results.content.length);
-  const shown = (await organicListingLinks(page)).map((c) => c.text);
+  const shown = (await organicListingLinks(page)).map((c) => refOf(c.href));
   const problems = organic.results.content
-    .map((l, i) => (shown[i]?.includes(l.title.slice(0, 20)) ? null : `organic #${i + 1}: want "${l.title}", page has "${(shown[i] ?? "").slice(0, 50)}"`))
+    .map((l, i) => (shown[i] === l.ref ? null : `organic #${i + 1}: want ${l.ref} ("${l.title}"), page has ${shown[i] ?? "nothing"}`))
     .filter((p): p is string => p !== null);
   expect(problems).toEqual([]);
 }));
@@ -133,8 +143,11 @@ test(...check("placement.private-pages", "UAT-163 no promotion and no view_promo
   await signInWithEmail(page, seeker.email, seeker.password, "/shortlist");
   const problems: string[] = [];
   for (const path of ["/shortlist", "/saved-searches", "/notifications", "/dashboard", "/account", "/login"]) {
+    // Not "networkidle": signed-in pages poll the unread count, so the network never goes quiet.
     await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    await page.waitForLoadState("load");
+    await page.locator("main").first().waitFor();
+    await page.waitForTimeout(1_500);
     if ((await promotedCards(page)).length) problems.push(`${path}: shows a promoted card`);
   }
   if ((await dataLayer.events("view_promotion")).length > 0) problems.push("view_promotion fired on a private page");
@@ -155,25 +168,25 @@ test(...check("placement.locality-fill", "UAT-155 one locality: LOCALITY_TOP hom
   const served = await api.get<Promoted>("/search/promoted", {
     params: { city: "bengaluru", listingType: "RENT", localitySlugs: "bengaluru-koramangala", surfaces: "SEARCH_TOP,LOCALITY_TOP" },
   });
-  const localityTitles = served.top.filter((t) => t.surface === "LOCALITY_TOP").map((t) => t.listing.title);
-  const allTitles = served.top.map((t) => t.listing.title);
-  expect(localityTitles.length, "the mock has LOCALITY_TOP homes in Koramangala").toBeGreaterThan(0);
-  const isOne = (text: string, titles: string[]) => titles.some((t) => text.includes(t.slice(0, 20)));
+  const localityRefs = served.top.filter((t) => t.surface === "LOCALITY_TOP").map((t) => t.listing.ref);
+  const allRefs = served.top.map((t) => t.listing.ref);
+  expect(localityRefs.length, "the mock has LOCALITY_TOP homes in Koramangala").toBeGreaterThan(0);
+  const isOne = (ref: string | null, refs: string[]) => ref !== null && refs.includes(ref);
   const problems: string[] = [];
 
   await openSearch(page, kora);
   await expect.poll(async () => (await promotedCards(page)).length).toBeGreaterThan(0);
-  const cards = (await promotedCards(page)).filter((c) => isOne(c.text, allTitles));
+  const cards = (await promotedCards(page)).filter((c) => isOne(c.ref, allRefs));
   if (cards.length !== served.top.length) problems.push(`${cards.length} top promoted cards (want ${served.top.length})`);
-  cards.slice(0, localityTitles.length).forEach((c, i) => {
-    if (!isOne(c.text, localityTitles)) problems.push(`top card ${i + 1} is not a LOCALITY_TOP home: "${c.text.slice(0, 50)}"`);
+  cards.slice(0, localityRefs.length).forEach((c, i) => {
+    if (!isOne(c.ref, localityRefs)) problems.push(`top card ${i + 1} is not a LOCALITY_TOP home: ${c.href}`);
   });
-  const titlesShown = cards.map((c) => allTitles.find((t) => c.text.includes(t.slice(0, 20))));
-  if (new Set(titlesShown).size !== titlesShown.length) problems.push("a promoted home is shown twice");
+  const refsShown = cards.map((c) => c.ref);
+  if (new Set(refsShown).size !== refsShown.length) problems.push("a promoted home is shown twice");
 
   await openSearch(page, `${kora}&localitySlugs=bengaluru-hsr-layout`);
   await page.waitForTimeout(1_000);
-  if ((await promotedCards(page)).some((c) => isOne(c.text, localityTitles))) problems.push("two localities: a LOCALITY_TOP home is shown");
+  if ((await promotedCards(page)).some((c) => isOne(c.ref, localityRefs))) problems.push("two localities: a LOCALITY_TOP home is shown");
   expect(problems).toEqual([]);
 }));
 
@@ -194,11 +207,11 @@ test(...check("placement.similar-rail", "UAT-159, UAT-160 the similar-homes rail
   await dismissConsent(page);
   const rail = page.locator("section, aside").filter({ has: page.getByRole("heading", { name: /similar homes|similar properties|you may also like/i }) }).first();
   await expect(rail, "a similar-homes rail").toBeVisible();
-  const items = await rail.locator("a[href*='/properties/']").evaluateAll((as) =>
+  const items = await rail.locator("a[href*='/properties/']").evaluateAll((as, { marks, cardSelector }) =>
     as.map((a) => ({
       href: new URL((a as HTMLAnchorElement).href).pathname,
-      promoted: Boolean(a.closest("[data-promoted], [data-placement-id]")) || /\bpromoted\b/i.test(a.closest("article, li, [data-card]")?.textContent ?? ""),
-    })),
+      promoted: Boolean(a.closest(marks)) || /\bpromoted\b/i.test(a.closest(cardSelector)?.textContent ?? ""),
+    })), { marks: PROMOTED_MARKS, cardSelector: CARD },
   );
   const problems: string[] = [];
   const promotedCount = new Set(items.filter((i) => i.promoted).map((i) => i.href)).size;
@@ -207,4 +220,40 @@ test(...check("placement.similar-rail", "UAT-159, UAT-160 the similar-homes rail
   if (hrefs.some((h) => h.endsWith(viewed.ref) || h.endsWith(viewed.id))) problems.push("the rail shows the listing being viewed");
   if (served === null) problems.push("GET /properties/{id}/similar failed");
   expect(problems).toEqual([]);
+}));
+
+test(...check("placement.no-seller-title", "DEC-52(b), DEC-58(a) promoted cards carry no seller title: not in the page or its RSC payload, and no item_name in the promotion events", async ({ page, api, dataLayer }) => {
+  const problems: string[] = [];
+  for (const path of [`/search?${QUERY}`, "/city/bengaluru"]) {
+    await page.goto(path);
+    await dismissConsent(page);
+    await expect.poll(async () => (await promotedCards(page)).length, { message: `${path}: promoted cards` }).toBeGreaterThan(0);
+    await dataLayer.waitFor("view_promotion");
+    const html = await page.content();
+    const events = JSON.stringify(await dataLayer.events());
+    for (const card of await promotedCards(page)) {
+      if (!card.ref) continue;
+      const { title } = await api.get<{ title: string }>(`/properties/${card.ref}`);
+      if (html.includes(title)) problems.push(`${path}: the seller's title "${title}" (${card.ref}) is in the page or its RSC payload`);
+      if (events.includes(title)) problems.push(`${path}: the seller's title "${title}" (${card.ref}) is in a GA event`);
+    }
+    for (const event of [...(await dataLayer.events("view_promotion")), ...(await dataLayer.events("select_promotion"))]) {
+      const items = (event.params.items as Array<Record<string, unknown>> | undefined) ?? [];
+      if ("item_name" in event.params || items.some((item) => "item_name" in item)) problems.push(`${path}: ${event.name} carries item_name`);
+    }
+  }
+  expect(problems).toEqual([]);
+}));
+
+test(...check("placement.select-promotion-only", "PL-8 a click on a promoted card records select_promotion and no select_item", async ({ page, dataLayer }) => {
+  await openSearch(page, QUERY);
+  await expect.poll(async () => (await promotedCards(page)).length).toBeGreaterThan(0);
+  await dataLayer.waitFor("view_promotion");
+  const first = (await promotedCards(page))[0];
+  expect(first.href, "the promoted card links to its listing").toBeTruthy();
+  await page.locator(`main a[href="${first.href}"]`).first().click();
+  await dataLayer.waitFor("select_promotion");
+  await page.waitForTimeout(500);
+  const items = await dataLayer.events("select_item");
+  expect(items.map((e) => e.params), "select_item sent for a promoted card").toEqual([]);
 }));

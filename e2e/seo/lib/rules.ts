@@ -27,11 +27,23 @@ export function expectedCanonical(path: string, page?: number): string {
   return `${SITE_URL}${clean}${page && page >= 2 ? `?page=${page}` : ""}`;
 }
 
-/** Problems with a page's canonical, or [] when it is exactly `expected`. */
+/**
+ * An absolute URL in WHATWG form, so equal URLs compare equal: the site root is the same resource as
+ * `https://nivas.example` and `https://nivas.example/` (an empty path is "/"). Anything else is unchanged.
+ */
+export function normalUrl(url: string): string {
+  try {
+    return new URL(url).href;
+  } catch {
+    return url;
+  }
+}
+
+/** Problems with a page's canonical, or [] when it is `expected` (as a URL). */
 export function canonicalProblems(snap: Snapshot, expected: string): string[] {
   if (snap.canonicals.length !== 1) return [`${snap.path}: ${snap.canonicals.length} canonical links (want 1)`];
   const href = snap.canonicals[0];
-  if (href !== expected) return [`${snap.path}: canonical ${href} (want ${expected})`];
+  if (normalUrl(href) !== normalUrl(expected)) return [`${snap.path}: canonical ${href} (want ${expected})`];
   return [];
 }
 
@@ -111,9 +123,16 @@ export function mentionsPrice(text: string, amount: number): boolean {
 }
 
 /** Personal data in a body: phone numbers and non-company email addresses (e2e/pii.mjs). */
+/**
+ * The lead form's phone placeholder (UAT-015, agreed with fe2): an example, not anyone's number. Only this
+ * exact value, and only as a `placeholder` attribute or prop, is left out of the scan.
+ */
+const EXAMPLE_PHONE_PLACEHOLDER = /(placeholder=\\?"|\\?"placeholder\\?":\\?")98765 43210(?=\\?")/g;
+
 export function personalData(text: string): string[] {
-  return findPersonalData(text, { allowEmailDomains: COMPANY_EMAIL_DOMAINS }).map(
-    (hit) => `${hit.kind} "${hit.value}" in …${excerpt(text, hit.index)}…`,
+  const scanned = text.replace(EXAMPLE_PHONE_PLACEHOLDER, "$1<example>");
+  return findPersonalData(scanned, { allowEmailDomains: COMPANY_EMAIL_DOMAINS }).map(
+    (hit) => `${hit.kind} "${hit.value}" in …${excerpt(scanned, hit.index)}…`,
   );
 }
 

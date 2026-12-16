@@ -1,4 +1,7 @@
+import { API_URL, BASE_URL } from "../env";
+import { runTitle } from "../fixtures/run";
 import { check, expect, test } from "../fixtures/test";
+import { createRunAccount } from "../fixtures/ui";
 import { noJsContext, type Snapshot } from "./lib/crawler";
 import type { PageEntry } from "./lib/manifest";
 import { collect, listingLinks, mentionsPrice, requireSome, sitePaths, TECH_NAMES } from "./lib/rules";
@@ -48,7 +51,15 @@ test(...check("seo.content.city", "UAT-101 city hubs are server-rendered: h1 wit
     if (!snap.h1s.some((h) => h.toLowerCase().includes(entry.city!.name.toLowerCase()))) {
       found.push(`${entry.path}: h1 "${snap.h1s[0] ?? ""}" does not name ${entry.city!.name}`);
     }
-    return [...found, ...listLinkProblems(entry, snap)];
+    // The hub's rails come from GET /home/{city} (featured, trending, recent; a takeover city shows its hero
+    // and "Also available"), so its links are counted as FE1-05's acceptance does: ≥ 6 listing links,
+    // promoted ones included, of which at least one organic.
+    const links = listingLinks(snap);
+    const distinct = new Set([...links.organic, ...links.promoted]).size;
+    const want = Math.min(6, entry.total ?? 0);
+    if (distinct < want) found.push(`${entry.path}: ${distinct} listing links in server HTML (want ≥ ${want} of ${entry.total})`);
+    if (want > 0 && links.organic.length === 0) found.push(`${entry.path}: no organic listing link in server HTML`);
+    return found;
   });
   expect(problems).toEqual([]);
 }));
@@ -152,4 +163,39 @@ test(...check("seo.content.static", "UAT-222, UAT-231 legal, safety and post-pro
     return found;
   });
   expect(problems).toEqual([]);
+}));
+
+test(...check("seo.content.listing-no-phone-in-payload", "DEC-01, DEC-46(e) a seller's title with a phone number never reaches the listing page's HTML or RSC payload", async ({ api, mock, request }) => {
+  // A run owner's listing, published; then its title is given a number the way a backend without the
+  // contact-in-text check (BE1-18) keeps one. The mock's fixture control sets it, since its own POST refuses it.
+  const owner = await createRunAccount(api, "OWNER", "phone-title");
+  const created = await api.post<{ id: string }>("/properties", {
+    title: runTitle("2 BHK flat with a number in its title"),
+    description: "Two bedrooms and two bathrooms; the e2e run checks its title never reaches the page.",
+    listingType: "RENT",
+    propertyType: "APARTMENT",
+    price: 34000,
+    bedrooms: 2,
+    bathrooms: 2,
+    carpetAreaSqft: 860,
+    city: "Hyderabad",
+    localitySlug: "hyderabad-kondapur",
+    state: "Telangana",
+    latitude: 17.47,
+    longitude: 78.36,
+    images: [{ url: `${API_URL}/__img/b1r2k0a1/1.jpg` }],
+  }, { bearer: owner.token });
+  await api.json("PATCH", `/properties/${created.id}/status`, { bearer: owner.token, data: { status: "ACTIVE" } });
+  const mine = await api.get<{ content: Array<{ id: string; ref: string; slug: string }> }>("/properties/mine", { bearer: owner.token, params: { size: 100 } });
+  const live = mine.content.find((l) => l.id === created.id)!;
+  const digits = `97${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  await mock.patchListing(live.ref, { title: `2BHK call ${digits.slice(0, 5)} ${digits.slice(5)} ${runTitle("phone in title")}` });
+
+  const path = `/properties/${live.slug}-${live.ref}`;
+  const res = await request.get(`${BASE_URL}${path}`, { maxRedirects: 0 });
+  expect(res.status(), `GET ${path}`).toBe(200);
+  // Digits split by spaces, dashes or JSON escapes still dial: join them before looking.
+  const html = (await res.text()).replace(/(\d)(?:[\s\u00a0-]|\\u00a0|\\n)+(?=\d)/g, "$1");
+  const at = html.indexOf(digits);
+  expect(at, `the seller's number is in the server HTML or RSC payload: "${html.slice(Math.max(0, at - 80), at + 20)}"`).toBe(-1);
 }));

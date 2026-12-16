@@ -5,7 +5,7 @@ import type { Page } from "@playwright/test";
 import { API_URL, BASE_URL } from "../env";
 import { runTitle } from "../fixtures/run";
 import { check, expect, test } from "../fixtures/test";
-import { chooseOption, createRunAccount, dismissConsent, organicListingLinks, signInWithEmail } from "../fixtures/ui";
+import { chooseOption, createRunAccount, dismissConsent, organicListingLinks, refOf, signInWithEmail } from "../fixtures/ui";
 
 /**
  * Owner journey (QA2-D `owner.spec.ts`, UAT-040, UAT-042, UAT-053, UAT-117):
@@ -38,8 +38,11 @@ async function addPhotos(page: Page): Promise<void> {
   const files = page.locator("input[type=file]");
   if (await files.count()) {
     const fs = await import("node:fs");
-    const jpgs = fs.readdirSync(PHOTO).filter((f) => f.endsWith(".jpg") && !f.startsWith("og")).slice(0, 2);
+    // The form asks for at least 3 photos (FE2-12: "Add at least 3 photos").
+    const jpgs = fs.readdirSync(PHOTO).filter((f) => f.endsWith(".jpg") && !f.startsWith("og")).slice(0, 3);
     await files.first().setInputFiles(jpgs.map((f) => path.join(PHOTO, f)));
+    // Each row says "Uploading N%" / "Processingâ€¦" until "Ready" (FE2-12); wait for every row to be ready.
+    await expect(page.getByText(/^ready$/i)).toHaveCount(jpgs.length, { timeout: 30_000 });
     await expect(page.getByText(/processing|uploading/i)).toHaveCount(0, { timeout: 30_000 });
     return;
   }
@@ -84,12 +87,13 @@ test(...check("journey.owner.post-edit-close", "UAT-040, UAT-042, UAT-053 post â
   const posted = (await mine(api, owner.token)).find((l) => l.title === title);
   expect(posted, "the listing is in /properties/mine").toBeTruthy();
   expect(posted!.status).toBe("ACTIVE");
+  expect(posted!.ref, "the listing has a ref").toBeTruthy();
 
   // Searchable within 30 s (UAT-040).
   await expect.poll(async () => {
     await page.goto("/search?city=hyderabad&listingType=RENT&sort=NEWEST");
     await page.locator("main a[href*='/properties/']").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-    return (await organicListingLinks(page)).some((c) => c.text.includes(title));
+    return (await organicListingLinks(page)).some((c) => refOf(c.href) === posted!.ref);
   }, { message: "the new listing is in search", timeout: 30_000, intervals: [2_000] }).toBe(true);
 
   // Edit: the description changes, the ref, slug and photos do not (UAT-042).
@@ -122,7 +126,7 @@ test(...check("journey.owner.post-edit-close", "UAT-040, UAT-042, UAT-053 post â
   await expect.poll(async () => {
     await page.goto("/search?city=hyderabad&listingType=RENT&sort=NEWEST");
     await page.locator("main a[href*='/properties/']").first().waitFor({ timeout: 10_000 }).catch(() => undefined);
-    return (await organicListingLinks(page)).some((c) => c.text.includes(title));
+    return (await organicListingLinks(page)).some((c) => refOf(c.href) === posted!.ref);
   }, { message: "the closed listing left search", timeout: 30_000, intervals: [2_000] }).toBe(false);
 }));
 

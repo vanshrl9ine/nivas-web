@@ -23,14 +23,18 @@ test(...check("journey.mobile.contact-reachable", "UAT-083, UAT-193 a listing ha
   const { named } = await mock.fixtures();
   await page.goto(`/properties/${named.liveRentOwnerPrivate.id}`);
   await dismissConsent(page);
-  await page.mouse.wheel(0, 1500);
-  await page.waitForTimeout(300);
+  // The bar steps aside while the full contact card is on screen (FE2-04), so scroll past the card to the
+  // end of the page (a wheel event does not scroll a touch viewport).
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await page.waitForTimeout(500);
   const bar = page.getByRole("button", { name: /enquire|show phone|call/i }).or(page.getByRole("link", { name: /enquire|call/i }));
   const inView = await bar.evaluateAll((els) =>
     els.some((el) => {
       const r = el.getBoundingClientRect();
-      const style = getComputedStyle(el.closest("[class*='fixed'], [class*='sticky']") ?? el);
-      return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && (style.position === "fixed" || style.position === "sticky");
+      // Pinned by the element itself or any ancestor (computed position, not class names).
+      let pinned = false;
+      for (let e: Element | null = el; e && !pinned; e = e.parentElement) pinned = ["fixed", "sticky"].includes(getComputedStyle(e).position);
+      return r.height > 0 && r.top >= 0 && r.bottom <= window.innerHeight && pinned;
     }),
   );
   expect(inView, "a fixed or sticky Enquire / Show phone control is on screen after scrolling").toBe(true);

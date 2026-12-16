@@ -1,5 +1,5 @@
 import { check, expect, test } from "../fixtures/test";
-import { dismissConsent, organicListingLinks, parseRupees, personalDataOnPage } from "../fixtures/ui";
+import { dismissConsent, organicListingLinks, parseRupees, personalDataOnPage, refOf } from "../fixtures/ui";
 import { runEmail, runTitle } from "../fixtures/run";
 
 /**
@@ -9,7 +9,7 @@ import { runEmail, runTitle } from "../fixtures/run";
  */
 
 interface SearchPage {
-  results: { content: Array<{ id: string; title: string; price: number }>; totalElements: number; size: number };
+  results: { content: Array<{ id: string; ref: string; title: string; price: number }>; totalElements: number; size: number };
 }
 
 test(...check("journey.seeker.home", "UAT-001 home: search box, a tile for every city, recent listings, \"Post property — free\"", async ({ page, api }) => {
@@ -55,10 +55,11 @@ test(...check("journey.seeker.facets", "UAT-004 Rent then 2 BHK: the URL gains t
   const expected = await api.get<SearchPage>("/search", { params: { city: "bengaluru", listingType: "RENT", bedrooms: 2 } });
   const want = Math.min(expected.results.totalElements, expected.results.size);
   await expect.poll(async () => (await organicListingLinks(page)).length, { message: "organic cards" }).toBe(want);
-  const titles = (await organicListingLinks(page)).map((c) => c.text);
+  // Cards show the generated headline, never the seller's title (DEC-52-fe1 b): match by ref.
+  const refs = (await organicListingLinks(page)).map((c) => refOf(c.href));
   const problems = expected.results.content
-    .filter((l) => !titles.some((t) => t.includes(l.title.slice(0, 20))))
-    .map((l) => `"${l.title}" from the API is not on the page`);
+    .filter((l) => !refs.includes(l.ref))
+    .map((l) => `${l.ref} ("${l.title}") from the API is not on the page`);
   expect(problems).toEqual([]);
 }));
 
@@ -116,12 +117,15 @@ test(...check("journey.seeker.enquiry", "UAT-014, UAT-015 anonymous enquiry: a b
   const name = runTitle("enquirer");
   const email = runEmail("enquirer");
   const mobile = `98${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+  // The enquiry form (FE2-03): its submit button reads "Contact the owner/agent" (older builds: "Send enquiry").
+  const form = page.getByRole("form", { name: /message|enquir/i }).first();
+  const send = form.getByRole("button", { name: /send|contact the (owner|agent)/i }).first();
   await page.getByLabel(/your name|^name$/i).fill(name);
   await page.getByLabel(/^email/i).fill(email);
   const phone = page.getByLabel(/phone|mobile/i).first();
   await phone.fill("12345");
-  await page.getByLabel(/message/i).fill(`${name}: is it still available?`);
-  await page.getByRole("button", { name: /send enquiry|send/i }).click();
+  await page.getByRole("textbox", { name: /^message/i }).fill(`${name}: is it still available?`);
+  await send.click();
   // A readable message: the form's own error text, or the browser's validation message on the field.
   await expect.poll(async () => {
     const native = await phone.evaluate((el) => ((el as HTMLInputElement).validity.valid ? "" : (el as HTMLInputElement).validationMessage));
@@ -131,7 +135,7 @@ test(...check("journey.seeker.enquiry", "UAT-014, UAT-015 anonymous enquiry: a b
   expect(await mock.recorded("lead", since), "no lead from the refused form").toEqual([]);
 
   await phone.fill(mobile);
-  await page.getByRole("button", { name: /send enquiry|send/i }).click();
+  await send.click();
   await expect(page.getByText(/enquiry sent/i).first()).toBeVisible();
   const leads = await mock.recorded<{ listingId?: string; propertyId?: string }>("lead", since);
   expect(leads.length, "one lead recorded").toBe(1);

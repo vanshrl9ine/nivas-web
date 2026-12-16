@@ -298,7 +298,10 @@ export async function buildManifest(api: Api): Promise<Manifest> {
 
   // -- listings ---------------------------------------------------------------
   const live = await organicSearch(api, { size: "100" });
-  const residential = live.results.content.filter((l) => !COMMERCIAL_TYPES.includes(String(l.propertyType)));
+  // Listings an e2e run posts (titles "E2E <runId> …", fixtures/run.ts) come and go while the suite runs, and the
+  // sitemaps lag them by design; the manifest samples the seeded or real catalogue only.
+  const runPosted = (l: Record<string, unknown>) => /\bE2E \S+ /.test(String(l.title ?? ""));
+  const residential = live.results.content.filter((l) => !COMMERCIAL_TYPES.includes(String(l.propertyType)) && !runPosted(l));
   const picks = new Map<string, string>();
   for (const l of residential) {
     const key = `${l.listingType}/${l.sellerType}`;
@@ -316,14 +319,17 @@ export async function buildManifest(api: Api): Promise<Manifest> {
     listings.push({ kind: "listing", path: listingPathOf(d), index: true, listing: d });
   }
   const commercialListings: PageEntry[] = [];
-  for (const l of live.results.content.filter((x) => COMMERCIAL_TYPES.includes(String(x.propertyType))).slice(0, 2)) {
+  for (const l of live.results.content.filter((x) => COMMERCIAL_TYPES.includes(String(x.propertyType)) && !runPosted(x)).slice(0, 2)) {
     const d = await detail(l.ref);
     commercialListings.push({ kind: "listing-commercial", path: listingPathOf(d), index: false, listing: d });
   }
 
   // -- error cases --------------------------------------------------------------
+  // Seeded fixtures only: listings that e2e accounts posted and closed (owner keys are account ids) change
+  // during the run, and the sitemaps catch up with them on their own schedule.
+  const seeded = (l: { ownerKey?: string }) => !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(l.ownerKey ?? ""));
   const goneRefs = fixtures
-    ? fixtures.listings.filter((l) => ["RENTED", "SOLD", "EXPIRED", "ARCHIVED"].includes(l.status)).map((l) => l.ref)
+    ? fixtures.listings.filter((l) => seeded(l) && ["RENTED", "SOLD", "EXPIRED", "ARCHIVED"].includes(l.status)).map((l) => l.ref)
     : envList("E2E_GONE_REFS");
   const gone: GoneEntry[] = [];
   for (const ref of goneRefs) {
@@ -335,7 +341,7 @@ export async function buildManifest(api: Api): Promise<Manifest> {
     gone.push({ path: listingPathOf(body), ref, id, status: body.status, citySlug: body.citySlug });
   }
   const notFoundRefs = fixtures
-    ? fixtures.listings.filter((l) => ["DRAFT", "PENDING_REVIEW"].includes(l.status)).map((l) => l.path)
+    ? fixtures.listings.filter((l) => seeded(l) && ["DRAFT", "PENDING_REVIEW"].includes(l.status)).map((l) => l.path)
     : envList("E2E_NOT_FOUND_REFS").map((r) => `/properties/${r}`);
   const notFoundPaths = [
     ...notFoundRefs,

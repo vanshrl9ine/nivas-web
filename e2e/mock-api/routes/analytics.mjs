@@ -15,10 +15,15 @@ export function bump(state, placementId, channel, field) {
   state.counts.set(key, row);
 }
 
-/** Attributes a lead or reveal to a placement (§3.11 "Lead attribution"). */
+/**
+ * Attributes a lead or reveal to a placement (§3.11 "Lead attribution", DEC-44 c, DEC-59): only when the
+ * token's latest recorded click (beacon CLICK or /r/ intake) is within the 24 h before the lead, whatever
+ * the token's own lifetime (INAPP and EMAIL tokens last 30 days).
+ */
 export function attributeLead(state, token, listingId) {
   const claims = verifyToken("promo", token);
-  if (!claims || claims.l !== listingId || Date.now() / 1000 - claims.iat > 24 * 3600) return false;
+  const clickedAt = state.clicks.get(token);
+  if (!claims || claims.l !== listingId || !clickedAt || Date.now() - clickedAt > 24 * 3600 * 1000) return false;
   bump(state, claims.p, claims.c, "leads");
   return true;
 }
@@ -59,6 +64,7 @@ export function register(router) {
       if (!reason) {
         state.seen.add(dedupeKey);
         bump(state, claims.p, claims.c, event.type === "CLICK" ? "clicks" : "impressions");
+        if (event.type === "CLICK") state.clicks.set(event.token, Date.now());
       }
       state.record("promotion-event", {
         pageViewId: body.pageViewId, type: event.type, placementId: claims.p, surface: claims.s, listingId: claims.l,

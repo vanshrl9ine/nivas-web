@@ -43,6 +43,12 @@ export function register(router) {
     if (listing.ownerKey === user.key) return problem(409, "own_listing", "This is your listing");
     if (listing.contactPreference === "ENQUIRY_ONLY") return problem(403, "seller_enquiries_only", "This seller takes enquiries only");
     if (!user.phoneVerified) return problem(403, "phone_verification_required", "Verify your phone number first");
+    // DEC-64: only a seller's current OTP-verified number is ever shown (also on a repeat reveal); a seller
+    // with no phone or an unverified one is answered like an enquiries-only seller: no quota, no lead.
+    const sellerAccount = state.userByKey(listing.ownerKey);
+    if (!sellerAccount?.phone || !sellerAccount.phoneVerified) {
+      return problem(403, "seller_enquiries_only", "This seller's number isn't available; send an enquiry");
+    }
     const monthAgo = Date.now() - 30 * 24 * 3600 * 1000;
     const repeat = state.reveals.find((r) => r.userKey === user.key && r.listingId === listing.id && Date.parse(r.at) > monthAgo);
     if (!repeat) {

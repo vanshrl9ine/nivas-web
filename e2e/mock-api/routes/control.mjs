@@ -168,14 +168,17 @@ export function register(router, { startedAt }) {
       const placement = state.placements.find((p) => p.surface === surface && p.listingRef === listing.ref) ??
         { placementId: "00000000-0000-4000-8000-000000000000", surface, scopeKey: listing.citySlug };
       const channel = query.get("channel") ?? (surface === "ALERT_EMAIL" ? "EMAIL" : "WEB");
-      const ttl = channel === "EMAIL" ? 30 * 24 * 3600 : 24 * 3600;
+      const ttl = channel === "WEB" ? 24 * 3600 : 30 * 24 * 3600; // DEC-59
       const token = signToken("promo", { p: placement.placementId, s: surface, l: listing.id, k: placement.scopeKey, n: 1, c: channel }, ttl, at(ttl));
       return ok({ token, placementId: placement.placementId, listingId: listing.id, item: expired ? null : promotedItem(state, placement, listing, 1, channel) });
     }
     if (purpose === "unsub") {
       const category = query.get("category");
       if (category) {
-        const user = state.userByKey(query.get("user") ?? "seeker");
+        // `user` is a seeded account's key or any account's id (accounts a test run registered have no key).
+        const who = query.get("user") ?? "seeker";
+        const user = state.userByKey(who) ?? state.userById(who);
+        if (!user) return problem(404, "user_not_found", "No such account");
         return ok({ token: signToken("unsub", { uid: user.id, cat: category }, 180 * 24 * 3600, at(180 * 24 * 3600)) });
       }
       const search = state.savedSearches.find((s) => s.id === query.get("savedSearchId")) ?? state.savedSearches[0];

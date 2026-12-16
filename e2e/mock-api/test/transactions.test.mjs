@@ -59,13 +59,32 @@ describe("promotion beacon and clicks (§3.11)", () => {
     assert.equal((await click("v1.bad.token")).status, 400);
   });
 
-  it("an enquiry carrying a promotion token is attributed to the placement", async () => {
+  it("an enquiry carrying a promotion token is attributed to the placement only after a click on it", async () => {
     const [item] = await servedTop();
-    const r = await mock.api(`/api/v1/properties/${item.listing.id}/leads`, { method: "POST",
-      body: { name: "Test Seeker", email: "test@example.com", phone: "9876500001", message: "Is it available?", promotionToken: item.impressionToken } });
-    assert.equal(r.status, 201);
-    assert.equal((await mock.recorded("lead"))[0].promoted, true);
-    assert.equal((await mock.api("/__recorded?kind=counts")).json.find((c) => c.placementId === item.placementId).leads, 1);
+    const enquire = (phone) => mock.api(`/api/v1/properties/${item.listing.id}/leads`, { method: "POST",
+      body: { name: "Test Seeker", email: `test${phone.slice(-1)}@example.com`, phone, message: "Is it available?", promotionToken: item.impressionToken } });
+    const leads = async () => (await mock.api("/__recorded?kind=counts")).json.find((c) => c.placementId === item.placementId)?.leads ?? 0;
+    // DEC-44 c / DEC-59: credited to a click of that token in the 24 h before the lead, not to the token's age.
+    assert.equal((await enquire("9876500001")).status, 201);
+    assert.equal((await mock.recorded("lead")).at(-1).promoted, false);
+    assert.equal(await leads(), 0);
+    await mock.api("/api/v1/analytics/promotion-events", { method: "POST", body: { pageViewId: PAGE_VIEW, events: [{ type: "CLICK", token: item.impressionToken }] } });
+    assert.equal((await enquire("9876500002")).status, 201);
+    assert.equal((await mock.recorded("lead")).at(-1).promoted, true);
+    assert.equal(await leads(), 1);
+  });
+
+  it("WEB tokens last 24 hours, INAPP and EMAIL tokens 30 days (DEC-59)", async () => {
+    const lifetime = (token) => {
+      const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString());
+      return (claims.exp - claims.iat) / 3600;
+    };
+    const [item] = await servedTop();
+    assert.equal(lifetime(item.impressionToken), 24);
+    for (const channel of ["INAPP", "EMAIL"]) {
+      const { token } = (await mock.api(`/__tokens?purpose=promo&channel=${channel}&surface=SEARCH_TOP`)).json;
+      assert.equal(lifetime(token), 30 * 24, channel);
+    }
   });
 });
 
@@ -90,6 +109,37 @@ describe("contact reveal and enquiries (§3.5, §3.6)", () => {
     await mock.scenario({ legacyWeb: "on" });
     const legacy = (await mock.api("/api/v1/me/enquiries?page=0&size=10", { as: "seeker" })).json;
     assert.equal(legacy.content[0].propertyTitle, mine[0].listing.title);
+  });
+
+  it("DEC-64: an unverified seller's number is never revealed until they verify; enquiries still work", async () => {
+    const detail = (await mock.api("/api/v1/properties/h2kdp001")).json;
+    assert.equal(detail.seller.phoneVerified, false);
+    const leadsBefore = (await mock.recorded("reveal")).length;
+    const refused = await reveal("h2kdp001", "seeker");
+    assert.equal(refused.status, 403);
+    assert.equal(refused.json.code, "seller_enquiries_only");
+    assert.equal(refused.json.phone, undefined);
+    assert.equal((await mock.recorded("reveal")).length, leadsBefore, "no reveal record, no lead");
+    assert.ok(!(await mock.api("/api/v1/me/enquiries", { as: "seeker" })).json.some((e) => e.listing?.ref === "h2kdp001"));
+    const enquiry = await mock.api("/api/v1/properties/h2kdp001/leads", { method: "POST", as: "seeker",
+      body: { name: "Sana Seeker", email: "seeker@nivas.demo", phone: "9800000101", message: "Is it available?" } });
+    assert.equal(enquiry.status, 201);
+    // The seller verifies their number; reveal works at once.
+    await mock.api("/api/v1/auth/me/phone/request", { method: "POST", as: "owner-unverified", body: { phone: "9800000204" } });
+    assert.equal((await mock.api("/api/v1/auth/me/phone/verify", { method: "POST", as: "owner-unverified", body: { phone: "9800000204", code: "123456" } })).status, 200);
+    const shown = await reveal("h2kdp001", "seeker");
+    assert.equal(shown.status, 200);
+    assert.equal(shown.json.phone, "+919800000204");
+  });
+
+  it("B3-W1-3: asking for a code for a taken number is 202 with no code; verifying it is 409 phone_in_use", async () => {
+    const otpsBefore = (await mock.recorded("otp")).length;
+    const asked = await mock.api("/api/v1/auth/me/phone/request", { method: "POST", as: "seeker-unverified", body: { phone: "9800000201" } });
+    assert.equal(asked.status, 202);
+    assert.equal((await mock.recorded("otp")).length, otpsBefore, "no code is sent for a taken number");
+    const verify = await mock.api("/api/v1/auth/me/phone/verify", { method: "POST", as: "seeker-unverified", body: { phone: "9800000201", code: "123456" } });
+    assert.equal(verify.status, 409);
+    assert.equal(verify.json.code, "phone_in_use");
   });
 
   it("reveal scenarios: unavailable and rate-limited", async () => {
@@ -273,6 +323,21 @@ describe("billing (§3.14)", () => {
     assert.match(csv.text, /^date,surface,scope,impressions,clicks,leads\n/);
   });
 
+  it("checkout takes listingId (propertyId as an alias), ignores a client city and shows the booked scope (DEC-61, DEC-62)", async () => {
+    const fixture = (await mock.api("/__fixtures")).json.listings.find((l) => l.ref === "b1r3h5r3");
+    const viaAlias = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", body: { packageCode: "BOOST_LOCALITY", propertyId: fixture.id, city: "mumbai" } });
+    assert.equal(viaAlias.status, 201);
+    assert.equal(viaAlias.json.scopeKey, fixture.localitySlug, "the scope is the listing's locality, not the client's city");
+    assert.ok(viaAlias.json.scopeName);
+    assert.ok(viaAlias.json.scopes.every((s) => s.scopeKey !== "mumbai"));
+    const order = (await mock.api(`/api/v1/orders/${viaAlias.json.orderId}`, { as: "owner" })).json;
+    assert.equal(order.listingId, fixture.id);
+    assert.equal(order.scopeKey, fixture.localitySlug);
+    const both = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", body: { packageCode: "BOOST_LOCALITY", listingId: fixture.id, propertyId: "b1r2k0a2" } });
+    assert.equal(both.status, 400);
+    assert.equal(both.json.code, "invalid_parameter");
+  });
+
   it("a declined payment fails the order; paidPlans=off and sold-out are refused", async () => {
     const r = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", body: { packageCode: "BOOST_LOCALITY", listingId: "b1r3h5r3" } });
     await mock.api("/__checkout/fail", { method: "POST", body: { gatewayOrderId: r.json.gatewayOrderId } });
@@ -305,6 +370,10 @@ describe("moderation and admin (§3.13)", () => {
     const queue = (await mock.api("/api/v1/admin/moderation/queue?type=REPORTS", { as: "admin" })).json;
     assert.equal(queue.content[0].listing.ref, "b1r2k0a1");
     assert.equal(queue.content[0].openReports, 1);
+    const seller = queue.content[0].seller;
+    assert.deepEqual(Object.keys(seller).sort(), ["displayName", "firstListedAt", "joinedAt", "sellerType", "userId"]);
+    assert.equal(seller.sellerType, "OWNER");
+    assert.match(seller.displayName, /^\S+ [A-Z]\.$/, "short public form, never the full name");
     assert.equal((await mock.api("/api/v1/admin/listings/b1r2k0a1/takedown", { method: "POST", as: "admin", body: { reasonCode: "NOPE" } })).status, 400);
     assert.equal((await mock.api("/api/v1/admin/listings/b1r2k0a1/takedown", { method: "POST", as: "admin", body: { reasonCode: "FRAUD" } })).json.status, "ARCHIVED");
     assert.equal((await mock.api("/api/v1/seo/listings/b1r2k0a1")).status, 410);
@@ -367,5 +436,11 @@ describe("notifications (§3.16)", () => {
     const { token } = (await mock.api("/__tokens?purpose=unsub&category=ALERTS")).json;
     assert.equal((await mock.api("/api/v1/notifications/preferences/unsubscribe", { method: "POST", body: { token } })).status, 204);
     assert.equal((await mock.api("/api/v1/notifications/preferences", { as: "seeker" })).json.categories.find((c) => c.key === "ALERTS").email, false);
+    // A category token for an account named by id (run accounts have no key).
+    const owner = (await mock.api("/api/v1/auth/me", { as: "owner" })).json;
+    const byId = (await mock.api(`/__tokens?purpose=unsub&category=ALERTS&user=${owner.id}`)).json.token;
+    assert.equal((await mock.api("/api/v1/notifications/preferences/unsubscribe", { method: "POST", body: { token: byId } })).status, 204);
+    assert.equal((await mock.api("/api/v1/notifications/preferences", { as: "owner" })).json.categories.find((c) => c.key === "ALERTS").email, false);
+    assert.equal((await mock.api("/__tokens?purpose=unsub&category=ALERTS&user=nobody")).status, 404);
   });
 });

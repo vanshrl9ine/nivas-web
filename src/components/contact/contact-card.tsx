@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BadgeCheck, Phone, ShieldAlert } from "lucide-react";
 
+import { SafetyLink } from "@/components/safety-link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -113,10 +114,7 @@ export function ContactCard({ listing, seller }: ContactCardProps) {
         <p className="flex gap-2 text-xs text-muted-foreground">
           <ShieldAlert className="size-4 shrink-0" aria-hidden />
           <span>
-            {SAFETY_TIP}{" "}
-            <Link href="/safety" className="underline underline-offset-4">
-              Safety tips
-            </Link>
+            {SAFETY_TIP} <SafetyLink from="contact_card" />
           </span>
         </p>
       </CardContent>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { CookieSettingsButton } from "@/components/cookie-settings-button";
+import { SafetyLink } from "@/components/safety-link";
 import { GA_MEASUREMENT_ID } from "@/lib/analytics";
 import { launchCityLinks } from "@/lib/launch-cities";
 import { LEGAL_DOCUMENTS } from "@/lib/legal/documents";
@@ -56,9 +57,7 @@ export function SiteFooter() {
               </Link>
             </li>
             <li>
-              <Link href="/safety" className={LINK}>
-                Safety tips
-              </Link>
+              <SafetyLink from="footer" className={LINK} />
             </li>
             {company.map((doc) => (
               <li key={doc.path}>

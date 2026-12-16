@@ -5,6 +5,7 @@ import { useId, useState } from "react";
 import { CheckCircle2, Flag } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { SafetyLink } from "@/components/safety-link";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -122,10 +123,7 @@ function ReportForm({ listingId, onClose }: { listingId: string; onClose: () => 
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
           If you were asked to pay before a visit, stop and read our{" "}
-          <Link href="/safety" className="underline underline-offset-4">
-            safety tips
-          </Link>
-          . To raise a formal complaint, see{" "}
+          <SafetyLink from="report">safety tips</SafetyLink>. To raise a formal complaint, see{" "}
           <Link href="/grievance" className="underline underline-offset-4">
             grievance redressal
           </Link>

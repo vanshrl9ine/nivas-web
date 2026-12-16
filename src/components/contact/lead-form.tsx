@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 
+import { SafetyLink } from "@/components/safety-link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -203,9 +204,7 @@ export function LeadForm({
         </p>
         <p className="text-xs text-muted-foreground">
           Never pay a token or deposit before you&apos;ve visited the home.{" "}
-          <Link href="/safety" className="underline underline-offset-4">
-            Safety tips
-          </Link>
+          <SafetyLink from="enquiry_sent" />
         </p>
       </div>
     );

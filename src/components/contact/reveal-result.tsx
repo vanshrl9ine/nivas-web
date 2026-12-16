@@ -2,6 +2,7 @@
 
 import { MessageCircle, Phone } from "lucide-react";
 
+import { SafetyLink } from "@/components/safety-link";
 import { Button } from "@/components/ui/button";
 import type { ContactRevealResponse } from "@/lib/api/types";
 
@@ -28,6 +29,9 @@ export function RevealResult({ result }: { result: ContactRevealResponse }) {
           </a>
         </Button>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Visit the home before you pay anything. <SafetyLink from="reveal" />
+      </p>
       {result.address && (
         <p>
           <span className="font-medium">Address: </span>

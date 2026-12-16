@@ -452,6 +452,39 @@ export interface LeadNote {
   createdAt: string;
 }
 
+/** One listing's figures in the seller analytics overview. */
+export interface ListingPerformance {
+  propertyId: string;
+  title: string;
+  status: PropertyStatus;
+  city: string;
+  price: number;
+  views: number;
+  leads: number;
+  /** Null when the listing has no views yet. */
+  conversionPer100Views: number | null;
+  verified: boolean;
+}
+
+/** GET /api/v1/analytics/overview: the seller's portfolio over `days`. */
+export interface PortfolioOverview {
+  activeListings: number;
+  draftListings: number;
+  totalViews: number;
+  viewsInPeriod: number;
+  viewsInPreviousPeriod: number;
+  /** Null when the previous period had none to compare against. */
+  viewsChangePercent: number | null;
+  leadsInPeriod: number;
+  leadsInPreviousPeriod: number;
+  leadsChangePercent: number | null;
+  /** Enquiries per hundred views; null with no views in the period. */
+  conversionPer100Views: number | null;
+  viewSeries: { day: string; views: number; leads: number }[];
+  topListings: ListingPerformance[];
+  needsAttention: ListingPerformance[];
+}
+
 export interface LeadStats {
   /** The period every other figure covers. */
   windowDays: number;

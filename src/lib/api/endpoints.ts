@@ -20,6 +20,7 @@ import type {
   OwnerListingResponse,
   PackageResponse,
   PageResponse,
+  PortfolioOverview,
   PropertyDetailResponse,
   PropertyStatus,
   RegisterRequest,
@@ -145,6 +146,12 @@ export const localityApi = {
     apiFetch<LocalityResponse[]>(`/api/v1/localities/suggest?${toQueryString({ q, city })}`, {
       anonymous: true,
     }),
+};
+
+export const analyticsApi = {
+  /** The seller's views and enquiries over the last `days`, against the days before. */
+  overview: (days = 30) =>
+    apiFetch<PortfolioOverview>(`/api/v1/analytics/overview?${toQueryString({ days })}`),
 };
 
 export const leadApi = {

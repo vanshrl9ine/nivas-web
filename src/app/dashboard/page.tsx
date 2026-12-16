@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Eye, ImageIcon, Plus } from "lucide-react";
 
 import { CloseListingDialog, type ClosableListing } from "@/components/listing/close-listing-dialog";
+import { PerformanceCard } from "@/components/dashboard/performance-card";
 import { ExpiryNote } from "@/components/listing/expiry-note";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { Pager } from "@/components/pager";
@@ -76,6 +77,7 @@ function DashboardView() {
       </div>
 
       <PlanSummary />
+      <PerformanceCard />
 
       <Tabs
         value={tab}

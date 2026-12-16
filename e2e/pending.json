@@ -1,4 +1,3 @@
 {
-  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check.",
-  "placement.cls": {"ticket": "W2-QA2-FE2-6", "owner": "fe2", "priority": "P1", "note": "at 1280 px the spotlight column arrives after the results and narrows them: CLS 0.145 on /search with SEARCH_SIDEBAR (qa2-to-fe2)"}
+  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check."
 }

@@ -7,7 +7,7 @@
  *
  * Written out in full so Next inlines it at build time.
  */
-import { isFlagOn } from "@/lib/security/headers";
+import { isFlagOn } from "@/lib/flags";
 
 export function whatsappEnabled(
   value: string | undefined = process.env.NEXT_PUBLIC_WHATSAPP_ENABLED,

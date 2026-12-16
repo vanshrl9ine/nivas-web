@@ -3,11 +3,12 @@
 /**
  * Opens the payment gateway's Standard Checkout window (§3.14, DEC-04). Card
  * details are typed into the gateway's own window, never into Nivas. The
- * script comes from `NEXT_PUBLIC_RAZORPAY_CHECKOUT_URL` (the CSP allows that
- * origin only while paid plans are on); e2e points it at the local stand-in.
+ * script URL is resolved on the server (`checkout-script.ts`) and passed in,
+ * so no default gateway URL ships to the browser (W2-QA2-FE2-5); the CSP
+ * allows that origin only while paid plans are on, and e2e points it at the
+ * local stand-in.
  */
 import type { ConfirmPaymentRequest } from "@/lib/api/types";
-import { DEFAULT_CHECKOUT_URL } from "@/lib/security/headers";
 
 import {
   confirmBody,
@@ -42,17 +43,13 @@ declare global {
   }
 }
 
-export function checkoutScriptUrl(): string {
-  return process.env.NEXT_PUBLIC_RAZORPAY_CHECKOUT_URL || DEFAULT_CHECKOUT_URL;
-}
-
 let loading: Promise<PaymentWindowConstructor> | null = null;
 
-function loadScript(): Promise<PaymentWindowConstructor> {
+function loadScript(scriptUrl: string): Promise<PaymentWindowConstructor> {
   if (window.Razorpay) return Promise.resolve(window.Razorpay);
   loading ??= new Promise<PaymentWindowConstructor>((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = checkoutScriptUrl();
+    script.src = scriptUrl;
     script.async = true;
     script.onload = () =>
       window.Razorpay ? resolve(window.Razorpay) : reject(new Error("Payment window missing"));
@@ -62,7 +59,7 @@ function loadScript(): Promise<PaymentWindowConstructor> {
     // Let the next attempt load it again (a flaky connection, say).
     loading = null;
     document
-      .querySelectorAll(`script[src="${checkoutScriptUrl()}"]`)
+      .querySelectorAll(`script[src="${CSS.escape(scriptUrl)}"]`)
       .forEach((node) => node.remove());
     throw caught;
   });
@@ -81,14 +78,17 @@ export interface PaymentHandlers {
 /**
  * Opens the payment window for a stored checkout. False when this gateway
  * has no window (the local one), so the caller keeps the plain order flow.
- * Throws when the window cannot be loaded.
+ * Throws when the window cannot be loaded, or when no script URL was given
+ * (paid plans off).
  */
 export async function openPaymentWindow(
   checkout: StoredCheckout,
   handlers: PaymentHandlers,
+  scriptUrl: string | null,
 ): Promise<boolean> {
   if (!opensPaymentWindow(checkout.gateway)) return false;
-  const Gateway = await loadScript();
+  if (!scriptUrl) throw new Error("Payments are off");
+  const Gateway = await loadScript(scriptUrl);
   const paymentWindow = new Gateway({
     key: checkout.gateway.keyId,
     amount: checkout.gateway.amountPaise,

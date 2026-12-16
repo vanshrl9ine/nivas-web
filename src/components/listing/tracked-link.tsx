@@ -16,6 +16,7 @@ export function TrackedLink({
   params,
   listName,
   position,
+  track: report = true,
   className,
   children,
 }: {
@@ -25,6 +26,8 @@ export function TrackedLink({
   listName: string;
   /** Zero-based position in the list, as GA's `index`. */
   position: number;
+  /** False: a plain link that reports nothing (the promoted card reports its own click). */
+  track?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -32,8 +35,8 @@ export function TrackedLink({
     <Link
       href={href}
       className={className}
-      onClick={() =>
-        track("select_item", { ...params, item_list_name: listName, index: position })
+      onClick={
+        report ? () => track("select_item", { ...params, item_list_name: listName, index: position }) : undefined
       }
     >
       {children}

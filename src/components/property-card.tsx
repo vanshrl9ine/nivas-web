@@ -44,6 +44,12 @@ export interface PropertyCardProps {
   label?: ReactNode;
   /** The cover is the page's LCP candidate: load it eagerly at high priority. */
   priority?: boolean;
+  /**
+   * Report `select_item` when the card is followed (default). fe2's
+   * `PromotedSlot` passes false: it reports the promotion click itself, and a
+   * second `select_item` would double-count the card in list reports.
+   */
+  trackSelect?: boolean;
 }
 
 /** @deprecated The pre-round-2 client form; use `summary`, `position` and `listName`. */
@@ -58,7 +64,7 @@ export interface LegacyPropertyCardProps {
 export function PropertyCard(props: PropertyCardProps | LegacyPropertyCardProps) {
   if ("property" in props) return <LegacyPropertyCard {...props} />;
 
-  const { summary, position, listName, label, priority = false } = props;
+  const { summary, position, listName, label, priority = false, trackSelect = true } = props;
   return (
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
       <TrackedLink
@@ -66,6 +72,7 @@ export function PropertyCard(props: PropertyCardProps | LegacyPropertyCardProps)
         params={summaryParams(summary)}
         listName={listName}
         position={position}
+        track={trackSelect}
         className="block"
       >
         <Cover property={summary} priority={priority} alt={cardHeadline(summary)} />

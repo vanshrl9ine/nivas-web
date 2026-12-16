@@ -1,9 +1,10 @@
-import { createElement } from "react";
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PropertySummary } from "@/lib/api/types";
 
+import { TrackedLink } from "./listing/tracked-link";
 import { cardHeadline, PropertyCard } from "./property-card";
 
 const SUMMARY = {
@@ -41,5 +42,22 @@ describe("PropertyCard (server form)", () => {
     const optimised = renderToStaticMarkup(createElement(PropertyCard, { summary: SUMMARY, position: 0, listName: "x", priority: true }));
     expect(optimised).toContain("/_next/image?url=https%3A%2F%2Fmedia.nivas.in%2Fb1%2F1.jpg");
     expect(optimised).toContain('sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"');
+  });
+
+  it("reports select_item by default and not when the promoted slot turns it off", () => {
+    const linkOf = (node: ReactNode): ReactElement<{ track?: boolean }> | null => {
+      if (!isValidElement(node)) return null;
+      if (node.type === TrackedLink) return node as ReactElement<{ track?: boolean }>;
+      const children = (node.props as { children?: ReactNode }).children;
+      for (const child of Array.isArray(children) ? children : [children]) {
+        const found = linkOf(child);
+        if (found) return found;
+      }
+      return null;
+    };
+    const card = (trackSelect?: boolean) =>
+      linkOf(PropertyCard({ summary: SUMMARY, position: 0, listName: "x", ...(trackSelect === undefined ? {} : { trackSelect }) }));
+    expect(card()?.props.track).toBe(true);
+    expect(card(false)?.props.track).toBe(false);
   });
 });

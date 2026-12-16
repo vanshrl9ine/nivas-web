@@ -6,6 +6,7 @@ import {
   formatFieldErrors,
   formatRetryAfter,
   setSessionExpiredHandler,
+  viewerId,
 } from "@/lib/api/client";
 
 describe("formatRetryAfter", () => {
@@ -114,5 +115,35 @@ describe("apiFetch with a dead session", () => {
     const failure = await apiFetch("/api/v1/shortlist").catch((caught: unknown) => caught);
     expect(failure).toBeInstanceOf(ApiError);
     expect((failure as ApiError).isSessionExpired).toBe(true);
+  });
+});
+
+describe("viewerId", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("creates one random id per browser and keeps it", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+      },
+    });
+    const first = viewerId();
+    expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(viewerId()).toBe(first);
+  });
+
+  it("replaces a tampered value", () => {
+    const store = new Map([["nivas.viewerId", "not-a-uuid"]]);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+      },
+    });
+    expect(viewerId()).not.toBe("not-a-uuid");
   });
 });

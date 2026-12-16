@@ -119,6 +119,45 @@ export const tokenStore = {
   },
 };
 
+// -- anonymous viewer id ------------------------------------------------------
+
+const VIEWER_ID_KEY = "nivas.viewerId";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A random id for this browser, sent as `X-Viewer-Id`.
+ *
+ * Signed-out "recently viewed" used to be keyed by IP and User-Agent, so
+ * everyone behind one office or carrier NAT with the same browser shared a
+ * trail (PM-20 / WEB-7). A random first-party id keeps each browser's own. It
+ * identifies nothing beyond this browser and is not sent to analytics.
+ */
+export function viewerId(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const stored = window.localStorage.getItem(VIEWER_ID_KEY);
+    if (stored && UUID_PATTERN.test(stored)) return stored;
+    const created = randomUuid();
+    window.localStorage.setItem(VIEWER_ID_KEY, created);
+    return created;
+  } catch {
+    // Storage blocked: no id, and the backend falls back to its old key.
+    return null;
+  }
+}
+
+function randomUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  // randomUUID needs a secure context; getRandomValues does not.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 // -- refresh -----------------------------------------------------------------
 
 /**
@@ -223,6 +262,9 @@ async function send(path: string, options: RequestOptions = {}): Promise<Respons
   if (body !== undefined) {
     requestHeaders.set("Content-Type", "application/json");
   }
+
+  const viewer = viewerId();
+  if (viewer) requestHeaders.set("X-Viewer-Id", viewer);
 
   const accessToken = anonymous ? null : tokenStore.getAccessToken();
   if (accessToken) {

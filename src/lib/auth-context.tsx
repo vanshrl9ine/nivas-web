@@ -6,13 +6,15 @@ import { toast } from "sonner";
 
 import { setSessionExpiredHandler, tokenStore } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
-import type { RegisterRequest, UserResponse } from "@/lib/api/types";
+import type { OtpVerifyRequest, RegisterRequest, UserResponse } from "@/lib/api/types";
 
 interface AuthState {
   user: UserResponse | null;
   /** True until the initial token check completes; guards against a login/content flash. */
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Phone sign-in; creates the account on a number's first successful code. */
+  loginWithOtp: (body: OtpVerifyRequest) => Promise<void>;
   register: (body: RegisterRequest) => Promise<void>;
   logout: () => Promise<void>;
   isOwner: boolean;
@@ -72,6 +74,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(tokens.user);
   }, []);
 
+  const loginWithOtp = useCallback(async (body: OtpVerifyRequest) => {
+    const tokens = await authApi.verifyOtp(body);
+    tokenStore.save(tokens);
+    setUser(tokens.user);
+  }, []);
+
   const register = useCallback(async (body: RegisterRequest) => {
     const tokens = await authApi.register(body);
     tokenStore.save(tokens);
@@ -100,11 +108,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       loading,
       login,
+      loginWithOtp,
       register,
       logout,
       isOwner: user?.role === "OWNER" || user?.role === "AGENT" || user?.role === "ADMIN",
     }),
-    [user, loading, login, register, logout],
+    [user, loading, login, loginWithOtp, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

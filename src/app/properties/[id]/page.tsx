@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 
 import { LeadForm } from "@/components/lead-form";
+import { ShortlistButton } from "@/components/shortlist-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,8 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   const { id } = use(params);
 
   // Every load of this page also records a view. The backend de-duplicates per
-  // viewer for 30 minutes, so a refresh does not inflate the count.
+  // viewer for 30 minutes, so a refresh does not inflate the count. The same
+  // view puts the listing in the viewer's "recently viewed" trail.
   const { data: property, error, loading } = useAsync(() => propertyApi.get(id), [id]);
 
   const [activeImage, setActiveImage] = useState(0);
@@ -153,6 +155,9 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
               <Badge variant="secondary">{property.listingType === "RENT" ? "For rent" : "For sale"}</Badge>
               <Badge variant="outline">{humanise(property.propertyType)}</Badge>
               {property.status !== "ACTIVE" && <Badge variant="destructive">{humanise(property.status)}</Badge>}
+              <div className="ml-auto">
+                <ShortlistButton propertyId={property.id} />
+              </div>
             </div>
 
             <h1 className="text-2xl font-semibold">{property.title}</h1>

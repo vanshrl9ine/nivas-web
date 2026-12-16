@@ -8,26 +8,43 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind 4 · shadcn/ui
 
 ## Running it
 
-The API must be running first — see the `nivas` repo.
+The backend must be running first — see the `nivas` repo. It is a set of
+services (identity, listing, search, lead, engagement, monetization,
+notification, analytics) behind a gateway, and the site talks only to the
+gateway on http://localhost:8080. For everything in containers, from the
+`nivas` checkout:
 
 ```bash
-cp .env.example .env.local   # points at http://localhost:8080
+docker compose -f infra/docker-compose.yml --profile apps up -d --build
+```
+
+Then:
+
+```bash
+cp .env.example .env.local   # NEXT_PUBLIC_API_BASE_URL=http://localhost:8080 (the gateway)
 npm install
 npm run dev
 ```
 
-Then open http://localhost:3000.
+Then open http://localhost:3000. The gateway's CORS allow-list includes
+`http://localhost:3000` by default (`NIVAS_ALLOWED_ORIGINS` on the gateway).
 
 ## What each screen demonstrates
 
 | Screen | What it exercises |
 | --- | --- |
 | `/search` | Faceted Elasticsearch search — facet counts per filter, geo radius, distance sort, price aggregations, and the query time returned with every response |
-| `/properties/[id]` | Cache-aside detail payload, plus a view counted in Redis and de-duplicated per viewer |
+| `/` | Recently listed, plus the visitor's recently viewed trail — which works signed out, keyed by a client fingerprint |
+| `/properties/[id]` | Cache-aside detail payload, plus a view counted in Redis and de-duplicated per viewer; save to shortlist |
 | Enquiry form | Anonymous lead capture with an `Idempotency-Key`, and a visible 429 when the hourly limit trips |
-| `/dashboard` | The listing state machine — only transitions the backend permits are offered |
-| Listing editor | Draft → review → publish, where publish is refused server-side until the listing is complete |
-| `/dashboard/leads` | The owner's enquiry inbox, which nobody else can read |
+| `/login` | Email and password, or a one-time code to a mobile number (which signs up a new number) |
+| `/dashboard` | The listing state machine — only transitions the backend permits are offered. Expiry dates, refresh (once a day), repost of expired listings, close with a reason, and the plan's live-listing quota |
+| Listing editor | Draft → review → live, where going live is refused server-side until the listing is complete or when the plan is full. Beside it: the quality score out of 100 and the tips worth the most points |
+| `/dashboard/leads` | The owner's enquiry CRM: status, private notes, follow-up reminders (and which are due), response-time stats, and a CSV export |
+| `/dashboard/plans` | Current plan and usage, the package catalogue, and checkout — which creates an order and grants nothing until the payment provider's webhook confirms it |
+| `/dashboard/orders` | Order history; an unpaid order is watched until the webhook lands; a paid one has a GST invoice |
+| `/notifications` | The in-app inbox (also a bell with an unread count in the header) |
+| `/shortlist` | Saved homes, including ones since sold or rented, shown as such |
 | `/saved-searches` | Stored criteria with watermarked alerting and a live count of unseen matches |
 
 ## Things worth knowing
@@ -61,6 +78,19 @@ against what was asked for. Stale data stays on screen during a reload, so the
 results grid does not collapse to a skeleton on every filter tweak, and
 out-of-order responses are discarded rather than rendered.
 
+**Nothing says "paid" until the backend does.** Checkout only creates an order.
+The order becomes PAID when the provider's signed webhook reaches the backend,
+never because the browser said so, so the site shows the order as awaiting
+payment and polls it. There is no payment widget here: with the backend's mock
+gateway, a payment is completed by sending the backend a signed webhook (its
+`scripts/demo-billing.py` does exactly that).
+
+**Authenticated downloads go through fetch.** The lead export needs the bearer
+token, which a plain link cannot send, so it is fetched as a blob and handed to
+the browser under the file name the server chose (the gateway exposes
+`Content-Disposition`); if the header is missing, the name is rebuilt in the
+backend's own format.
+
 ## Known limitations
 
 These are deliberate, not oversights:
@@ -75,6 +105,9 @@ These are deliberate, not oversights:
   showing a screen of 401s. Every protected endpoint is enforced by the API.
 - **No map view.** Geo search works — radius, bounding box, distance sort — but
   results render as a list. A real map needs a tile provider and an API key.
+- **Not every backend feature has a screen.** Seller analytics, listing
+  comparison, locality reviews, similar listings, trending and the search
+  assistant exist in the API but are not shown here yet.
 - **Plain `<img>`, not `next/image`.** Cover URLs come from arbitrary hosts;
   configuring `remotePatterns` for a demo dataset costs more than the
   optimisation is worth.
@@ -84,19 +117,28 @@ These are deliberate, not oversights:
 ```
 src/
 ├── app/
-│   ├── page.tsx                      landing + recently listed
+│   ├── page.tsx                      landing, recently listed, recently viewed
 │   ├── search/                       faceted search
-│   ├── properties/[id]/              detail + enquiry
-│   ├── login/  register/             auth
+│   ├── properties/[id]/              detail, enquiry, save to shortlist
+│   ├── login/  register/             auth (password or phone code)
 │   ├── saved-searches/               stored criteria + alerts
+│   ├── shortlist/                    saved homes
+│   ├── notifications/                in-app inbox
 │   └── dashboard/
-│       ├── page.tsx                  my listings
-│       ├── listings/new/  [id]/      create and edit
-│       └── leads/                    enquiry inbox
+│       ├── page.tsx                  my listings + lifecycle actions
+│       ├── listings/new/  [id]/      create; edit with status and quality
+│       ├── leads/                    enquiry CRM
+│       ├── plans/                    plan, packages, checkout
+│       └── orders/  [id]/            orders and invoices
 ├── components/                       app components + shadcn/ui
+│   ├── listing/                      lifecycle actions, close dialog, quality
+│   ├── leads/                        notes, follow-ups, stats
+│   └── notifications/                bell + list
 └── lib/
     ├── api/                          types, fetch client, endpoints
     ├── auth-context.tsx              session state
+    ├── listing-lifecycle.ts          which status moves to offer
+    ├── download.ts                   saving an authenticated file
     ├── search-params.ts              URL ↔ criteria
     └── use-async.ts                  fetch state
 ```
@@ -109,6 +151,9 @@ npm test && npm run typecheck && npm run lint && npm run build
 
 Tests cover the pure logic that is actually easy to get wrong: URL ↔ criteria
 round-tripping (including rejecting tampered enum values and out-of-range
-numbers), and price formatting across the lakh/crore boundaries. Rendering tests
+numbers), price formatting across the lakh/crore boundaries, exact money from
+paise, the listing state machine as mirrored from the backend, expiry wording,
+the CSV filename and download helper, password limits in bytes, and refusing
+off-site links. Rendering tests
 are deliberately absent — they would need a DOM and would mostly end up testing
 shadcn.

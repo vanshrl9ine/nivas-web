@@ -2,8 +2,18 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bookmark, Building2, Inbox, LayoutDashboard, LogOut, Search, User } from "lucide-react";
+import {
+  Bookmark,
+  Building2,
+  Heart,
+  Inbox,
+  LayoutDashboard,
+  LogOut,
+  Search,
+  User,
+} from "lucide-react";
 
+import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -19,7 +29,8 @@ import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
   { href: "/search", label: "Search", icon: Search },
-  { href: "/saved-searches", label: "Saved", icon: Bookmark, requiresAuth: true },
+  { href: "/shortlist", label: "Shortlist", icon: Heart, requiresAuth: true },
+  { href: "/saved-searches", label: "Saved searches", icon: Bookmark, requiresAuth: true },
   { href: "/dashboard", label: "My listings", icon: LayoutDashboard, requiresOwner: true },
   { href: "/dashboard/leads", label: "Enquiries", icon: Inbox, requiresOwner: true },
 ];
@@ -68,33 +79,51 @@ export function SiteHeader() {
         {loading ? (
           <Skeleton className="h-9 w-24" />
         ) : user ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="sm">
-                <User className="size-4" />
-                <span className="hidden max-w-32 truncate sm:inline">
-                  {user.fullName ?? user.email}
-                </span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel className="font-normal">
-                <div className="truncate text-sm font-medium">{user.fullName ?? "Account"}</div>
-                <div className="truncate text-xs text-muted-foreground">{user.email}</div>
-                <div className="mt-1 text-xs text-muted-foreground">{user.role}</div>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              {isOwner && (
+          <div className="flex items-center gap-1">
+            <NotificationBell />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  <User className="size-4" />
+                  <span className="hidden max-w-32 truncate sm:inline">
+                    {user.fullName ?? user.email ?? user.phone}
+                  </span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <DropdownMenuLabel className="font-normal">
+                  <div className="truncate text-sm font-medium">{user.fullName ?? "Account"}</div>
+                  {/* A phone sign-in account may have no email at all. */}
+                  <div className="truncate text-xs text-muted-foreground">
+                    {user.email ?? user.phone}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">{user.role}</div>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {isOwner && (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link href="/dashboard/listings/new">List a property</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/dashboard/plans">Plans</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/dashboard/orders">Orders and invoices</Link>
+                    </DropdownMenuItem>
+                  </>
+                )}
                 <DropdownMenuItem asChild>
-                  <Link href="/dashboard/listings/new">List a property</Link>
+                  <Link href="/notifications">Notifications</Link>
                 </DropdownMenuItem>
-              )}
-              <DropdownMenuItem onClick={() => void logout()}>
-                <LogOut className="size-4" />
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => void logout()}>
+                  <LogOut className="size-4" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
         ) : (
           <div className="flex items-center gap-2">
             <Button asChild variant="ghost" size="sm">

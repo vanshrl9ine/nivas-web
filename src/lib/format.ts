@@ -64,6 +64,74 @@ export function formatDate(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(date);
 }
 
+/** Date and time, in the viewer's zone unless one is given (tests pin it). */
+export function formatDateTime(iso: string | null | undefined, timeZone?: string): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone }).format(
+    date,
+  );
+}
+
+/**
+ * Exact money, for orders and invoices — "₹1,180.00", not "₹1,180" or "₹1.18 K".
+ * A bill is the one place where the lakh/crore shorthand of formatPrice is wrong.
+ */
+export function formatRupees(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return "—";
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
+/**
+ * For the invoice lines the API sends only in paise (the tax split). Where it
+ * sends rupees as well, use those: the server has already done this division.
+ */
+export function formatPaise(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined) return "—";
+  // Integer arithmetic first, so 1999 paise is 19.99 and not 19.990000000000002.
+  return formatRupees(Math.trunc(paise) / 100);
+}
+
+/** A response time: "12 min", "3.5 h", "2 d". Null means nothing to measure yet. */
+export function formatMinutes(minutes: number | null | undefined): string {
+  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) return "—";
+  if (minutes < 1) return "under a minute";
+  if (minutes < 60) return `${Math.round(minutes)} min`;
+  const hours = minutes / 60;
+  if (hours < 48) return `${trimOne(hours)} h`;
+  return `${trimOne(hours / 24)} d`;
+}
+
+/**
+ * ISO instant -> the value a `<input type="datetime-local">` takes, in local
+ * time. The input has no notion of zones, so it must be fed local wall-clock
+ * time or a follow-up set for 9am shows up as 3:30am.
+ */
+export function toDateTimeLocal(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return (
+    `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}` +
+    `T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  );
+}
+
+/** The reverse: local wall-clock time from the input -> an ISO instant for the API. */
+export function fromDateTimeLocal(value: string): string | null {
+  if (!value) return null;
+  // Without a zone suffix, Date parses "YYYY-MM-DDTHH:mm" as local time.
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export function formatRelative(iso: string | null | undefined): string {
   if (!iso) return "—";
   const date = new Date(iso);
@@ -85,6 +153,10 @@ export function formatRelative(iso: string | null | undefined): string {
     }
   }
   return "just now";
+}
+
+function trimOne(value: number): string {
+  return Number(value.toFixed(1)).toString();
 }
 
 function trim(value: number): string {

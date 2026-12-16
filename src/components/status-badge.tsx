@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { LeadStatus, PropertyStatus } from "@/lib/api/types";
+import type { LeadStatus, OrderStatus, PropertyStatus } from "@/lib/api/types";
 import { humanise } from "@/lib/format";
 
 /** Colour carries meaning here: green is live, amber is waiting on someone. */
@@ -10,6 +10,8 @@ const PROPERTY_VARIANTS: Record<PropertyStatus, string> = {
   SOLD: "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
   RENTED: "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
   ARCHIVED: "bg-muted text-muted-foreground line-through",
+  // Not closed — one click brings it back — so it reads as "needs you", not "done".
+  EXPIRED: "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
 };
 
 const LEAD_VARIANTS: Record<LeadStatus, string> = {
@@ -18,6 +20,23 @@ const LEAD_VARIANTS: Record<LeadStatus, string> = {
   QUALIFIED: "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
   CLOSED: "bg-muted text-muted-foreground",
   SPAM: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+};
+
+const ORDER_VARIANTS: Record<OrderStatus, string> = {
+  CREATED: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  PAID: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
+  FAILED: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+  REFUND_DUE: "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
+  REFUNDED: "bg-muted text-muted-foreground",
+};
+
+/** CREATED reads as "awaiting payment": that is what it means to a buyer. */
+const ORDER_LABELS: Record<OrderStatus, string> = {
+  CREATED: "Awaiting payment",
+  PAID: "Paid",
+  FAILED: "Failed",
+  REFUND_DUE: "Refund due",
+  REFUNDED: "Refunded",
 };
 
 export function StatusBadge({ status }: { status: PropertyStatus }) {
@@ -32,6 +51,14 @@ export function LeadStatusBadge({ status }: { status: LeadStatus }) {
   return (
     <Badge variant="secondary" className={LEAD_VARIANTS[status]}>
       {humanise(status)}
+    </Badge>
+  );
+}
+
+export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  return (
+    <Badge variant="secondary" className={ORDER_VARIANTS[status]}>
+      {ORDER_LABELS[status]}
     </Badge>
   );
 }

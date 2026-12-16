@@ -13,8 +13,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
-
-const MIN_PASSWORD_LENGTH = 12;
+import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordProblem } from "@/lib/validation";
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -32,6 +31,13 @@ export default function RegisterPage() {
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
+    // minLength/maxLength on the input count characters; the backend's upper
+    // limit is in bytes, so the real check happens here.
+    const problem = passwordProblem(form.password);
+    if (problem) {
+      setError(problem);
+      return;
+    }
     setBusy(true);
     try {
       await register({
@@ -130,12 +136,13 @@ export default function RegisterPage() {
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={MIN_PASSWORD_LENGTH}
+                minLength={PASSWORD_MIN_LENGTH}
+                maxLength={PASSWORD_MAX_BYTES}
                 value={form.password}
                 onChange={(event) => setForm({ ...form, password: event.target.value })}
               />
               <p className="text-xs text-muted-foreground">
-                At least {MIN_PASSWORD_LENGTH} characters. Length beats complexity rules.
+                {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_BYTES} characters. Length beats complexity rules.
               </p>
             </div>
 

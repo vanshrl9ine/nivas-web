@@ -23,15 +23,29 @@ import { ApiError } from "@/lib/api/client";
 import { localityApi, propertyApi } from "@/lib/api/endpoints";
 import type {
   Amenity,
+  Facing,
   Furnishing,
   ListingType,
   LocalityResponse,
+  PossessionStatus,
   PropertyDetailResponse,
   PropertyType,
+  TenantPreference,
   UpsertPropertyRequest,
 } from "@/lib/api/types";
-import { AMENITIES, FURNISHINGS, PROPERTY_TYPES } from "@/lib/api/types";
+import {
+  AMENITIES,
+  FACINGS,
+  FURNISHINGS,
+  POSSESSION_STATUSES,
+  PROPERTY_TYPES,
+  TENANT_PREFERENCES,
+} from "@/lib/api/types";
 import { humanise } from "@/lib/format";
+import { publishSteps } from "@/lib/listing-lifecycle";
+
+/** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
+const NOT_STATED = "NOT_STATED";
 
 /** Stand-in photos, so a demo listing can be published without an upload pipeline. */
 const SAMPLE_IMAGES = [
@@ -73,6 +87,9 @@ const EMPTY: FormState = {
   latitude: null,
   longitude: null,
   reraId: "",
+  possessionStatus: "READY_TO_MOVE",
+  tenantPreference: null,
+  facing: null,
   amenities: [],
   imageUrls: [SAMPLE_IMAGES[0], SAMPLE_IMAGES[1], SAMPLE_IMAGES[2]],
 };
@@ -134,12 +151,26 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         : await propertyApi.create(payload);
 
       if (publish) {
-        // The state machine requires a review step before going live.
-        if (saved.status === "DRAFT") {
-          await propertyApi.changeStatus(saved.id, "PENDING_REVIEW");
+        // A draft goes live via review; an expired listing is reposted; a live
+        // one needs nothing (re-sending ACTIVE would reset its expiry, which is
+        // what refresh is for, and refresh is rate limited).
+        const steps = publishSteps(saved.status);
+        if (steps === null) {
+          toast.error("Changes saved, but a closed listing cannot be published again.");
+        } else {
+          for (const step of steps) {
+            if (step === "REPOST") {
+              await propertyApi.repost(saved.id);
+            } else {
+              await propertyApi.changeStatus(saved.id, step);
+            }
+          }
+          toast.success(
+            steps.length === 0
+              ? "Changes saved — it is already live."
+              : "Published — it will show up in search within a few seconds.",
+          );
         }
-        await propertyApi.changeStatus(saved.id, "ACTIVE");
-        toast.success("Published — it will show up in search within a few seconds.");
       } else {
         toast.success(existing ? "Changes saved" : "Draft saved");
       }
@@ -155,6 +186,11 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   }
 
   const isLand = form.propertyType === "PLOT";
+  // Read from the prop, not form state: the status can change from the
+  // lifecycle panel beside this form without the form being reset.
+  const status = existing?.status ?? "DRAFT";
+  const steps = publishSteps(status);
+  const publishLabel = status === "EXPIRED" ? "Save and repost" : "Save and publish";
 
   return (
     <form
@@ -353,6 +389,87 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">Availability</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-4 sm:grid-cols-2">
+          <div className="space-y-2">
+            <Label>Possession</Label>
+            <Select
+              value={form.possessionStatus ?? "READY_TO_MOVE"}
+              onValueChange={(value) => set("possessionStatus", value as PossessionStatus)}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {POSSESSION_STATUSES.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {humanise(option)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="available-from">Available from</Label>
+            <Input
+              id="available-from"
+              type="date"
+              value={form.availableFrom ?? ""}
+              onChange={(event) => set("availableFrom", event.target.value || null)}
+            />
+          </div>
+
+          {form.listingType === "RENT" && (
+            <div className="space-y-2">
+              <Label>Will rent to</Label>
+              <Select
+                value={form.tenantPreference ?? NOT_STATED}
+                onValueChange={(value) =>
+                  set("tenantPreference", value === NOT_STATED ? null : (value as TenantPreference))
+                }
+              >
+                <SelectTrigger className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NOT_STATED}>Not stated</SelectItem>
+                  {TENANT_PREFERENCES.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option === "ANY" ? "Anyone" : humanise(option)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <Label>Facing</Label>
+            <Select
+              value={form.facing ?? NOT_STATED}
+              onValueChange={(value) => set("facing", value === NOT_STATED ? null : (value as Facing))}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {/* A guessed direction is worse than none, so "not stated" stays an option. */}
+                <SelectItem value={NOT_STATED}>Not stated</SelectItem>
+                {FACINGS.map((option) => (
+                  <SelectItem key={option} value={option}>
+                    {humanise(option)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">Where it is</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -520,9 +637,11 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         <Button type="submit" variant="outline" disabled={saving}>
           {saving ? "Saving…" : existing ? "Save changes" : "Save as draft"}
         </Button>
-        <Button type="button" onClick={() => void save(true)} disabled={saving}>
-          Save and publish
-        </Button>
+        {steps !== null && steps.length > 0 && (
+          <Button type="button" onClick={() => void save(true)} disabled={saving}>
+            {publishLabel}
+          </Button>
+        )}
         <Button type="button" variant="ghost" onClick={() => router.back()}>
           Cancel
         </Button>
@@ -585,6 +704,11 @@ function fromExisting(property: PropertyDetailResponse): FormState {
     latitude: property.latitude,
     longitude: property.longitude,
     reraId: property.reraId,
+    // Carried through even where this form shows no field for them: the update
+    // is a PUT, so anything left out of the body is cleared on the server.
+    possessionStatus: property.possessionStatus,
+    tenantPreference: property.tenantPreference,
+    facing: property.facing,
     amenities: property.amenities,
     imageUrls: property.images.map((image) => image.url),
   };

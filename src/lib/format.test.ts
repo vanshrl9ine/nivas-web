@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { formatArea, formatBedrooms, formatPrice, formatPriceFor, humanise } from "@/lib/format";
+import {
+  formatArea,
+  formatBedrooms,
+  formatDateTime,
+  formatMinutes,
+  formatPaise,
+  formatPrice,
+  formatPriceFor,
+  formatRupees,
+  fromDateTimeLocal,
+  humanise,
+  toDateTimeLocal,
+} from "@/lib/format";
 
 /**
  * Prices are shown in lakhs and crores because that is how the Indian market
@@ -104,5 +116,68 @@ describe("formatArea", () => {
   it("renders a missing area as a dash", () => {
     expect(formatArea(null)).toBe("—");
     expect(formatArea(0)).toBe("—");
+  });
+});
+
+describe("formatRupees and formatPaise", () => {
+  it("shows exact amounts with paise and Indian grouping", () => {
+    expect(formatRupees(1180)).toBe("₹1,180.00");
+    expect(formatRupees(123456.5)).toBe("₹1,23,456.50");
+  });
+
+  it("converts paise without floating-point residue", () => {
+    expect(formatPaise(1999)).toBe("₹19.99");
+    expect(formatPaise(118000)).toBe("₹1,180.00");
+    expect(formatPaise(0)).toBe("₹0.00");
+  });
+
+  it("renders absent amounts as a dash", () => {
+    expect(formatRupees(null)).toBe("—");
+    expect(formatPaise(undefined)).toBe("—");
+  });
+});
+
+describe("formatMinutes", () => {
+  it("picks a unit people would use", () => {
+    expect(formatMinutes(0.4)).toBe("under a minute");
+    expect(formatMinutes(12.4)).toBe("12 min");
+    expect(formatMinutes(90)).toBe("1.5 h");
+    expect(formatMinutes(60 * 47)).toBe("47 h");
+    expect(formatMinutes(60 * 72)).toBe("3 d");
+  });
+
+  it("says nothing when no lead has been answered", () => {
+    expect(formatMinutes(null)).toBe("—");
+  });
+});
+
+describe("datetime-local round trip", () => {
+  it("returns the same instant it was given, to the minute", () => {
+    const iso = "2026-12-20T03:30:00.000Z";
+    expect(fromDateTimeLocal(toDateTimeLocal(iso))).toBe(iso);
+  });
+
+  it("produces the shape the input expects", () => {
+    expect(toDateTimeLocal("2026-12-20T03:30:00Z")).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  });
+
+  it("treats empty and invalid as no value", () => {
+    expect(toDateTimeLocal(null)).toBe("");
+    expect(toDateTimeLocal("not a date")).toBe("");
+    expect(fromDateTimeLocal("")).toBeNull();
+    expect(fromDateTimeLocal("nonsense")).toBeNull();
+  });
+});
+
+describe("formatDateTime", () => {
+  it("formats in the zone it is given", () => {
+    expect(formatDateTime("2026-12-17T10:00:00Z", "Asia/Kolkata")).toMatch(
+      /17 Dec 2026.*3:30\s?pm/i,
+    );
+  });
+
+  it("renders missing or invalid input as a dash", () => {
+    expect(formatDateTime(null)).toBe("—");
+    expect(formatDateTime("nope")).toBe("—");
   });
 });

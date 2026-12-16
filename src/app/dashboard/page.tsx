@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Eye, ImageIcon, Plus } from "lucide-react";
-import { toast } from "sonner";
 
+import { CloseListingDialog, type ClosableListing } from "@/components/listing/close-listing-dialog";
+import { ExpiryNote } from "@/components/listing/expiry-note";
+import { useListingActions } from "@/components/listing/use-listing-actions";
 import { RequireAuth } from "@/components/require-auth";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,10 +21,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError } from "@/lib/api/client";
-import { propertyApi } from "@/lib/api/endpoints";
+import { billingApi, propertyApi } from "@/lib/api/endpoints";
 import type { PropertyStatus } from "@/lib/api/types";
-import { formatNumber, formatPriceFor, formatRelative, humanise } from "@/lib/format";
+import { formatDate, formatNumber, formatPriceFor, formatRelative, humanise } from "@/lib/format";
+import { canRefresh, canRepost, canTransition, closeTargets } from "@/lib/listing-lifecycle";
 import { useAsync } from "@/lib/use-async";
 
 const TABS: { value: string; label: string; status?: PropertyStatus }[] = [
@@ -30,6 +32,7 @@ const TABS: { value: string; label: string; status?: PropertyStatus }[] = [
   { value: "DRAFT", label: "Drafts", status: "DRAFT" },
   { value: "PENDING_REVIEW", label: "In review", status: "PENDING_REVIEW" },
   { value: "ACTIVE", label: "Live", status: "ACTIVE" },
+  { value: "EXPIRED", label: "Expired", status: "EXPIRED" },
 ];
 
 export default function DashboardPage() {
@@ -45,22 +48,8 @@ function DashboardView() {
   const status = TABS.find((entry) => entry.value === tab)?.status;
 
   const { data, error, loading, reload } = useAsync(() => propertyApi.listMine(status), [tab]);
-
-  async function changeStatus(id: string, next: PropertyStatus) {
-    try {
-      await propertyApi.changeStatus(id, next);
-      toast.success(
-        next === "ACTIVE"
-          ? "Published — it will appear in search within a few seconds."
-          : `Moved to ${humanise(next)}`,
-      );
-      reload();
-    } catch (caught) {
-      // The backend rejects illegal transitions (a sold listing cannot go live
-      // again) and refuses to publish an incomplete one. Both arrive here.
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not update that listing");
-    }
-  }
+  const [closing, setClosing] = useState<ClosableListing | null>(null);
+  const { busyId, refresh, repost, changeStatus } = useListingActions(reload);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
@@ -68,7 +57,8 @@ function DashboardView() {
         <div>
           <h1 className="text-2xl font-semibold">My listings</h1>
           <p className="text-sm text-muted-foreground">
-            Drafts stay private. Publishing pushes the listing through the outbox into search.
+            Drafts stay private. A listing goes live via review, and expires unless you refresh
+            it while it is still available.
           </p>
         </div>
         <Button asChild>
@@ -78,6 +68,8 @@ function DashboardView() {
           </Link>
         </Button>
       </div>
+
+      <PlanSummary />
 
       <Tabs value={tab} onValueChange={setTab} className="mb-6">
         <TabsList>
@@ -131,6 +123,10 @@ function DashboardView() {
                       {listing.imageCount}
                     </span>
                     <span>Updated {formatRelative(listing.updatedAt)}</span>
+                    <ExpiryNote status={listing.status} expiresAt={listing.expiresAt} />
+                    {listing.closedReason && listing.status !== "EXPIRED" && (
+                      <span>Closed: {humanise(listing.closedReason)}</span>
+                    )}
                   </div>
                 </div>
 
@@ -171,25 +167,30 @@ function DashboardView() {
                         Publish
                       </DropdownMenuItem>
                     )}
-                    {listing.status === "ACTIVE" && (
-                      <>
-                        <DropdownMenuItem onClick={() => void changeStatus(listing.id, "SOLD")}>
-                          Mark sold
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void changeStatus(listing.id, "RENTED")}>
-                          Mark rented
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void changeStatus(listing.id, "DRAFT")}>
-                          Unpublish
-                        </DropdownMenuItem>
-                      </>
-                    )}
-                    {listing.status !== "ARCHIVED" && (
+                    {canRefresh(listing.status) && (
                       <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => void changeStatus(listing.id, "ARCHIVED")}
+                        disabled={busyId === listing.id}
+                        onClick={() => void refresh(listing.id)}
                       >
-                        Archive
+                        Refresh (still available)
+                      </DropdownMenuItem>
+                    )}
+                    {canRepost(listing.status) && (
+                      <DropdownMenuItem
+                        disabled={busyId === listing.id}
+                        onClick={() => void repost(listing.id)}
+                      >
+                        Repost
+                      </DropdownMenuItem>
+                    )}
+                    {listing.status !== "DRAFT" && canTransition(listing.status, "DRAFT") && (
+                      <DropdownMenuItem onClick={() => void changeStatus(listing.id, "DRAFT")}>
+                        Back to draft
+                      </DropdownMenuItem>
+                    )}
+                    {closeTargets(listing.status, listing.listingType).length > 0 && (
+                      <DropdownMenuItem variant="destructive" onClick={() => setClosing(listing)}>
+                        Close listing…
                       </DropdownMenuItem>
                     )}
                   </DropdownMenuContent>
@@ -212,6 +213,41 @@ function DashboardView() {
           </Button>
         </div>
       )}
+
+      <CloseListingDialog
+        listing={closing}
+        onOpenChange={(open) => !open && setClosing(null)}
+        onConfirm={(target, reason) =>
+          closing ? changeStatus(closing.id, target, reason) : Promise.resolve(false)
+        }
+      />
+    </div>
+  );
+}
+
+/**
+ * The plan line above the list. Publishing is refused once the plan's live
+ * listings are used up, so saying so here beats discovering it as an error.
+ * Silent on failure: the list below is what this page is for.
+ */
+function PlanSummary() {
+  const { data } = useAsync(() => billingApi.entitlements(), []);
+  if (!data) return null;
+
+  const full = data.listingsRemaining <= 0;
+  return (
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
+      <span>
+        <span className="font-medium">{data.packageName}</span>
+        <span className="text-muted-foreground">
+          {" · "}
+          {data.listingsUsed} of {data.listingsAllowed} live listing{data.listingsAllowed === 1 ? "" : "s"} used
+          {data.expiresAt && ` · until ${formatDate(data.expiresAt)}`}
+        </span>
+      </span>
+      <Button asChild size="sm" variant={full ? "default" : "outline"}>
+        <Link href="/dashboard/plans">{full ? "Upgrade to publish more" : "Plans and billing"}</Link>
+      </Button>
     </div>
   );
 }

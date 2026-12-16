@@ -55,6 +55,13 @@ and the back button steps through refinements. `lib/search-params.ts` owns that
 translation and validates enum values on the way in — a hand-edited URL is
 untrusted input.
 
+That is also why `/search` and `/dashboard/leads` are rendered per request
+(`await connection()` in their `page.tsx`) rather than prerendered. Next 16.2
+stores a prerendered page in its client route cache under the bare pathname,
+with the URL it was first opened at as the canonical URL, so every later
+navigation to the same pathname with another query string resolved back to
+that first URL: after opening a search link, no filter could change it.
+
 **Facet counts drive the filter panel.** Options with no matches are hidden
 (unless already selected — otherwise unticking your own filter becomes
 impossible), and each shows how many results it would leave. Those numbers come

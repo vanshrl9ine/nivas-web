@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { alternatesFor, pageMetadata, ROBOTS_NOINDEX_FOLLOW } from "./metadata";
+import { alternatesFor, pageMetadata, ROBOTS_NOINDEX_FOLLOW, ROOT_METADATA } from "./metadata";
 
 describe("pageMetadata", () => {
   it("is self-canonical with hreflang en-IN and x-default", () => {
@@ -32,5 +32,17 @@ describe("pageMetadata", () => {
   it("indexes by default", () => {
     const meta = pageMetadata({ title: "t", description: "d", path: "/" });
     expect(meta.robots).toEqual({ index: true, follow: true });
+  });
+});
+
+describe("ROOT_METADATA", () => {
+  it("has product copy, no technology names, and no inherited canonical", () => {
+    const text = JSON.stringify(ROOT_METADATA);
+    expect(text).not.toMatch(/elasticsearch|postgres/i);
+    expect(ROOT_METADATA.description).toMatch(/rent or buy/);
+    expect(ROOT_METADATA.alternates).toBeUndefined();
+    expect(ROOT_METADATA.metadataBase?.toString()).toMatch(/^https?:\/\/[^/]+\/$/);
+    expect(ROOT_METADATA.title).toMatchObject({ template: "%s | Nivas" });
+    expect(ROOT_METADATA.openGraph).toMatchObject({ locale: "en_IN", siteName: "Nivas" });
   });
 });

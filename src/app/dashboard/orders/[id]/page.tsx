@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useState } from "react";
-import { ArrowLeft, Printer } from "lucide-react";
+import { ArrowLeft, Download, Printer } from "lucide-react";
 import { toast } from "sonner";
 
 import { DeliveryPanel } from "@/components/dashboard/delivery/delivery-panel";
@@ -17,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { billingApi } from "@/lib/api/endpoints";
 import type { CreditNote, InvoiceResponse, OrderResponse } from "@/lib/api/types";
+import { gstStateName } from "@/lib/account";
+import { filenameFromContentDisposition, invoicePdfFilename, saveBlob } from "@/lib/download";
 import { formatDateTime, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
@@ -153,7 +155,8 @@ function OrderView({ id }: { id: string }) {
 
       {(order.creditNotes?.length ?? 0) > 0 && <CreditNotes notes={order.creditNotes ?? []} />}
 
-      {order.status === "PAID" && <Invoice orderId={order.id} />}
+      {/* A refunded order keeps its invoice; the credit note above offsets it. */}
+      {(order.status === "PAID" || order.status === "REFUNDED") && <Invoice orderId={order.id} />}
     </div>
   );
 }
@@ -356,6 +359,23 @@ function OrderActions({
 
 function Invoice({ orderId }: { orderId: string }) {
   const { data: invoice, error, loading } = useAsync(() => billingApi.invoice(orderId), [orderId]);
+  const [downloading, setDownloading] = useState(false);
+
+  async function downloadPdf(invoiceNumber: string) {
+    setDownloading(true);
+    try {
+      const file = await billingApi.invoicePdf(orderId);
+      saveBlob(
+        file.blob,
+        filenameFromContentDisposition(file.contentDisposition, invoicePdfFilename(invoiceNumber)),
+      );
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.isSessionExpired) return;
+      toast.error("Could not download the invoice. Try again in a moment.");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   if (loading && !invoice) return <Skeleton className="h-64 w-full" />;
   if (error) {
@@ -370,27 +390,55 @@ function Invoice({ orderId }: { orderId: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
         <div>
           <CardTitle className="text-base">Tax invoice {invoice.invoiceNumber}</CardTitle>
           <p className="text-xs text-muted-foreground">
             FY {invoice.financialYear} · issued {formatDateTime(invoice.issuedAt)}
           </p>
         </div>
-        <Button variant="outline" size="sm" className="print:hidden" onClick={() => window.print()}>
-          <Printer className="size-4" />
-          Print
-        </Button>
+        <div className="flex gap-2 print:hidden">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void downloadPdf(invoice.invoiceNumber)}
+            disabled={downloading}
+          >
+            <Download className="size-4" />
+            {downloading ? "Downloading…" : "Download PDF"}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()}>
+            <Printer className="size-4" />
+            Print
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <Row label="Item" value={invoice.packageName} />
-        <Row label="Supply" value={`${humanise(invoice.supplyType)} · ${invoice.placeOfSupply}`} />
-        <Row label="Seller state" value={invoice.sellerState} />
+        <Row
+          label="Supply"
+          value={`${humanise(invoice.supplyType)} · place of supply ${stateLabel(invoice.placeOfSupply)}`}
+        />
+        <Row label="Seller state" value={stateLabel(invoice.sellerState)} />
+        <Row label="Your GSTIN" value={invoice.buyerGstin || "None (B2C invoice)"} />
         <Separator />
         <InvoiceLines invoice={invoice} />
+        <p className="text-xs text-muted-foreground print:hidden">
+          An issued invoice can&apos;t be changed. Your{" "}
+          <Link href="/account#billing" className="underline underline-offset-4">
+            billing details
+          </Link>{" "}
+          apply to your next purchase.
+        </p>
       </CardContent>
     </Card>
   );
+}
+
+/** "Karnataka (29)" for a GST State code; anything else as it came. */
+function stateLabel(code: string): string {
+  const name = gstStateName(code);
+  return name && name !== code ? `${name} (${code})` : code;
 }
 
 /**

@@ -40,6 +40,12 @@ export function leadExportFilename(now: Date = new Date()): string {
   return `leads-${now.toISOString().slice(0, 10)}.csv`;
 }
 
+/** "invoice-NIV-2026-27-AB12CD.pdf": the invoice number made safe for a filename. */
+export function invoicePdfFilename(invoiceNumber: string): string {
+  const safe = invoiceNumber.replace(/[^A-Za-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+  return `invoice-${safe || "nivas"}.pdf`;
+}
+
 /** Browser-only: triggers a download of the blob under the given name. */
 export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);

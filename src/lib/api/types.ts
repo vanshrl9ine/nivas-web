@@ -863,6 +863,8 @@ export interface InvoiceResponse {
   supplyType: string;
   sellerState: string;
   placeOfSupply: string;
+  /** The buyer's GSTIN when one was on file at payment (B2B invoice). */
+  buyerGstin?: string | null;
 }
 
 export interface EntitlementsResponse {

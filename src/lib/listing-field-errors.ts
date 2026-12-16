@@ -12,9 +12,10 @@ export function groupFieldErrors(
   const grouped: Record<string, string> = {};
   for (const { field, code, message } of errors) {
     const photo = /^images\[(\d+)\]/.exec(field ?? "");
-    // An error about the listing as a whole sits above the buttons ("form").
-    const key = photo ? `images.${photo[1]}` : field || FORM_LEVEL;
-    grouped[key] ??= (code && LISTING_ERROR_COPY[code]) || message;
+    // An error about the listing as a whole sits above the buttons ("form"):
+    // no field, or `listing` (duplicate_own_listing), which has no input.
+    const key = photo ? `images.${photo[1]}` : field && field !== "listing" ? field : FORM_LEVEL;
+    grouped[key] ??= listingErrorCopy(code, field) ?? message;
   }
   return grouped;
 }
@@ -32,7 +33,29 @@ export const LISTING_ERROR_COPY: Record<string, string> = {
   duplicate_own_listing: "You already have this home live.",
   project_rera_required:
     "Homes under construction in this state need the project's RERA registration number.",
+  image_url_has_query: "Paste the link without the part after ? or #, or upload the photo.",
 };
+
+/** Where contact details were found, in the seller's words. */
+const CONTACT_IN_TEXT_COPY: Record<string, string> = {
+  title: "Contact details can't go in the title. Seekers reach you through Nivas.",
+  description: "Contact details can't go in the description. Seekers reach you through Nivas.",
+  caption:
+    "This photo's caption has contact details. Remove the caption: seekers reach you through Nivas.",
+};
+
+/** Our words for a code on a field, or null to keep the server's message. */
+export function listingErrorCopy(
+  code: string | undefined,
+  field: string | null | undefined,
+): string | null {
+  if (!code) return null;
+  if (code === "contact_details_in_text") {
+    const where = /\.caption$/.test(field ?? "") ? "caption" : (field ?? "");
+    return CONTACT_IN_TEXT_COPY[where] ?? LISTING_ERROR_COPY[code];
+  }
+  return LISTING_ERROR_COPY[code] ?? null;
+}
 
 /** The publish checks that refused the listing, for `publish_check_blocked {check}`. */
 export function blockedChecks(errors: readonly { code?: string }[]): string[] {

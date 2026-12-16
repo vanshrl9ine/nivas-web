@@ -69,6 +69,47 @@ describe("publish checks (F-26, F-30)", () => {
     ).toEqual({ [FORM_LEVEL]: "You already have this home live." });
   });
 
+  it('puts duplicate_own_listing, sent on field "listing", above the buttons', () => {
+    expect(
+      groupFieldErrors([
+        {
+          field: "listing",
+          code: "duplicate_own_listing",
+          message: "You already have this home live.",
+        },
+      ]),
+    ).toEqual({ [FORM_LEVEL]: "You already have this home live." });
+  });
+
+  it("says where the contact details are: title, description or a photo caption", () => {
+    expect(
+      groupFieldErrors([
+        { field: "title", code: "contact_details_in_text", message: "x" },
+        { field: "description", code: "contact_details_in_text", message: "x" },
+        { field: "images[2].caption", code: "contact_details_in_text", message: "x" },
+      ]),
+    ).toEqual({
+      title: "Contact details can't go in the title. Seekers reach you through Nivas.",
+      description: "Contact details can't go in the description. Seekers reach you through Nivas.",
+      "images.2":
+        "This photo's caption has contact details. Remove the caption: seekers reach you through Nivas.",
+    });
+  });
+
+  it("explains a pasted link with a query or fragment", () => {
+    expect(
+      groupFieldErrors([{ field: "images[0].url", code: "image_url_has_query", message: "bad" }]),
+    ).toEqual({ "images.0": "Paste the link without the part after ? or #, or upload the photo." });
+  });
+
+  it("keeps the server's message for a bad RERA id (invalid_parameter)", () => {
+    expect(
+      groupFieldErrors([
+        { field: "reraId", code: "invalid_parameter", message: "That is not a RERA number" },
+      ]),
+    ).toEqual({ reraId: "That is not a RERA number" });
+  });
+
   it("names each blocking check once for analytics", () => {
     expect(
       blockedChecks([

@@ -890,6 +890,26 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
                       </Button>
                     </div>
                     <FieldMessage field={`images.${index}`} errors={errors} />
+                    {/* The form has no caption input: a refused caption (contact
+                        details, F-26) can only be removed. */}
+                    {photo.caption && errors[`images.${index}`] && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        onClick={() => {
+                          updatePhotos((list) =>
+                            list.map((entry) =>
+                              entry.key === photo.key ? { ...entry, caption: null } : entry,
+                            ),
+                          );
+                          setFieldError(`images.${index}`, null);
+                        }}
+                      >
+                        Remove this photo&apos;s caption
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   // An upload that finished before uploads were switched off.

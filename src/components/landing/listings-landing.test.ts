@@ -10,7 +10,7 @@ vi.mock("@/components/promoted/promoted-slot", () => ({
 }));
 
 const { ListingsLanding, placePromoted } = await import("./listings-landing");
-const { promotedParamsFor } = await import("./landing-route");
+const { ownerSibling, promotedParamsFor } = await import("./landing-route");
 
 const card = (n: number): SeoPropertySummary =>
   ({
@@ -90,5 +90,36 @@ describe("promoted placement on landings (FE1-10)", () => {
     const search = { city: "bengaluru", listingType: "SALE" as const, propertyTypes: ["APARTMENT" as const], sellerType: "OWNER" as const };
     expect(promotedParamsFor(search, 1)).toEqual({ ...search, surfaces: ["LOCALITY_TOP", "SEARCH_TOP", "SEARCH_SIDEBAR"] });
     expect(promotedParamsFor(search, 2)).toEqual({ ...search, surfaces: ["SEARCH_SIDEBAR"] });
+  });
+});
+
+describe("by-owner landings (FE1-13)", () => {
+  const flats = {
+    listingType: "RENT" as const,
+    group: "flats" as const,
+    bedrooms: null,
+    citySlug: "bengaluru",
+    localityUrlSlug: null,
+    byOwner: false,
+  };
+
+  it("links a base landing to its owner-only twin and back", () => {
+    expect(ownerSibling(flats)).toEqual({ label: "Only owner listings", href: "/rent/flats-in-bengaluru-by-owner" });
+    expect(ownerSibling({ ...flats, bedrooms: 2, localityUrlSlug: "koramangala", byOwner: true })).toEqual({
+      label: "All listings, owners and agents",
+      href: "/rent/2-bhk-flats-in-koramangala-bengaluru",
+    });
+  });
+
+  it("has no owner twin where the grammar has none (offices, shops)", () => {
+    expect(ownerSibling({ ...flats, group: "office-spaces" })).toBeNull();
+  });
+
+  it("renders the sibling as a followed link under the intro", () => {
+    const html = render({ siblingLink: { label: "Only owner listings", href: "/rent/flats-in-bengaluru-by-owner" } });
+    const link = html.match(/<a[^>]*href="\/rent\/flats-in-bengaluru-by-owner"[^>]*>/)?.[0] ?? "";
+    expect(link).not.toBe("");
+    expect(link).not.toContain("nofollow");
+    expect(html.indexOf("Only owner listings")).toBeGreaterThan(html.indexOf(base.intro));
   });
 });

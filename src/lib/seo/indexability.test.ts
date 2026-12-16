@@ -54,7 +54,7 @@ describe("sitemap roll-ups", () => {
   const buckets = [
     bucket({ count: 2, lastModified: "2026-12-02T00:00:00Z" }),
     bucket({ bedrooms: 3, count: 1, lastModified: "2026-12-05T00:00:00Z" }),
-    bucket({ propertyType: "VILLA", bedrooms: 5, count: 3 }),
+    bucket({ propertyType: "VILLA", bedrooms: 5, sellerType: "AGENT", count: 3 }),
     bucket({ listingType: "SALE", propertyType: "PLOT", bedrooms: null, count: 3, localitySlug: null, localityUrlSlug: null }),
     bucket({ propertyType: "OFFICE", bedrooms: null, count: 9 }),
     bucket({ citySlug: "qacity", localitySlug: "qacity-qatown", localityUrlSlug: "qatown", count: 50 }),
@@ -75,26 +75,42 @@ describe("sitemap roll-ups", () => {
     const paths = indexableLandings(buckets, ACTIVE).map((p) => `${p.path}=${p.count}`);
     expect(paths).toEqual([
       "/buy/plots-in-bengaluru=3",
+      "/buy/plots-in-bengaluru-by-owner=3",
       "/buy/properties-in-bengaluru=3",
+      "/buy/properties-in-bengaluru-by-owner=3",
       "/rent/4-bhk-properties-in-bengaluru=3",
       "/rent/4-bhk-properties-in-koramangala-bengaluru=3",
       "/rent/4-bhk-villas-in-bengaluru=3",
       "/rent/4-bhk-villas-in-koramangala-bengaluru=3",
       "/rent/flats-in-bengaluru=3",
+      "/rent/flats-in-bengaluru-by-owner=3",
       "/rent/flats-in-koramangala-bengaluru=3",
+      "/rent/flats-in-koramangala-bengaluru-by-owner=3",
       "/rent/properties-in-bengaluru=6",
+      "/rent/properties-in-bengaluru-by-owner=3",
       "/rent/properties-in-koramangala-bengaluru=6",
+      "/rent/properties-in-koramangala-bengaluru-by-owner=3",
       "/rent/villas-in-bengaluru=3",
       "/rent/villas-in-koramangala-bengaluru=3",
     ]);
-    // 4+ BHK collects 5 bedrooms; no commercial or by-owner landings until FE1-23 / FE1-13; no qacity.
-    expect(paths.join()).not.toMatch(/office|by-owner|qacity|qatown/);
+    // 4+ BHK collects 5 bedrooms; the AGENT villas have no by-owner landing; no commercial
+    // landings until FE1-23; no qacity.
+    expect(paths.join()).not.toMatch(/office|villas-in-[a-z-]*by-owner|qacity|qatown/);
   });
 
-  it("adds by-owner and commercial landings when switched on", () => {
-    const paths = indexableLandings(buckets, ACTIVE, { byOwner: true, commercial: true }).map((p) => p.path);
+  it("counts only OWNER buckets towards a by-owner landing, never unknown seller types", () => {
+    const pages = indexableLandings(
+      [bucket({ count: 2 }), bucket({ bedrooms: 3, sellerType: "AGENT", count: 5 }), bucket({ sellerType: null, count: 4 })],
+      ACTIVE,
+    );
+    const counts = Object.fromEntries(pages.map((p) => [p.path, p.count]));
+    expect(counts["/rent/flats-in-bengaluru"]).toBe(11);
+    expect(counts["/rent/flats-in-bengaluru-by-owner"]).toBeUndefined();
+  });
+
+  it("adds commercial landings when switched on, never by owner", () => {
+    const paths = indexableLandings(buckets, ACTIVE, { commercial: true }).map((p) => p.path);
     expect(paths).toContain("/rent/office-spaces-in-bengaluru");
-    expect(paths).toContain("/rent/properties-in-bengaluru-by-owner");
     expect(paths).not.toContain("/rent/office-spaces-in-bengaluru-by-owner");
   });
 });

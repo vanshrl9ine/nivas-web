@@ -35,6 +35,11 @@ export interface ListingsLandingProps {
   page: number;
   totalPages: number;
   hrefFor: (page: number) => string;
+  /**
+   * A sibling landing shown under the intro as a followed link, e.g. "Only
+   * owner listings" from a base landing to its `-by-owner` twin (FE1-13).
+   */
+  siblingLink?: LandingLink;
   /** Refinements the URL grammar can't express: `/search` links (noindex, disallowed). */
   filterLinks?: LandingLink[];
   linkGroups?: LandingLinkGroup[];
@@ -93,6 +98,13 @@ export function ListingsLanding(props: ListingsLandingProps) {
         <Breadcrumbs items={props.breadcrumbs} />
         <h1 className="text-3xl font-bold tracking-tight">{props.heading}</h1>
         <p className="max-w-3xl text-muted-foreground">{props.intro}</p>
+        {props.siblingLink && (
+          <p>
+            <Link href={props.siblingLink.href} className="text-sm font-medium text-primary hover:underline">
+              {props.siblingLink.label} <span aria-hidden="true">→</span>
+            </Link>
+          </p>
+        )}
         {props.filterLinks && props.filterLinks.length > 0 && (
           <ul aria-label="Refine" className="flex flex-wrap gap-2 pt-1">
             {props.filterLinks.map((link) => (

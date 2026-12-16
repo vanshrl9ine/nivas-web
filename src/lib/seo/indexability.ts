@@ -78,8 +78,6 @@ export function indexableLocalities(buckets: readonly SitemapBucket[], activeCit
 }
 
 export interface LandingRollupOptions {
-  /** `-by-owner` landings (FE1-13): off until that ticket lands. */
-  byOwner?: boolean;
   /** `office-spaces` and `shops` (FE1-23): off until that ticket lands. */
   commercial?: boolean;
 }
@@ -100,7 +98,8 @@ export function indexableLandings(
   for (const bucket of usable(buckets, activeCities)) {
     const bhk = bhkFor(bucket.bedrooms);
     const places = [null, bucket.localitySlug && isSlug(bucket.localityUrlSlug) ? bucket.localityUrlSlug : null];
-    const owners = options.byOwner && bucket.sellerType === "OWNER" ? [false, true] : [false];
+    // `-by-owner` landings (FE1-13) count OWNER buckets only; null seller type is unknown, not an owner.
+    const owners = bucket.sellerType === "OWNER" ? [false, true] : [false];
     for (const group of groupsForPropertyType(bucket.propertyType, bucket.listingType)) {
       if (!options.commercial && COMMERCIAL_GROUPS.includes(group)) continue;
       const sizes = bhk !== null && BHK_GROUPS.includes(group) ? [null, bhk] : [null];

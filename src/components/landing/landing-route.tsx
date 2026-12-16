@@ -130,15 +130,28 @@ export function promotedParamsFor(search: SearchCriteria, page: number): Promote
 }
 
 /**
+ * The by-owner twin of a landing and back (FE1-13): a followed link between
+ * two grammar URLs. Null where the grammar has no by-owner form (offices,
+ * shops), so `refinements` keeps its `/search` owner filter there.
+ */
+export function ownerSibling(criteria: LandingCriteria): LandingLink | null {
+  const href = landingPath({ ...criteria, byOwner: !criteria.byOwner });
+  if (!href) return null;
+  return { label: criteria.byOwner ? "All listings, owners and agents" : "Only owner listings", href };
+}
+
+/**
  * Refinements the landing grammar can't express, as `/search` links (noindex
  * and disallowed). The search page filters on the city's display name.
  */
-function refinements(search: SearchCriteria, cityName: string): LandingLink[] {
+function refinements(search: SearchCriteria, cityName: string, ownerLanding: boolean): LandingLink[] {
   const base: SearchCriteria = { ...search, city: cityName };
   return [
     { label: "Furnished", href: searchPathFor({ ...base, furnishing: ["FULLY_FURNISHED"] }) },
     { label: "Semi-furnished", href: searchPathFor({ ...base, furnishing: ["SEMI_FURNISHED"] }) },
-    ...(search.sellerType ? [] : [{ label: "Owner only", href: searchPathFor({ ...base, sellerType: "OWNER" as const }) }]),
+    ...(search.sellerType || ownerLanding
+      ? []
+      : [{ label: "Owner only", href: searchPathFor({ ...base, sellerType: "OWNER" as const }) }]),
     { label: "Lowest price first", href: searchPathFor({ ...base, sort: "PRICE_ASC" }) },
     { label: "Newest first", href: searchPathFor({ ...base, sort: "NEWEST" }) },
   ];
@@ -171,6 +184,7 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
   const present = (links: (LandingLink | null)[]) => links.filter((link): link is LandingLink => link !== null);
 
   const other = purposeSwitch(criteria);
+  const owners = ownerSibling(criteria);
   const placeLinks = present(
     data.nearby.map((bucket) =>
       linkTo({ ...criteria, localityUrlSlug: bucket.urlSlug }, bucket.label, bucket.count.toLocaleString("en-IN")),
@@ -202,7 +216,8 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
       totalPages={data.totalPages}
       hrefFor={(n) => withPage(data.path, n)}
       emptyText={`There are no ${landingHeading(criteria, data.place).toLowerCase()} right now. Try a nearby area or a different size.`}
-      filterLinks={refinements(data.search, city.name)}
+      siblingLink={owners ?? undefined}
+      filterLinks={refinements(data.search, city.name, owners !== null)}
       linkGroups={[
         {
           title: "Other sizes",

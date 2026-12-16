@@ -100,9 +100,9 @@ jobs:
         env:
           E2E_RESULTS_DIR: e2e/.results/seo
 
-      - name: Journeys, placements, account and seeker features (desktop and 390 px)
+      - name: Journeys, placements, account, seeker, trust and money (desktop and 390 px)
         if: ${{ !cancelled() }}
-        run: npx playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile smoke/ journeys/ placements/ account/ seeker/
+        run: npx playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile smoke/ journeys/ placements/ account/ seeker/ trust/ money/
         env:
           E2E_RESULTS_DIR: e2e/.results/journeys
 

@@ -1,3 +1,5 @@
 {
-  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check."
+  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check.",
+  "trust.report.auto-hide": {"ticket": "W2-QA2-FE1-6", "owner": "fe1", "priority": "P1", "note": "an auto-hidden listing answers 200 for about 5 minutes: the proxy passes NOT_FOUND to the ISR page (qa2-to-fe1)"},
+  "trust.report.dialog-a11y": {"ticket": "W2-QA2-FE2-7", "owner": "fe2", "priority": "P1", "note": "the report dialog has no aria-modal and Escape leaves focus on <body> (qa2-to-fe2)"}
 }

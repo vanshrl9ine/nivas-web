@@ -87,6 +87,30 @@ describe("place and landing paths", () => {
   });
 });
 
+describe("slug validation (wave-0 review S-4)", () => {
+  it("never builds a landing from a city name or a non-slug", () => {
+    expect(landingPath({ listingType: "RENT", group: "flats", citySlug: "New Delhi" })).toBeNull();
+    expect(landingPath({ listingType: "RENT", group: "flats", citySlug: "../x" })).toBeNull();
+    expect(landingPath({ listingType: "RENT", group: "flats", citySlug: "pune", localityUrlSlug: "a b" })).toBeNull();
+    expect(landingPath({ listingType: "RENT", group: "flats", citySlug: "" })).toBeNull();
+  });
+
+  it("throws on non-slug hub paths, and lowercases slugs", () => {
+    expect(cityPath("Mumbai")).toBe("/city/mumbai");
+    expect(() => cityPath("New Delhi")).toThrow(/slug/);
+    expect(() => cityPath("../x")).toThrow(/slug/);
+    expect(() => localityPath("pune", "a/b")).toThrow(/slug/);
+  });
+
+  it("falls back to the bare ref when a slug is malformed, and ignores a malformed ref", () => {
+    expect(listingPath({ ref: "k7m2x9qa", slug: "Bad Slug" })).toBe("/properties/k7m2x9qa");
+    expect(listingPath({ ref: "K7M2X9QA", id: "19574e64-c30e-413e-8464-0b9e785fc5af" })).toBe(
+      "/properties/19574e64-c30e-413e-8464-0b9e785fc5af",
+    );
+    expect(() => listingPath({ ref: "../x", id: "x" })).toThrow();
+  });
+});
+
 describe("parseListingSegment", () => {
   it("reads slug and ref", () => {
     expect(parseListingSegment("2-bhk-apartment-for-rent-in-koramangala-bengaluru-k7m2x9qa")).toEqual({

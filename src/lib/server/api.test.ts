@@ -1,6 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ensureRequestId, requestIdFrom, serverGet, UpstreamError } from "./api";
+import {
+  ensureRequestId,
+  getListing,
+  getPlace,
+  requestIdFrom,
+  ServerConfigError,
+  serverGet,
+  UpstreamError,
+} from "./api";
+import { assertServerEnv } from "./upstream";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -20,7 +29,7 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 
 describe("serverGet", () => {
-  it("sends the edge key and request id, and no credentials", async () => {
+  it("sends the edge key and no credentials", async () => {
     fetchMock.mockResolvedValue(json(200, { ok: 1 }, { "Last-Modified": "Wed, 16 Dec 2026 14:06:43 GMT" }));
     const result = await serverGet<{ ok: number }>("/api/v1/places/cities", {
       revalidate: 3600,
@@ -33,7 +42,8 @@ describe("serverGet", () => {
     expect(url).toBe("http://api.test/api/v1/places/cities");
     const headers = init?.headers as Record<string, string>;
     expect(headers["X-Nivas-Edge-Key"]).toBe("edge-key");
-    expect(headers["X-Request-Id"]).toBe("req-1");
+    // A cached read carries no request id (B-1, see below).
+    expect(headers).not.toHaveProperty("X-Request-Id");
     expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain("authorization");
     expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain("cookie");
     expect(init?.next).toEqual({ revalidate: 3600, tags: ["places"] });
@@ -94,5 +104,56 @@ describe("request ids", () => {
   it("treats an unreadable 200 body as an upstream failure", async () => {
     fetchMock.mockResolvedValue(new Response("<html>", { status: 200 }));
     await expect(serverGet("/api/v1/home", { revalidate: 0, tags: [] })).rejects.toBeInstanceOf(UpstreamError);
+  });
+});
+
+describe("wave-0 review fixes", () => {
+  it("keeps request ids out of cached reads, so the data cache key is stable (B-1)", async () => {
+    fetchMock.mockImplementation(async () => json(200, []));
+    await serverGet("/api/v1/home", { revalidate: 300, tags: [], requestId: "a" });
+    await serverGet("/api/v1/home", { revalidate: 300, tags: [], requestId: "b" });
+    expect(fetchMock.mock.calls[0][1]?.headers).toEqual(fetchMock.mock.calls[1][1]?.headers);
+    expect(fetchMock.mock.calls[0][1]?.headers).not.toHaveProperty("X-Request-Id");
+
+    await serverGet("/api/v1/home", { revalidate: 0, tags: [], requestId: "c" });
+    expect(fetchMock.mock.calls[2][1]?.headers).toHaveProperty("X-Request-Id", "c");
+  });
+
+  it("answers junk segments with a 404 without calling the API (B-2)", async () => {
+    for (const city of ["a_b", "", "foo%20bar", "Foo Bar", "Bengaluru", "-x"]) {
+      expect(await getPlace(city)).toEqual({ ok: false, status: 404 });
+    }
+    expect(await getPlace("bengaluru", "x_y")).toEqual({ ok: false, status: 404 });
+    for (const ref of ["K7M2X9QA", "k7m2x9qi", "", "../x"]) {
+      expect(await getListing(ref)).toEqual({ ok: false, status: 404 });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("maps a 400 invalid_parameter on a segment getter to a 404 (B-2)", async () => {
+    fetchMock.mockResolvedValue(json(400, { code: "invalid_parameter" }));
+    expect(await getPlace("zz-nowhere", "x")).toEqual({ ok: false, status: 404 });
+    // Other callers still treat a 400 as an upstream failure.
+    await expect(serverGet("/api/v1/search?x=1", { revalidate: 0, tags: [] })).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  it("never follows redirects, so the edge key stays with our API (S-5)", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 302, headers: { Location: "https://evil.test/" } }));
+    await expect(serverGet("/api/v1/home", { revalidate: 0, tags: [] })).rejects.toBeInstanceOf(UpstreamError);
+    expect(fetchMock.mock.calls[0][1]?.redirect).toBe("manual");
+  });
+
+  it("refuses to run in production without the API base or the edge key, naming only the variable (S-6)", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("NIVAS_ENV", "production");
+    vi.stubEnv("NIVAS_INTERNAL_API_KEY", "");
+    const error = await serverGet("/api/v1/home", { revalidate: 0, tags: [] }).catch((e) => e);
+    expect(error).toBeInstanceOf(ServerConfigError);
+    expect(error.message).toContain("NIVAS_INTERNAL_API_KEY");
+    expect(error.message).not.toContain("api.test");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(() => assertServerEnv({ NIVAS_ENV: "production", NIVAS_INTERNAL_API_BASE_URL: "http://gw", NIVAS_INTERNAL_API_KEY: "k" })).not.toThrow();
+    expect(() => assertServerEnv({ NIVAS_ENV: "staging" })).not.toThrow();
+    errors.mockRestore();
   });
 });

@@ -12,6 +12,8 @@ import type { ListingType, PropertyType, SearchCriteria } from "@/lib/api/types"
  * spelling and anything else is a 404.
  */
 
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
 export const FACET_GROUPS = [
   "flats",
   "independent-houses",
@@ -64,7 +66,12 @@ export function isExpressible(criteria: LandingCriteria): boolean {
   }
   if (listingType === "RENT" && BUY_ONLY_GROUPS.includes(group)) return false;
   if (byOwner && COMMERCIAL_GROUPS.includes(group)) return false;
-  return Boolean(criteria.citySlug);
+  // Slugs only: a city name ("New Delhi") or anything else can't be a landing.
+  if (!SLUG.test(criteria.citySlug ?? "")) return false;
+  if (criteria.localityUrlSlug != null && criteria.localityUrlSlug !== "" && !SLUG.test(criteria.localityUrlSlug)) {
+    return false;
+  }
+  return true;
 }
 
 /** The facet segment, e.g. "2-bhk-flats-in-koramangala-bengaluru-by-owner", or null. */
@@ -76,12 +83,11 @@ export function formatFacet(criteria: LandingCriteria): string | null {
   if (criteria.localityUrlSlug) parts.push(criteria.localityUrlSlug);
   parts.push(criteria.citySlug);
   if (criteria.byOwner) parts.push("by-owner");
-  return parts.join("-").toLowerCase();
+  return parts.join("-");
 }
 
 // -- parsing --------------------------------------------------------------------
 
-const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BY_OWNER_SUFFIX = "-by-owner";
 // Longest first, so a group is never read as the prefix of a longer one.
 const GROUP_ALTERNATION = [...FACET_GROUPS].sort((a, b) => b.length - a.length).join("|");

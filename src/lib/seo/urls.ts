@@ -67,21 +67,39 @@ export interface ListingPathInput {
  * ref yet: it gets `/properties/{id}`, which the proxy 301s to the canonical URL.
  */
 export function listingPath(listing: ListingPathInput): string {
-  if (listing.ref) {
-    return listing.slug
+  if (listing.ref && isRef(listing.ref)) {
+    return isSlug(listing.slug)
       ? `/properties/${listing.slug}-${listing.ref}`
       : `/properties/${listing.ref}`;
   }
-  if (listing.id) return `/properties/${listing.id}`;
-  throw new Error("listingPath needs a ref or an id");
+  if (listing.id && UUID_PATTERN.test(listing.id)) return `/properties/${listing.id.toLowerCase()}`;
+  throw new Error("listingPath needs a valid ref or id");
 }
 
+/** Slugs are lower-case words joined by single hyphens (§3.0.1). */
+export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function isSlug(value: string | null | undefined): value is string {
+  return typeof value === "string" && SLUG_PATTERN.test(value);
+}
+
+function slugOrThrow(value: string, what: string): string {
+  const slug = value.toLowerCase();
+  if (!isSlug(slug)) {
+    // A city *name* ("New Delhi") is not a slug: link through searchPathFor instead.
+    throw new Error(`${what} must be a slug, got ${JSON.stringify(value)}`);
+  }
+  return slug;
+}
+
+/** `/city/{slug}`. Throws on anything that isn't a slug (use `searchPathFor` for names). */
 export function cityPath(citySlug: string): string {
-  return `/city/${citySlug.toLowerCase()}`;
+  return `/city/${slugOrThrow(citySlug, "citySlug")}`;
 }
 
+/** `/city/{city}/{locality}`. Throws on anything that isn't a slug. */
 export function localityPath(citySlug: string, localityUrlSlug: string): string {
-  return `${cityPath(citySlug)}/${localityUrlSlug.toLowerCase()}`;
+  return `${cityPath(citySlug)}/${slugOrThrow(localityUrlSlug, "localityUrlSlug")}`;
 }
 
 /**

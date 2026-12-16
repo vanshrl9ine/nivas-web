@@ -143,19 +143,32 @@ test(...check("journey.seeker.enquiry", "UAT-014, UAT-015 anonymous enquiry: a b
 }));
 
 test(...check("journey.seeker.pagination", "UAT-009 Next shows the second page (page= in the URL, other cards); Back returns to the first", async ({ page, api }) => {
-  const total = (await api.get<SearchPage>("/search", { params: { city: "hyderabad", size: 100 } })).results.totalElements;
-  await page.goto("/search?city=hyderabad");
-  await dismissConsent(page);
-  await page.locator("main a[href*='/properties/']").first().waitFor();
-  await expect.poll(async () => (await organicListingLinks(page)).length, { message: "a full first page" }).toBeGreaterThan(0);
-  const pageOne = (await organicListingLinks(page)).map((c) => c.href);
-  expect(total, `the mock has more Hyderabad listings (${total}) than one page shows (${pageOne.length})`).toBeGreaterThan(pageOne.length);
-  await page.getByRole("link", { name: /^next/i }).or(page.getByRole("button", { name: /^next/i })).first().click();
-  await expect(page).toHaveURL(/[?&]page=\d+/);
-  await expect.poll(async () => (await organicListingLinks(page))[0]?.href, { message: "a different first card" }).not.toBe(pageOne[0]);
-  const pageTwo = (await organicListingLinks(page)).map((c) => c.href);
-  expect(pageTwo.length, "the next results").toBe(Math.min(total - pageOne.length, pageOne.length));
-  expect(pageTwo.filter((href) => pageOne.includes(href)), "no card on both pages").toEqual([]);
-  await page.goBack();
-  await expect.poll(async () => (await organicListingLinks(page))[0]?.href, { message: "Back shows page one again" }).toBe(pageOne[0]);
+  // Other workers' owner journeys post and close Hyderabad homes, which shifts the pages. Each look is
+  // compared with the API's Hyderabad set before and after it; a look that overlapped a change there is
+  // taken again (at most three), and only a look with no change between the two counts.
+  const snapshot = async () => (await api.get<SearchPage>("/search", { params: { city: "hyderabad", size: 100 } })).results.content.map((l) => l.id).sort().join(",");
+  for (let look = 1; ; look += 1) {
+    const before = await snapshot();
+    try {
+      const total = before.split(",").length;
+      await page.goto("/search?city=hyderabad");
+      await dismissConsent(page);
+      await page.locator("main a[href*='/properties/']").first().waitFor();
+      await expect.poll(async () => (await organicListingLinks(page)).length, { message: "a full first page" }).toBeGreaterThan(0);
+      const pageOne = (await organicListingLinks(page)).map((c) => c.href);
+      expect(total, `the mock has more Hyderabad listings (${total}) than one page shows (${pageOne.length})`).toBeGreaterThan(pageOne.length);
+      await page.getByRole("link", { name: /^next/i }).or(page.getByRole("button", { name: /^next/i })).first().click();
+      await expect(page).toHaveURL(/[?&]page=\d+/);
+      await expect.poll(async () => (await organicListingLinks(page))[0]?.href, { message: "a different first card" }).not.toBe(pageOne[0]);
+      const pageTwo = (await organicListingLinks(page)).map((c) => c.href);
+      expect(pageTwo.length, "the next results").toBe(Math.min(total - pageOne.length, pageOne.length));
+      expect(pageTwo.filter((href) => pageOne.includes(href)), "no card on both pages").toEqual([]);
+      await page.goBack();
+      await expect.poll(async () => (await organicListingLinks(page))[0]?.href, { message: "Back shows page one again" }).toBe(pageOne[0]);
+      if ((await snapshot()) !== before) throw new Error("Hyderabad listings changed during the look");
+      break;
+    } catch (error) {
+      if (look >= 3 || (await snapshot()) === before) throw error;
+    }
+  }
 }));

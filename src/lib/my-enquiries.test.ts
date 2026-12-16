@@ -63,6 +63,14 @@ describe("enquiryRow", () => {
     expect(displayPhone(row.phone!)).toBe("+91 98450 12345");
   });
 
+  it("scrubs contact details out of the seller's title", () => {
+    const withPhone = enquiry();
+    withPhone.listing = { ...withPhone.listing!, title: "2 BHK call 98765 43210 or a@b.com" };
+    const title = enquiryRow(withPhone).title;
+    expect(title).not.toMatch(/98765|43210|@/);
+    expect(title).toContain("2 BHK");
+  });
+
   it("never shows a number on a plain enquiry", () => {
     expect(enquiryRow(enquiry({ revealedPhone: "+919845012345" })).phone).toBeNull();
   });
@@ -100,7 +108,10 @@ describe("MyEnquiriesList", () => {
     expect(markup.match(/Enquire again/g)).toHaveLength(2);
     expect(text(markup)).toContain(NO_LONGER_LISTED);
     expect(markup).not.toMatch(/<a[^>]*>Sold flat<\/a>/);
-    expect(markup).toContain('href="tel:+919845012345"');
+    // The call button opens tel: on click; no anchor carries the number (W2-GATE-6).
+    expect(text(markup)).toContain("+91 98450 12345");
+    expect(markup).toMatch(/<button[^>]*>[\s\S]*\+91 98450 12345/);
+    expect(markup).not.toMatch(/href="[^"]*(tel:|wa\.me|\d{10})/);
     expect(text(markup)).toContain("Phone viewed");
   });
 });

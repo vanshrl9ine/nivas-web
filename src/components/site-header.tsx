@@ -199,7 +199,7 @@ export function SiteHeader() {
               <Link href="/login">Sign in</Link>
             </Button>
             <Button asChild size="sm">
-              <Link href="/register?role=OWNER">
+              <Link href="/post-property">
                 <span className="sm:hidden">Post free</span>
                 <span className="hidden sm:inline">Post property — free</span>
               </Link>

@@ -11,10 +11,17 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { compareApi, shortlistApi } from "@/lib/api/endpoints";
-import type { CompareResponse, ListingCard } from "@/lib/api/types";
+import type { CompareResponse } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
-import { MAX_COMPARE, MIN_COMPARE, compareHref, compareIds, compareRows } from "@/lib/compare";
-import { formatBedrooms } from "@/lib/format";
+import {
+  MAX_COMPARE,
+  MIN_COMPARE,
+  compareHref,
+  compareIds,
+  compareRows,
+  compareShortName,
+} from "@/lib/compare";
+import { generatedHeadline } from "@/lib/listing-headline";
 import { listingPath } from "@/lib/seo/urls";
 import { useAsync } from "@/lib/use-async";
 import { cn } from "@/lib/utils";
@@ -111,7 +118,7 @@ function ShortlistPicker({
                   )
                 }
               />
-              {shortName(home)}
+              {compareShortName(home)}
             </label>
           );
         })}
@@ -123,13 +130,6 @@ function ShortlistPicker({
       )}
     </fieldset>
   );
-}
-
-function shortName(home: ListingCard): string {
-  const parts = [formatBedrooms(home.bedrooms), home.localityName].filter(
-    (part) => part && part !== "—",
-  );
-  return parts.length > 0 ? parts.join(" · ") : (home.title ?? "Home");
 }
 
 function CompareTable({ ids }: { ids: string[] }) {
@@ -188,7 +188,7 @@ function Table({ data }: { data: CompareResponse }) {
                   href={listingPath(listing)}
                   className="mt-2 line-clamp-2 block font-medium underline-offset-4 hover:underline"
                 >
-                  {listing.title ?? "Home"}
+                  {generatedHeadline(listing)}
                 </Link>
                 {!listing.available && (
                   <Badge variant="secondary" className="mt-1">

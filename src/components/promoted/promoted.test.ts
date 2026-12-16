@@ -19,6 +19,9 @@ vi.mock("@/components/listing/tracked-link", async () => {
 
 import { promotedItem } from "@/lib/placements/fixtures.test-helpers";
 
+import { readFileSync } from "node:fs";
+
+import { AboutPromotedListings } from "./about-promoted";
 import { PROMOTED_CHIP_COLORS, PROMOTED_EXPLANATION, PromotedChip } from "./promoted-chip";
 import { PromotedSlot, promotionAllowedOn } from "./promoted-slot";
 
@@ -55,6 +58,23 @@ describe("PromotedChip (PL-4)", () => {
     const markup = renderToStaticMarkup(createElement(PromotedChip));
     expect(markup).toContain(`bg-[${PROMOTED_CHIP_COLORS.background}]`);
     expect(markup).toContain("text-white");
+  });
+});
+
+describe("AboutPromotedListings (PL-4, W2-QA2-FE2-1)", () => {
+  it("is a real button named About promoted listings", () => {
+    const markup = renderToStaticMarkup(createElement(AboutPromotedListings));
+    expect(markup).toMatch(
+      /<button[^>]*>(?:(?!<\/button>)[\s\S])*About promoted listings<\/button>/,
+    );
+    expect(PROMOTED_EXPLANATION).toBe(
+      "Sellers pay to show this home here. It matches your search.",
+    );
+  });
+
+  it("is mounted once on the search page, whenever it shows promoted homes", () => {
+    const source = readFileSync("src/app/search/search-view.tsx", "utf8");
+    expect(source.match(/<AboutPromotedListings \/>/g)).toHaveLength(1);
   });
 });
 

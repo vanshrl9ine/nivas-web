@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Flag, MoreHorizontal, Phone } from "lucide-react";
 
+import { OpenLinkButton } from "@/components/contact/open-link-button";
 import { ReportListingDialog } from "@/components/report/report-listing-button";
 import { ShareButton } from "@/components/share/share-button";
 import { Button } from "@/components/ui/button";
@@ -119,12 +120,14 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
             <>
               {!phoneHidden &&
                 (revealed ? (
-                  <Button asChild className="h-11 px-3">
-                    <a href={`tel:${revealed.phone}`}>
-                      <Phone aria-hidden />
-                      Call
-                    </a>
-                  </Button>
+                  <OpenLinkButton
+                    action="call"
+                    url={`tel:${revealed.phone}`}
+                    className="h-11 px-3"
+                  >
+                    <Phone aria-hidden />
+                    Call
+                  </OpenLinkButton>
                 ) : (
                   <Button
                     type="button"

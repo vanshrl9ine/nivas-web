@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ImageOff, Phone, Search } from "lucide-react";
 
+import { OpenLinkButton } from "@/components/contact/open-link-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
@@ -72,12 +73,10 @@ export function MyEnquiriesList({ rows }: { rows: readonly EnquiryRow[] }) {
 
             <div className="flex flex-wrap items-center gap-2 pt-1">
               {row.phone && (
-                <Button asChild size="sm" variant="outline">
-                  <a href={`tel:${row.phone}`}>
-                    <Phone className="size-4" />
-                    {displayPhone(row.phone)}
-                  </a>
-                </Button>
+                <OpenLinkButton action="call" url={`tel:${row.phone}`} size="sm" variant="outline">
+                  <Phone className="size-4" />
+                  {displayPhone(row.phone)}
+                </OpenLinkButton>
               )}
               {row.href && (
                 <Button asChild size="sm" variant="ghost">

@@ -5,6 +5,7 @@
  */
 import type { MyEnquiry } from "@/lib/api/types";
 import { formatPrice } from "@/lib/format";
+import { redactContactDetails } from "@/lib/seo/redact";
 import { listingPath } from "@/lib/seo/urls";
 
 export const NO_LONGER_LISTED = "No longer listed";
@@ -29,7 +30,8 @@ export function enquiryRow(enquiry: MyEnquiry): EnquiryRow {
   const live = Boolean(listing?.live);
   return {
     id: enquiry.id,
-    title: listing?.title ?? "A listing that has been removed",
+    // The seller's title, scrubbed: an enquiry is not a reveal (DEC-01).
+    title: listing ? redactContactDetails(listing.title) : "A listing that has been removed",
     href: listing && live ? listingPath(listing) : null,
     place: listing ? [listing.localityName, listing.city].filter(Boolean).join(", ") || null : null,
     price: listing ? formatPrice(listing.price) : null,

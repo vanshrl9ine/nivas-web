@@ -7,7 +7,7 @@
  * `process.env.NEXT_PUBLIC_PAID_PLANS` is written out in full so Next inlines
  * it at build time; the same truthy spellings as the security headers.
  */
-import { isFlagOn } from "@/lib/security/headers";
+import { isFlagOn } from "@/lib/flags";
 
 export function paidPlansEnabled(value: string | undefined = process.env.NEXT_PUBLIC_PAID_PLANS) {
   return isFlagOn(value);

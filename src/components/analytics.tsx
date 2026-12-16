@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 
@@ -8,6 +9,14 @@ import { Button } from "@/components/ui/button";
 import { ANALYTICS_DEBUG, GA_MEASUREMENT_ID, pageView, setAnalyticsConsent } from "@/lib/analytics";
 
 const CONSENT_KEY = "nivas.analytics.consent";
+
+/** The window event the footer's "Cookie settings" sends to reopen the banner. */
+export const COOKIE_SETTINGS_EVENT = "nivas:cookie-settings";
+
+/** Reopens the cookie banner so the visitor can change their answer (FE2-09). */
+export function openCookieSettings(): void {
+  window.dispatchEvent(new Event(COOKIE_SETTINGS_EVENT));
+}
 
 /**
  * Loads GA4 after hydration, with Consent Mode v2 defaulting to denied.
@@ -86,6 +95,9 @@ function ConsentBanner() {
     } catch {
       setAnswered(true);
     }
+    const reopen = () => setAnswered(false);
+    window.addEventListener(COOKIE_SETTINGS_EVENT, reopen);
+    return () => window.removeEventListener(COOKIE_SETTINGS_EVENT, reopen);
   }, []);
 
   if (answered) return null;
@@ -109,7 +121,10 @@ function ConsentBanner() {
     >
       <p className="flex-1 text-sm text-muted-foreground">
         We use analytics cookies to learn which features help people find homes. No ads, and nothing
-        that identifies you to anyone else.
+        that identifies you to anyone else.{" "}
+        <Link href="/cookies" className="underline underline-offset-4">
+          Cookie policy
+        </Link>
       </p>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={() => answer(false)}>

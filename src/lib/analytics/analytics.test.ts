@@ -390,8 +390,9 @@ describe("builders", () => {
       locality: "Koramangala",
       bedrooms: 2,
       price: 42000,
-      is_verified: true,
     });
+    // No listing is "verified" any more (DEC-05), so no such param (W1-FE2-8).
+    expect(listingParams({ id: "p1", verified: true })).not.toHaveProperty("is_verified");
   });
 
   it("reads the locality from a listing detail", () => {

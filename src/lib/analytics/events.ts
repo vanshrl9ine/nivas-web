@@ -34,7 +34,9 @@ export type ItemListName =
   | "trending"
   | "recent"
   | "my_enquiries"
-  | "nearby_localities";
+  | "nearby_localities"
+  /** The sponsored home under an in-app alert (F-07). */
+  | "alert_inapp";
 
 /** Why a one-time code was sent. */
 export type OtpPurpose = "sign_in" | "verify_phone" | "lead_contact";
@@ -79,7 +81,6 @@ export interface ListingParams {
   bedrooms?: number;
   /** Rupees: the asking rent or sale price. */
   price?: number;
-  is_verified?: boolean;
 }
 
 /** A GA4 ecommerce item. Plans and boosts are the only things sold. */

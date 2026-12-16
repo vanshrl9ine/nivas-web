@@ -211,7 +211,6 @@ export function listingParams(listing: ListingLike): ListingParams {
     locality: listing.localityName ?? listing.locality?.name ?? undefined,
     bedrooms: listing.bedrooms ?? undefined,
     price: listing.price ?? undefined,
-    is_verified: listing.verified ?? undefined,
   };
 }
 

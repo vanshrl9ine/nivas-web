@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, MapPin, Navigation, SearchIcon, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
 import { Pager } from "@/components/pager";
+import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { SaveSearchDialog } from "@/components/search/save-search-dialog";
 import { SearchFilters } from "@/components/search/search-filters";
@@ -33,7 +34,9 @@ import {
   describeSearch,
   SORT_LABELS,
 } from "@/lib/search-params";
-import { listingParams, searchParams as searchEventParams, track } from "@/lib/analytics";
+import { searchParams as searchEventParams, track } from "@/lib/analytics";
+import { normalisePromoted } from "@/lib/placements/normalise";
+import { layoutSearchPromoted, searchPromotedParams } from "@/lib/placements/search-layout";
 import { useAsync } from "@/lib/use-async";
 
 /** Bengaluru, used as the origin for the "near me" demo when geolocation is denied. */
@@ -68,10 +71,28 @@ export function SearchView() {
     [criteria, applyCriteria],
   );
 
-  const { data, error, loading } = useAsync(
-    () => searchApi.search({ ...criteria, size: criteria.size ?? 24 }),
-    [searchParams.toString()],
-  );
+  // Organic results and the paid placements for the same query arrive
+  // together, so promoted cards and the spotlight column never push results
+  // that are already on screen (CLS). Promotion fails open: a slow or failed
+  // serve call (2 s cap) just means no promoted cards.
+  const {
+    data: loaded,
+    error,
+    loading,
+  } = useAsync(async () => {
+    const promotedParams = searchPromotedParams(criteria);
+    const [search, promoted] = await Promise.all([
+      searchApi.search({ ...criteria, size: criteria.size ?? 24 }),
+      promotedParams
+        ? searchApi
+            .promoted(promotedParams)
+            .then((raw) => normalisePromoted(raw, criteria.listingType ?? null))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    return { search, promoted };
+  }, [searchParams.toString()]);
+  const data = loaded?.search ?? null;
 
   const submitQuery = (event: React.FormEvent) => {
     event.preventDefault();
@@ -128,6 +149,15 @@ export function SearchView() {
   const pastTheEnd =
     results !== undefined && results.content.length === 0 && results.totalElements > 0;
 
+  const promoted = layoutSearchPromoted(loaded?.promoted ?? null, results?.content.length ?? 0);
+  const firstPage = (results?.page ?? 0) === 0;
+  const pageHref = (page: number) => {
+    // `page` is 1-based here; page 1 is the clean URL.
+    const query = criteriaToSearchParams({ ...criteria, page: page > 1 ? page - 1 : undefined });
+    const text = query.toString();
+    return text ? `/search?${text}` : "/search";
+  };
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
       <h1 className="mb-4 text-xl font-semibold">{describeSearch(criteria, formatPrice)}</h1>
@@ -152,12 +182,17 @@ export function SearchView() {
         </Button>
       </form>
 
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+      <div
+        className={`grid gap-6 ${
+          // The spotlight column exists only once the serve answer says there is a spotlight.
+          promoted.spotlight ? "lg:grid-cols-[240px_1fr_280px]" : "lg:grid-cols-[260px_1fr]"
+        }`}
+      >
         <aside className="hidden lg:block">
           <div className="sticky top-20">{filterPanel("filters")}</div>
         </aside>
 
-        <div className="min-w-0">
+        <div className="@container min-w-0">
           {/* Result header */}
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <Sheet>
@@ -260,27 +295,67 @@ export function SearchView() {
             </ResultGrid>
           ) : results && results.content.length > 0 ? (
             <>
+              {(promoted.above.length > 0 || promoted.third) && (
+                <section aria-label="Promoted homes" className="mb-4">
+                  <ResultGrid>
+                    {promoted.above.map((item) => (
+                      <PromotedSlot
+                        key={item.impressionToken}
+                        item={item}
+                        position={item.position}
+                        listName="search_results"
+                      />
+                    ))}
+                    {promoted.third && (
+                      <div className="hidden md:block">
+                        <PromotedSlot
+                          item={promoted.third}
+                          position={promoted.third.position}
+                          listName="search_results"
+                        />
+                      </div>
+                    )}
+                  </ResultGrid>
+                </section>
+              )}
+
               <ResultGrid>
                 {results.content.map((property, index) => (
-                  <PropertyCard
-                    key={property.id}
-                    property={property}
-                    onSelect={() =>
-                      track("select_item", {
-                        ...listingParams(property),
-                        item_list_name: "search_results",
-                        index: results.page * results.size + index,
-                      })
-                    }
-                  />
+                  <Fragment key={property.id}>
+                    <PropertyCard
+                      summary={property}
+                      position={results.page * results.size + index}
+                      listName="search_results"
+                      priority={firstPage && index < 2 && promoted.above.length === 0}
+                    />
+                    {promoted.third && index + 1 === promoted.thirdAfter && (
+                      <div className="md:hidden">
+                        <PromotedSlot
+                          item={promoted.third}
+                          position={promoted.third.position}
+                          listName="search_results"
+                        />
+                      </div>
+                    )}
+                    {promoted.spotlight && index + 1 === promoted.spotlightAfter && (
+                      <div className="lg:hidden">
+                        <PromotedSlot
+                          item={promoted.spotlight}
+                          position={promoted.spotlight.position}
+                          listName="search_results"
+                          variant="spotlight"
+                        />
+                      </div>
+                    )}
+                  </Fragment>
                 ))}
               </ResultGrid>
 
               <Pager
                 className="mt-8"
-                page={results.page}
-                totalPages={results.totalPages}
-                onPage={(page) => applyCriteria({ ...criteria, page })}
+                page={results.page + 1}
+                total={results.totalPages}
+                hrefFor={pageHref}
               />
             </>
           ) : pastTheEnd ? (
@@ -318,11 +393,26 @@ export function SearchView() {
             )
           )}
         </div>
+
+        {promoted.spotlight && (
+          <aside aria-label="Promoted home" className="hidden lg:block">
+            <div className="sticky top-20">
+              <PromotedSlot
+                item={promoted.spotlight}
+                position={promoted.spotlight.position}
+                listName="search_results"
+                variant="spotlight"
+              />
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );
 }
 
 function ResultGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
+  // Sized by the results column, not the window, so the spotlight column
+  // narrows the grid instead of squeezing three cards into it.
+  return <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">{children}</div>;
 }

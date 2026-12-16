@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Download, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
 import { toast } from "sonner";
 
+import { OpenLinkButton } from "@/components/contact/open-link-button";
 import { FilterTabs } from "@/components/filter-tabs";
 import { FollowUpPopover } from "@/components/leads/follow-up-popover";
 import { LeadNotes } from "@/components/leads/lead-notes";
@@ -207,6 +208,7 @@ function LeadCard({
   onChanged: () => void;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const whatsapp = whatsappLink(lead.phone);
 
   return (
     <Card>
@@ -258,30 +260,31 @@ function LeadCard({
         {lead.message && <p className="rounded-md bg-muted/50 p-3 text-sm">{lead.message}</p>}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          <a
-            href={`mailto:${lead.email}`}
-            className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+          <OpenLinkButton
+            url={`mailto:${lead.email}`}
+            variant="link"
+            className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
           >
             <Mail className="size-3.5" />
             {lead.email}
-          </a>
-          <a
-            href={`tel:${lead.phone}`}
-            className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+          </OpenLinkButton>
+          <OpenLinkButton
+            url={`tel:${lead.phone}`}
+            variant="link"
+            className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
           >
             <Phone className="size-3.5" />
             {lead.phone}
-          </a>
-          {whatsappLink(lead.phone) && (
-            <a
-              href={whatsappLink(lead.phone)!}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+          </OpenLinkButton>
+          {whatsapp && (
+            <OpenLinkButton
+              url={whatsapp}
+              variant="link"
+              className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
             >
               <MessageCircle className="size-3.5" />
               WhatsApp
-            </a>
+            </OpenLinkButton>
           )}
           <span className="text-xs text-muted-foreground">
             {lead.firstRespondedAt

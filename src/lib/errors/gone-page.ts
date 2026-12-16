@@ -7,10 +7,7 @@
  * FE2-02 brands it and links the locality landing through fe1's URL module.
  */
 
-import type { ListingGoneResponse } from "@/lib/api/types";
-
-/** The 410 body from `GET /seo/listings/{ref}` (§3.2). */
-export type GoneInfo = ListingGoneResponse;
+import type { GoneInfo } from "@/lib/api/types-seo";
 
 const ESCAPES: Record<string, string> = {
   "&": "&amp;",

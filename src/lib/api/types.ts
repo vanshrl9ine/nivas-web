@@ -5,7 +5,46 @@
  * /v3/api-docs, so these could be generated — but that couples the frontend build
  * to a running backend, and the surface is small enough that drift is caught the
  * first time a page renders. If this grew, generation would be the right call.
+ *
+ * Shapes the server pages read too (the SEO detail and seller, card summary
+ * fields, promoted serve items, relaxations, the map, places) are defined once
+ * in `types-seo.ts` (fe1) and used or re-exported here, so the two never drift.
  */
+
+import type {
+  AddressVisibility,
+  ContactPreference,
+  PromotedSurface,
+  PropertySummarySeoFields,
+  SellerType,
+  SeoSeller,
+  ServableSurface,
+} from "./types-seo";
+
+export {
+  ADDRESS_VISIBILITIES,
+  CONTACT_PREFERENCES,
+  PROMOTED_SURFACES,
+  SELLER_TYPES,
+} from "./types-seo";
+export type {
+  AddressVisibility,
+  ContactPreference,
+  GoneInfo,
+  MapCluster,
+  MapPin,
+  MapResponse,
+  PlaceCity,
+  PromotedServeItem,
+  PromotedServeResponse,
+  PromotedSurface,
+  PromotionInfo,
+  Relaxations,
+  SellerType,
+  SeoListingDetail,
+  SeoSeller,
+  ServableSurface,
+} from "./types-seo";
 
 // -- enums (mirror the Java enums exactly; the API sends the constant name) ---
 
@@ -91,18 +130,6 @@ export type AlertFrequency = (typeof ALERT_FREQUENCIES)[number];
  */
 export const SAVED_SEARCH_FREQUENCIES = ["INSTANT", "DAILY", "WEEKLY", "OFF"] as const;
 export type SavedSearchFrequency = (typeof SAVED_SEARCH_FREQUENCIES)[number];
-
-/** Who is selling: an owner, or an agent or broker (from the account's role). */
-export const SELLER_TYPES = ["OWNER", "AGENT"] as const;
-export type SellerType = (typeof SELLER_TYPES)[number];
-
-/** Whether the street address is public, or shown only in a contact reveal (F-27). */
-export const ADDRESS_VISIBILITIES = ["PUBLIC", "PRIVATE"] as const;
-export type AddressVisibility = (typeof ADDRESS_VISIBILITIES)[number];
-
-/** ENQUIRY_ONLY sellers never have their number revealed (F-46). */
-export const CONTACT_PREFERENCES = ["PHONE_AND_ENQUIRY", "ENQUIRY_ONLY"] as const;
-export type ContactPreference = (typeof CONTACT_PREFERENCES)[number];
 
 export const SORT_OPTIONS = [
   "RELEVANCE",
@@ -241,21 +268,7 @@ export interface SentEnquiry {
   createdAt: string;
 }
 
-/**
- * The seller as the public sees them (§3.2): no id, phone or email, ever.
- * Agency and RERA fields are set only for agents.
- */
-export interface PublicSeller {
-  /** First name and last initial ("Priya S."), or "Owner"/"Agent". */
-  displayName: string;
-  type: SellerType;
-  phoneVerified: boolean;
-  agencyName: string | null;
-  reraNumber: string | null;
-  reraState: string | null;
-}
-
-/** @deprecated Removed from public payloads by BE1-05; use `PublicSeller`. */
+/** @deprecated Removed from public payloads by BE1-05; use `SeoSeller`. */
 export interface OwnerResponse {
   id: string;
   fullName: string | null;
@@ -305,7 +318,8 @@ export interface PropertyDetailResponse {
   viewCount: number;
   amenities: Amenity[];
   images: ImageResponse[];
-  seller: PublicSeller;
+  /** The public face of the seller: no id, phone or email. */
+  seller: SeoSeller;
   /** PRIVATE: `addressLine` is null and coordinates are rounded (F-27). */
   addressVisibility?: AddressVisibility;
   contactPreference?: ContactPreference;
@@ -436,23 +450,6 @@ export interface PublishWarning {
   median?: number;
 }
 
-/**
- * The 410 body for a listing that was published and is now closed (§3.2).
- * Also `GoneInfo`, what the gone page is rendered from. No seller data.
- */
-export interface ListingGoneResponse {
-  code: "listing_gone";
-  ref: string;
-  slug: string;
-  status: Extract<PropertyStatus, "SOLD" | "RENTED" | "ARCHIVED" | "EXPIRED">;
-  closedAt: string | null;
-  citySlug: string;
-  localityUrlSlug: string | null;
-  listingType: ListingType;
-  propertyType: PropertyType;
-  bedrooms: number | null;
-}
-
 /** GET /properties/{id}/viewer: is the signed-in user this listing's seller? */
 export interface ViewerResponse {
   own: boolean;
@@ -460,16 +457,12 @@ export interface ViewerResponse {
 
 // -- search ------------------------------------------------------------------
 
-export interface PropertySummary {
+/**
+ * A listing as a card. The identity and URL fields (ref, slug, city and
+ * locality slugs, seller type) come from `PropertySummarySeoFields`.
+ */
+export interface PropertySummary extends PropertySummarySeoFields {
   id: string;
-  ref: string;
-  slug: string;
-  citySlug: string;
-  /** Global locality slug ("bengaluru-koramangala"). */
-  localitySlug: string | null;
-  /** The locality's URL part ("koramangala"). */
-  localityUrlSlug: string | null;
-  sellerType: SellerType;
   title: string;
   listingType: ListingType;
   propertyType: PropertyType;
@@ -494,8 +487,6 @@ export interface PropertySummary {
   /** Only present when the search supplied a point and sorted by distance. */
   distanceKm: number | null;
   score: number | null;
-  /** Only on paid items of the home pages (§3.4). */
-  promotion?: PromotionInfo;
 }
 
 export interface FacetBucket {
@@ -763,7 +754,7 @@ export interface PackageResponse {
   // §3.14 additions (BE2-14, BE2-20).
   /** Rupees. */
   price?: number;
-  surfaces?: PlacementSurface[];
+  surfaces?: PromotedSurface[];
   /** With `listingId`: whether that listing can take this package. */
   eligible?: boolean;
   ineligibleReason?: PackageIneligibleReason | null;
@@ -773,7 +764,7 @@ export interface PackageResponse {
 export type PackageIneligibleReason = "listing_not_active" | "not_your_listing" | "sold_out";
 
 export interface PackagePreview {
-  surface: PlacementSurface;
+  surface: PromotedSurface;
   scopeKey: string;
   scopeName: string;
   capacity: number;
@@ -950,18 +941,7 @@ export interface HomePageResponse {
   sections: HomeSection[];
 }
 
-// -- places (§3.1) ------------------------------------------------------------
-
-export interface CityResponse {
-  slug: string;
-  name: string;
-  state: string;
-  latitude: number;
-  longitude: number;
-  active: boolean;
-  /** First three digits of the city's pincodes; empty until BE1-17. */
-  pincodePrefixes: string[];
-}
+// -- places (§3.1; cities are `PlaceCity`) ------------------------------------
 
 /** GET /localities/suggest (BE1-17); latitude and longitude are the centroid. */
 export interface LocalitySuggestion {
@@ -1073,58 +1053,9 @@ export interface SellerTypeChangeRequest {
 
 // -- promoted placements (§3.10, §3.11) ---------------------------------------
 
-/** Every placement surface the monetization catalogue knows. */
-export const PLACEMENT_SURFACES = [
-  "SEARCH_TOP",
-  "LOCALITY_TOP",
-  "SEARCH_SIDEBAR",
-  "SIMILAR_RAIL",
-  "ALERT_EMAIL",
-  "CITY_HOME_HERO",
-  "CITY_HOME_FEATURED",
-  "NATIONAL_HOME_HERO",
-] as const;
-export type PlacementSurface = (typeof PLACEMENT_SURFACES)[number];
-
-/** The surfaces `GET /search/promoted` serves. */
-export const SERVABLE_SURFACES = [
-  "SEARCH_TOP",
-  "LOCALITY_TOP",
-  "SEARCH_SIDEBAR",
-  "SIMILAR_RAIL",
-] as const satisfies readonly PlacementSurface[];
-export type ServableSurface = (typeof SERVABLE_SURFACES)[number];
-
-/** What makes a card a paid placement, and the signed token that counts it. */
-export interface PromotionInfo {
-  surface: PlacementSurface;
-  /** 1-based, in the order the slot shows it. */
-  position: number;
-  /** `{surface_lower}_{position}`, e.g. "search_top_1". */
-  creativeSlot: string;
-  placementId: string;
-  impressionToken: string;
-}
-
-/** One promoted card from the serve API. */
-export interface PromotedItem extends PromotionInfo {
-  listing: PropertySummary;
-}
-
-/** GET /search/promoted. Empty arrays when nothing matches or serving fails open. */
-export interface PromotedResponse {
-  context: {
-    citySlug: string | null;
-    localitySlug: string | null;
-    listingType: ListingType | null;
-  };
-  top: PromotedItem[];
-  sidebar: PromotedItem[];
-  rail: PromotedItem[];
-}
-
 /**
- * The serve query: every search parameter (same validation), the surfaces
+ * The query for `GET /search/promoted` (§3.10; the items and response are
+ * `PromotedServeItem` and `PromotedServeResponse`): every search parameter (same validation), the surfaces
  * wanted, and for SIMILAR_RAIL the listing being viewed. Sort and paging are
  * ignored by the server.
  */
@@ -1145,29 +1076,7 @@ export interface PromotionEventsRequest {
 
 // -- search discovery (§3.12) -------------------------------------------------
 
-export interface SearchRelaxations {
-  total: number;
-  removeFilters: { param: string; label: string; count: number }[];
-  widenBudget: { maxPrice: number; count: number } | null;
-  nearbyLocalities: { slug: string; urlSlug: string; name: string; count: number }[];
-}
-
-export interface MapPin {
-  id: string;
-  ref: string;
-  slug: string;
-  lat: number;
-  lon: number;
-  price: number;
-  bedrooms: number | null;
-  listingType: ListingType;
-}
-
-/** Clusters above 200 results or below zoom 13, pins otherwise. */
-export type SearchMapResponse =
-  | { total: number; clusters: { lat: number; lon: number; count: number }[]; pins?: never }
-  | { total: number; pins: MapPin[]; clusters?: never };
-
+/** `GET /search/map`; the answer is `MapResponse`. Relaxations are `Relaxations`. */
 export interface MapQuery extends Omit<SearchCriteria, "sort" | "page" | "size"> {
   /** `minLon,minLat,maxLon,maxLat`. */
   bbox: string;
@@ -1297,7 +1206,7 @@ export type PlacementStatus = "LIVE" | "ENDED" | "RELEASED" | "MOVED";
 
 export interface OrderPlacement {
   placementId: string;
-  surface: PlacementSurface;
+  surface: PromotedSurface;
   scopeKey: string;
   scopeName: string;
   startsOn: string;

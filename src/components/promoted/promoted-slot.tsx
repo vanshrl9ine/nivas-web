@@ -1,12 +1,12 @@
 "use client";
 
-import type { PromotedItem } from "@/lib/api/types";
+import type { PromotedServeItem } from "@/lib/api/types-seo";
 
 export type PromotedSlotVariant = "card" | "spotlight" | "rail";
 
 export interface PromotedSlotProps {
   /** One item from the serve API (§3.10), or a home-page item's promotion with its listing. */
-  item: PromotedItem;
+  item: PromotedServeItem;
   /** 1-based place among the promoted cards on the page. */
   position: number;
   /** The list this slot sits in, for analytics ("search_results", "similar_homes", ...). */

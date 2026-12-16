@@ -12,27 +12,10 @@ import { PromotedChip, PROMOTED_EXPLANATION } from "@/components/promoted/promot
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { ReportListingButton } from "@/components/report/report-listing-button";
 import { SiteFooter } from "@/components/site-footer";
-import type { PromotedItem, PublicSeller } from "@/lib/api/types";
+import type { PromotedServeItem, SeoListingDetail, SeoSeller } from "@/lib/api/types-seo";
 import { securityHeaders, type Header } from "@/lib/security/headers";
 
-/** A slice of the SEO detail (§3.2), as the detail page passes it. */
-const detail = {
-  id: "19574e64-c30e-413e-8464-0b9e785fc5af",
-  ref: "k7m2x9qa",
-  slug: "3-bhk-independent-house-for-sale-in-koramangala-bengaluru",
-  status: "ACTIVE" as const,
-  listingType: "SALE" as const,
-  propertyType: "INDEPENDENT_HOUSE" as const,
-  title: "Sunlit 3 BHK near the metro in Koramangala",
-  price: 15400000,
-  bedrooms: 3,
-  city: { slug: "bengaluru", name: "Bengaluru", state: "Karnataka" },
-  locality: { slug: "bengaluru-koramangala", urlSlug: "koramangala", name: "Koramangala" },
-  contactPreference: "PHONE_AND_ENQUIRY" as const,
-  pincode: "560034",
-};
-
-const seller: PublicSeller = {
+const seller: SeoSeller = {
   displayName: "Priya S.",
   type: "OWNER",
   phoneVerified: false,
@@ -41,7 +24,52 @@ const seller: PublicSeller = {
   reraState: null,
 };
 
-const item: PromotedItem = {
+/** The SEO detail (§3.2) as fe1's listing page passes it. */
+const detail: SeoListingDetail = {
+  id: "19574e64-c30e-413e-8464-0b9e785fc5af",
+  ref: "k7m2x9qa",
+  slug: "3-bhk-independent-house-for-sale-in-koramangala-bengaluru",
+  status: "ACTIVE",
+  listingType: "SALE",
+  propertyType: "INDEPENDENT_HOUSE",
+  title: "Sunlit 3 BHK near the metro in Koramangala",
+  description: null,
+  price: 15400000,
+  pricePerSqft: 11719.94,
+  maintenanceMonthly: null,
+  securityDeposit: null,
+  priceNegotiable: false,
+  availableFrom: "2027-01-01",
+  bedrooms: 3,
+  bathrooms: 3,
+  balconies: 1,
+  furnishing: "SEMI_FURNISHED",
+  carpetAreaSqft: 1314,
+  builtUpAreaSqft: 1500,
+  floorNumber: 1,
+  totalFloors: 2,
+  ageYears: 5,
+  facing: "EAST",
+  possessionStatus: "READY_TO_MOVE",
+  tenantPreference: null,
+  reraId: null,
+  city: { slug: "bengaluru", name: "Bengaluru", state: "Karnataka" },
+  locality: { slug: "bengaluru-koramangala", urlSlug: "koramangala", name: "Koramangala" },
+  addressVisibility: "PRIVATE",
+  addressLine: null,
+  pincode: "560034",
+  latitude: 12.94,
+  longitude: 77.63,
+  amenities: ["LIFT", "PARKING"],
+  images: [],
+  seller,
+  contactPreference: "PHONE_AND_ENQUIRY",
+  publishedAt: "2026-12-10T09:00:00Z",
+  updatedAt: "2026-12-16T14:06:43Z",
+  expiresAt: "2027-03-10T09:00:00Z",
+};
+
+const item: PromotedServeItem = {
   surface: "SEARCH_TOP",
   position: 1,
   creativeSlot: "search_top_1",
@@ -96,7 +124,7 @@ describe("shared contracts other lanes mount", () => {
 
   it("takes the detail page's listing and seller, and never prints a phone number", () => {
     const markup =
-      html(createElement(ContactCard, { listing: detail, seller })) +
+      html(createElement(ContactCard, { listing: detail, seller: detail.seller })) +
       html(createElement(StickyContactBar, { listing: detail })) +
       html(createElement(ReportListingButton, { listingId: detail.id }));
     expect(markup).not.toMatch(PHONE);

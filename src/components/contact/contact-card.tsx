@@ -1,12 +1,12 @@
 "use client";
 
-import type { PublicSeller } from "@/lib/api/types";
+import type { SeoSeller } from "@/lib/api/types-seo";
 
 import type { ContactListing } from "./contact-listing";
 
 export interface ContactCardProps {
   listing: ContactListing;
-  seller: PublicSeller;
+  seller: SeoSeller;
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { PromotedItem } from "@/lib/api/types";
+import type { PromotedServeItem } from "@/lib/api/types-seo";
 
 export interface PromotionTracking {
   /** Attach to the slot's outer element: impressions are measured on it. */
@@ -19,7 +19,10 @@ const NO_TRACKING: PromotionTracking = { ref: () => {}, onClick: () => {} };
  *
  * Wave-0 stub with the final signature: tracks nothing yet.
  */
-export function usePromotionTracking(item: PromotedItem, position: number): PromotionTracking {
+export function usePromotionTracking(
+  item: PromotedServeItem,
+  position: number,
+): PromotionTracking {
   void item;
   void position;
   return NO_TRACKING;

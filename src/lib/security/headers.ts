@@ -7,11 +7,10 @@
  * deltas (media upload origin; Razorpay hosts only when NEXT_PUBLIC_PAID_PLANS
  * is on; the map tile host only when NEXT_PUBLIC_MAP_TILES_URL is set).
  *
- * next.config.ts imports this file directly, and on Node 22.18+ Next loads
- * that config with Node's own TypeScript type stripping. So this file stays
- * import-free and strip-only (no enums, namespaces or parameter properties),
- * and the config imports it with its extension:
- *   import { securityHeaders } from "./src/lib/security/headers.ts";
+ * next.config.ts imports this file directly by a relative path, outside
+ * Next's bundler, so it stays free of path aliases and of any import at all,
+ * and uses only TypeScript that type stripping can remove (no enums,
+ * namespaces or parameter properties).
  */
 
 /** A response header, in the shape next.config.ts `headers()` takes. */

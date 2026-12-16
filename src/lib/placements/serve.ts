@@ -1,6 +1,7 @@
 import "server-only";
 
-import type { PromotedParams, PromotedResponse } from "@/lib/api/types";
+import type { PromotedParams } from "@/lib/api/types";
+import type { PromotedServeResponse } from "@/lib/api/types-seo";
 
 import { emptyPromoted } from "./empty";
 
@@ -12,6 +13,6 @@ import { emptyPromoted } from "./empty";
  *
  * Wave-0 stub with the final signature: always empty until FE2-05.
  */
-export async function getPromoted(params: PromotedParams): Promise<PromotedResponse> {
+export async function getPromoted(params: PromotedParams): Promise<PromotedServeResponse> {
   return emptyPromoted(params.listingType ?? null);
 }

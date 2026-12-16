@@ -4,7 +4,6 @@ import type {
   ChangePasswordRequest,
   CheckoutRequest,
   CheckoutResponse,
-  CityResponse,
   ConfirmPaymentRequest,
   ContactRevealRequest,
   ContactRevealResponse,
@@ -51,7 +50,6 @@ import type {
   PropertyStatus,
   PropertySummary,
   PromotedParams,
-  PromotedResponse,
   PromotionEventsRequest,
   RegisterRequest,
   ReportListingRequest,
@@ -60,9 +58,7 @@ import type {
   SavedSearchResponse,
   SentEnquiry,
   SearchCriteria,
-  SearchMapResponse,
   SearchResponse,
-  SearchRelaxations,
   SellerTypeChangeRequest,
   StatusChangeRequest,
   TakedownRequest,
@@ -78,6 +74,12 @@ import type {
   UpsertSavedSearchRequest,
   UserResponse,
 } from "./types";
+import type {
+  MapResponse,
+  PlaceCity,
+  PromotedServeResponse,
+  Relaxations,
+} from "./types-seo";
 
 /** One function per endpoint, so no component ever builds a URL by hand. */
 
@@ -165,7 +167,7 @@ export const authApi = {
 
 export const placesApi = {
   /** Active cities, sorted by name, with their pincode prefixes. */
-  cities: () => apiFetch<CityResponse[]>("/api/v1/places/cities", { anonymous: true }),
+  cities: () => apiFetch<PlaceCity[]>("/api/v1/places/cities", { anonymous: true }),
 };
 
 export const searchApi = {
@@ -188,20 +190,20 @@ export const searchApi = {
    * and callers render nothing on failure.
    */
   promoted: (params: PromotedParams) =>
-    apiFetch<PromotedResponse>(
+    apiFetch<PromotedServeResponse>(
       `/api/v1/search/promoted?${toQueryString({ ...params, surfaces: params.surfaces.join(",") })}`,
       { anonymous: true, signal: AbortSignal.timeout(2000) },
     ),
 
   /** Ways to widen a search with few or no results (F-18). */
   relaxations: (criteria: SearchCriteria) =>
-    apiFetch<SearchRelaxations>(`/api/v1/search/relaxations?${toQueryString({ ...criteria })}`, {
+    apiFetch<Relaxations>(`/api/v1/search/relaxations?${toQueryString({ ...criteria })}`, {
       anonymous: true,
     }),
 
   /** Clusters or pins for the visible map area (F-37). */
   map: (query: MapQuery) =>
-    apiFetch<SearchMapResponse>(`/api/v1/search/map?${toQueryString({ ...query })}`, {
+    apiFetch<MapResponse>(`/api/v1/search/map?${toQueryString({ ...query })}`, {
       anonymous: true,
     }),
 };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { renderGonePage, type GoneInfo } from "@/lib/errors/gone-page";
+import type { GoneInfo } from "@/lib/api/types-seo";
+import { renderGonePage } from "@/lib/errors/gone-page";
 
 const rented: GoneInfo = {
   code: "listing_gone",

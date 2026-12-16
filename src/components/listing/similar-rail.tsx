@@ -3,7 +3,7 @@ import Link from "next/link";
 import { AboutPromotedListings } from "@/components/promoted/about-promoted";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
-import type { ListingItem } from "@/lib/analytics";
+import type { ItemListName, ListingItem } from "@/lib/analytics";
 import type { PromotedServeItem, SeoListingDetail, SeoPropertySummary } from "@/lib/api/types-seo";
 import { getPromoted } from "@/lib/placements/serve";
 import { landingPath, cityPath, localityPath } from "@/lib/seo/urls";
@@ -14,7 +14,7 @@ import { promotedItemProps } from "./island-props";
 import { ListViewTracker } from "./list-view-tracker";
 import { railItems } from "./similar-items";
 
-const LIST_NAME = "similar_homes";
+const LIST_NAME: ItemListName = "similar_homes";
 
 type RailListing = Pick<SeoListingDetail, "id" | "propertyType" | "listingType" | "city" | "locality">;
 

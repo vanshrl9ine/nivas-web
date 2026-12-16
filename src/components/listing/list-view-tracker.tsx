@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-import { track, type ListingItem } from "@/lib/analytics";
+import { track, type ItemListName, type ListingItem } from "@/lib/analytics";
 
 /**
  * Reports `view_item_list` once, when the list first scrolls into view. The
@@ -14,7 +14,7 @@ export function ListViewTracker({
   items,
   children,
 }: {
-  listName: string;
+  listName: ItemListName;
   items: ListingItem[];
   children: ReactNode;
 }) {

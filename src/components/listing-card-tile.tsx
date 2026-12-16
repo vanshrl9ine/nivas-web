@@ -39,7 +39,8 @@ export function ListingCardTile({
           <img
             src={listing.coverImageUrl}
             alt={listing.title ?? ""}
-            className="size-full object-cover"
+            // A gone home is dimmed by its photo only, so the text keeps full contrast.
+            className={cn("size-full object-cover", !listing.available && "opacity-60 grayscale")}
             loading="lazy"
           />
         ) : (
@@ -84,7 +85,7 @@ export function ListingCardTile({
   );
 
   return (
-    <Card className={cn("overflow-hidden py-0", !listing.available && "opacity-70")}>
+    <Card className="overflow-hidden py-0">
       {/* Only a live listing has a public page to go to; the rest would 404. */}
       {listing.available ? (
         <Link

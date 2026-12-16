@@ -4,6 +4,7 @@ import type {
   ChangePasswordRequest,
   CheckoutRequest,
   CheckoutResponse,
+  CompareResponse,
   ConfirmPaymentRequest,
   ContactRevealRequest,
   ContactRevealResponse,
@@ -625,6 +626,14 @@ export const adminApi = {
 
   cancelPlacement: (placementId: string) =>
     apiFetch<void>(`/api/v1/admin/placements/${placementId}/cancel`, { method: "POST" }),
+};
+
+export const compareApi = {
+  /** 2 to 4 listing ids or refs; `400 invalid_parameter` otherwise. Public. */
+  compare: (ids: readonly string[]) =>
+    apiFetch<CompareResponse>(`/api/v1/compare?ids=${ids.map(encodeURIComponent).join(",")}`, {
+      anonymous: true,
+    }),
 };
 
 export const shortlistApi = {

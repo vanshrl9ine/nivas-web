@@ -265,7 +265,7 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
         {/* Contact */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
-          <Card>
+          <Card id="contact" className="scroll-mt-20">
             <CardHeader>
               <CardTitle className="text-base">Contact the owner</CardTitle>
             </CardHeader>

@@ -5,6 +5,7 @@ import {
   listingParams,
   pendingOrders,
   planItem,
+  promotionParams,
   resetIdentity,
   searchParams,
   track,
@@ -229,5 +230,57 @@ describe("isNewAccount", () => {
 
   it("treats an unknown creation time as a sign-in", () => {
     expect(isNewAccount({ ...user, createdAt: null }, now)).toBe(false);
+  });
+});
+
+describe("promotionParams", () => {
+  const listing = (id: string) => ({ id, title: `Home ${id}`, propertyType: "APARTMENT", price: 1000 });
+
+  it("names the slot the takeover was sold as", () => {
+    const params = promotionParams(
+      { id: "takeover", title: "Featured in Mumbai", listings: [listing("a")] },
+      "Mumbai",
+    );
+    expect(params).toMatchObject({
+      promotion_id: "city_home_hero",
+      promotion_name: "Featured in Mumbai",
+      creative_slot: "takeover",
+      location_id: "mumbai",
+    });
+    expect(params.items).toEqual([
+      {
+        item_id: "a",
+        item_name: "Home a",
+        item_category: "apartment",
+        location_id: "mumbai",
+        price: 1000,
+        index: 0,
+      },
+    ]);
+  });
+
+  it("numbers featured listings in the order they were shown", () => {
+    const params = promotionParams(
+      { id: "featured", title: "Promoted in Pune", listings: [listing("a"), listing("b")] },
+      "pune",
+    );
+    expect(params.promotion_id).toBe("city_home_featured");
+    expect(params.items.map((item) => [item.item_id, item.index])).toEqual([
+      ["a", 0],
+      ["b", 1],
+    ]);
+  });
+
+  it("is accepted by track without losing fields", () => {
+    const gtag = fakeWindow();
+    track(
+      "view_promotion",
+      promotionParams({ id: "hero", title: "Promoted", listings: [listing("a")] }, "Delhi"),
+    );
+    expect(gtag).toHaveBeenCalledWith(
+      "event",
+      "view_promotion",
+      expect.objectContaining({ promotion_id: "city_home_hero", creative_slot: "hero" }),
+    );
   });
 });

@@ -11,6 +11,8 @@ import { ACCOUNTS, type AccountKey } from "./accounts";
 export interface RequestOptions {
   /** Sign the request as this account. */
   as?: AccountKey;
+  /** Or with this access token (an account the run created, see `signIn`). */
+  bearer?: string;
   headers?: Record<string, string>;
   /** Extra query parameters. */
   params?: Record<string, string | number | boolean>;
@@ -70,6 +72,12 @@ export class Api {
     return path.startsWith("/api/") || path.startsWith("/__") ? `${API_URL}${path}` : `${API_URL}/api/v1${path}`;
   }
 
+  /** An access token for any email account (password sign-in, on the mock as on a gateway). */
+  async signIn(email: string, password: string): Promise<string> {
+    const body = await this.post<{ accessToken: string }>("/auth/login", { email, password });
+    return body.accessToken;
+  }
+
   /** A raw request; `path` is under `/api/v1` unless it starts with `/api/` or `/__`. */
   async fetch(
     method: string,
@@ -78,6 +86,7 @@ export class Api {
   ): Promise<APIResponse> {
     const headers: Record<string, string> = { ...opts.headers };
     if (opts.as) headers.Authorization = `Bearer ${await this.token(opts.as)}`;
+    else if (opts.bearer) headers.Authorization = `Bearer ${opts.bearer}`;
     return this.request.fetch(this.url(path), {
       method,
       headers,

@@ -1,5 +1,15 @@
 {
   "$comment": "Checks waiting on a ticket that has not merged (DEC-32). They run every time and report PENDING instead of failing; FIXED means delete the line. Never add a line to hide a regression.",
+  "journey.auth.register-agent": { "ticket": "FE2-09", "note": "\"I'm an agent / broker\" on /register" },
+  "journey.auth.forgot-reset": { "ticket": "FE2-09", "note": "/forgot-password and /reset-password pages" },
+  "journey.billing.plans-flag": { "ticket": "FE2-08", "note": "plans page behind NEXT_PUBLIC_PAID_PLANS" },
+  "journey.contact.show-number-signs-in": { "ticket": "FE2-03,FE1-04", "note": "new ContactCard mounted on the server detail page" },
+  "journey.contact.reveal": { "ticket": "FE2-03,FE1-04", "note": "verified reveal with tel: and WhatsApp" },
+  "journey.contact.agent-wording": { "ticket": "FE2-03,FE1-04", "note": "Owner/Agent chip and wording from seller.type" },
+  "journey.contact.placeholder": { "ticket": "FE2-03,FE1-04", "note": "placeholder 98765 43210 next to a fixed +91" },
+  "journey.owner.closed-is-gone": { "ticket": "FE1-02,FE2-02", "note": "410 template for a listing its owner closed" },
+  "journey.signed-in.shortlist": { "ticket": "FE1-04,FE2-03", "note": "today's detail page crashes for a signed-in visitor on the §3 /me/enquiries shape (DEC-30 f)" },
+  "journey.mobile.contact-reachable": { "ticket": "FE2-04,FE1-04", "note": "sticky contact bar below 768 px" },
 
   "seo.content.home": { "ticket": "FE1-05", "note": "home as a server page linking every city hub and listings" },
   "seo.content.city": { "ticket": "FE1-05", "note": "city hub as a server page with listing links" },

@@ -165,7 +165,7 @@ export const LISTING_FIXTURES = [
     ownerKey: "owner", publishedAt: "2026-12-03T09:00:00Z", amenities: ["GATED_COMMUNITY"], viewCount: 11,
   }),
   make("b1w5f1a2", {
-    ...rent(null, "STUDIO"), title: "Furnished studio near ITPL", price: 18000, carpetAreaSqft: 420, furnishing: "FULLY_FURNISHED",
+    ...rent(0, "STUDIO"), title: "Furnished studio near ITPL", price: 18000, carpetAreaSqft: 420, furnishing: "FULLY_FURNISHED",
     citySlug: "bengaluru", localitySlug: "bengaluru-whitefield", addressLine: "Studio 7, ITPL Main Road, Whitefield",
     ownerKey: "owner", publishedAt: "2026-12-02T09:00:00Z", viewCount: 14,
   }),

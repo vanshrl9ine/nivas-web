@@ -48,6 +48,8 @@ export interface CleanupStep {
   path: string;
   /** Account whose token the step needs (key in fixtures/accounts.ts), if any. */
   as?: AccountKey;
+  /** Or credentials of an account the run created: the teardown signs in with them first. */
+  login?: { email: string; password: string };
   body?: unknown;
   /** Status codes that count as cleaned (default 2xx and 404). */
   okStatuses?: number[];

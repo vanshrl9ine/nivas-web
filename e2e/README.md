@@ -53,6 +53,8 @@ E2E_START_SERVERS=1 npm run e2e   # start the mock and `next start` (on an exist
 | `seo/lib/crawler.ts` | fetches without following redirects and parses each page once in a JavaScript-off Chromium |
 | `seo/lib/manifest.ts` | the URLs to crawl, built from the API (cities, localities, landings, one listing of each kind, gone refs) |
 | `seo/lib/rules.ts` | the shared expectations: canonical form, robots, JSON-LD schemas, price spellings, personal data |
+| `fixtures/ui.ts` | browser helpers for journeys: sign in through the form, consent banner, organic listing links, run accounts with teardown |
+| `journeys/*.spec.ts` | journeys (QA2-D): seeker, contact, auth, owner, signed-in, billing on desktop; `mobile.spec.ts` at 390 px |
 | `mock-api/` | the mock API (QA2-B, QA2-H; its own README) |
 
 ## Writing a check
@@ -87,6 +89,11 @@ Accounts created by a run are `e2e+<runId>-<role>@nivas.test`; listing titles st
 test creates is registered with the request that removes it (`registerCleanup`), and the global teardown
 replays them; anything it cannot remove fails the run. Tests that flip mock scenarios use the `scenario`
 fixture, which clears its switches after the test.
+
+Journeys never change the shared demo accounts: anything that writes (sign-ups, posting a listing, the
+shortlist, a password reset) uses a run account from `createRunAccount()`, deleted by the teardown (which also
+closes its listings). The anonymous enquiry journey leaves one run-tagged lead per run on a fixture listing
+(enquiries cannot be deleted through the API; test-strategy §2.4 allows one per run).
 
 The website caches the listing resolver's answers in-process (live 60 s, gone or missing 300 s, fe1's
 `src/proxy.ts`). A check that closes a listing (`mock.patchListing`) and then expects a 410 must either use a

@@ -19,7 +19,14 @@ export default async function globalTeardown(): Promise<void> {
   try {
     for (const step of steps) {
       try {
-        const res = await api.fetch(step.method, step.path, { as: step.as, data: step.body });
+        let bearer: string | undefined;
+        if (step.login) {
+          // An account that can no longer sign in was already removed (the test deleted it itself).
+          const res = await api.fetch("POST", "/auth/login", { data: step.login });
+          if (res.status() === 401) continue;
+          bearer = ((await res.json()) as { accessToken: string }).accessToken;
+        }
+        const res = await api.fetch(step.method, step.path, { as: step.as, bearer, data: step.body });
         const ok = step.okStatuses ? step.okStatuses.includes(res.status()) : res.ok() || res.status() === 404;
         if (!ok) left.push(`${step.what}: ${step.method} ${step.path} → ${res.status()}`);
       } catch (error) {

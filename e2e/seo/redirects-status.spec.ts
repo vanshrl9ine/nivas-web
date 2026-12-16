@@ -69,10 +69,16 @@ test(...check("seo.redirect.places", "§3.9 a city alias or renamed locality →
   expect(problems).toEqual([]);
 }));
 
-test(...check("seo.redirect.page-one", "§3.9 ?page=1 → 301 to the URL without it", async ({ crawler, manifest }) => {
-  const pages = [manifest.landings[0], manifest.localities[0]].filter(Boolean);
-  requireSome("paginated page", pages);
-  const problems = await collect(pages, async (e) => redirectProblem(await crawler.get(`${e.path}?page=1`), e.path));
+// Landings paginate; the locality hub does not (DEC-46-fe1 g: first 20, "see all" via its landings), so a
+// `?page=` on the hub must not make a second indexable URL: it keeps the hub's own canonical.
+test(...check("seo.redirect.page-one", "§3.9 ?page=1 → 301 to the URL without it; the unpaginated hub keeps its canonical", async ({ crawler, manifest }) => {
+  requireSome("landing", manifest.landings);
+  const problems = await collect(manifest.landings.slice(0, 2), async (e) => redirectProblem(await crawler.get(`${e.path}?page=1`), e.path));
+  for (const hub of manifest.localities.slice(0, 1)) {
+    const snap = await crawler.snapshot(`${hub.path}?page=2`);
+    const canonical = snap.canonicals[0] ? pathOf(snap.canonicals[0]) : "(none)";
+    if (snap.status === 200 && canonical !== hub.path) problems.push(`${hub.path}?page=2: canonical ${canonical} (want ${hub.path})`);
+  }
   expect(problems).toEqual([]);
 }));
 
@@ -150,8 +156,9 @@ test(...check("seo.status.facet-grammar", "§3.19 facet grammar violations and u
   expect(problems).toEqual([]);
 }));
 
-test(...check("seo.status.page-past-last", "§3.9 a page number past the last page answers 404", async ({ crawler, manifest }) => {
-  const pages = [manifest.landings[0], manifest.localities[0]].filter(Boolean);
+test(...check("seo.status.page-past-last", "§3.9 a page number past the last page of a landing answers 404", async ({ crawler, manifest }) => {
+  // Landings are the paginated pages (DEC-46-fe1 g, h); the locality hub has no pages.
+  const pages = manifest.landings.slice(0, 2);
   requireSome("paginated page", pages);
   const problems = await collect(pages, async (e) => {
     const res = await crawler.get(`${e.path}?page=99`);

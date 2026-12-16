@@ -185,7 +185,8 @@ test(...check("seo.og-images", "UAT-207 OG images: 200, PNG or JPEG, 1200×630, 
 
 /** Numbers that count results in a text: "12 flats", "20 homes", "7 properties". */
 function countsIn(text: string): number[] {
-  return [...text.matchAll(/\b(\d[\d,]*)\s+(?:[\w-]+\s+){0,3}?(homes|flats|houses|properties|listings|villas|apartments|offices|shops|plots)\b/gi)].map((m) =>
+  // "2 BHK Flats for Rent" names a bedroom count, not a number of homes.
+  return [...text.matchAll(/\b(\d[\d,]*)\s+(?!bhk\b)(?:[\w-]+\s+){0,3}?(homes|flats|houses|properties|listings|villas|apartments|offices|shops|plots)\b/gi)].map((m) =>
     Number(m[1].replace(/,/g, "")),
   );
 }

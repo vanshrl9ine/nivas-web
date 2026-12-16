@@ -24,7 +24,7 @@ export interface Anchor {
   href: string;
   text: string;
   rel: string;
-  /** Inside a card marked as promoted (data-promoted, or a "Promoted" chip). */
+  /** Inside a card marked as promoted (data-promoted-slot / data-promoted, or a "Promoted" chip). */
   promoted: boolean;
   /** Inside the site footer. */
   inFooter: boolean;
@@ -168,10 +168,14 @@ export class Crawler {
           (social[key] ??= []).push(attr(m, "content") ?? "");
         }
       }
+      // Promoted (PL-4): a marked slot (`data-promoted-slot` since FE2-05/06, older `data-promoted`…), the
+      // "Promoted homes" section, or a card carrying the chip (`data-promoted-chip`) or a leaf "Promoted".
+      const MARKS = "[data-promoted], [data-promoted-slot], [data-promotion], [data-placement-id], section[aria-label='Promoted homes']";
       const isPromoted = (el: Element) => {
-        const card = el.closest("[data-promoted], [data-promotion], [data-placement-id], article, li, [data-card]");
+        if (el.closest(MARKS)) return true;
+        const card = el.closest("article, li, [data-card], [data-slot='card']");
         if (!card) return false;
-        if (card.matches("[data-promoted], [data-promotion], [data-placement-id]")) return true;
+        if (card.querySelector("[data-promoted-chip]")) return true;
         return Array.from(card.querySelectorAll("*")).some(
           (child) => child.children.length === 0 && /^\s*promoted\s*$/i.test(child.textContent ?? ""),
         );

@@ -48,7 +48,15 @@ test(...check("seo.content.city", "UAT-101 city hubs are server-rendered: h1 wit
     if (!snap.h1s.some((h) => h.toLowerCase().includes(entry.city!.name.toLowerCase()))) {
       found.push(`${entry.path}: h1 "${snap.h1s[0] ?? ""}" does not name ${entry.city!.name}`);
     }
-    return [...found, ...listLinkProblems(entry, snap)];
+    // The hub's rails come from GET /home/{city} (featured, trending, recent; a takeover city shows its hero
+    // and "Also available"), so its links are counted as FE1-05's acceptance does: ≥ 6 listing links,
+    // promoted ones included, of which at least one organic.
+    const links = listingLinks(snap);
+    const distinct = new Set([...links.organic, ...links.promoted]).size;
+    const want = Math.min(6, entry.total ?? 0);
+    if (distinct < want) found.push(`${entry.path}: ${distinct} listing links in server HTML (want ≥ ${want} of ${entry.total})`);
+    if (want > 0 && links.organic.length === 0) found.push(`${entry.path}: no organic listing link in server HTML`);
+    return found;
   });
   expect(problems).toEqual([]);
 }));

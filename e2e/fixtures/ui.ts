@@ -92,15 +92,27 @@ export function parseRupees(text: string): number | null {
 }
 
 /**
- * Organic listing links in the page body, in page order, one per listing: links
- * inside a promoted card (marked `data-promoted`/`data-placement-id`, or a card
- * with a "Promoted" label, PL-4) are left out.
+ * How promoted cards are marked (PL-4): `data-promoted-slot` (FE2-05/06, e.g. `search_top_1`), the
+ * "Promoted homes" section, or the older `data-promoted`/`data-placement-id`; a card whose own leaf text is
+ * exactly "Promoted" counts too.
  */
+export const PROMOTED_MARKS = "[data-promoted], [data-promoted-slot], [data-placement-id], section[aria-label='Promoted homes']";
+/** A listing card around a link. */
+export const CARD = "article, li, [data-card], [data-slot='card']";
+
+/** The ref at the end of a listing path (`/properties/{slug}-{ref}` or `/properties/{ref}`). */
+export function refOf(href: string): string {
+  const last = new URL(href, "http://x").pathname.split("/").filter(Boolean).pop() ?? "";
+  return last.includes("-") ? last.slice(last.lastIndexOf("-") + 1) : last;
+}
+
+/** Organic listing cards in `main`, in page order (header, footer, nav and promoted cards excluded). */
 export async function organicListingLinks(page: Page): Promise<Array<{ href: string; text: string }>> {
-  return page.evaluate(() => {
+  return page.evaluate(({ marks, cardSelector }) => {
     const promoted = (a: Element) => {
-      if (a.closest("[data-promoted], [data-promotion], [data-placement-id]")) return true;
-      const card = a.closest("article, li, [data-card]") ?? a;
+      if (a.closest(marks)) return true;
+      const card = a.closest(cardSelector) ?? a;
+      if (card.querySelector("[data-promoted-chip]")) return true;
       return [...card.querySelectorAll("*")].some(
         (el) => el.children.length === 0 && /^\s*promoted\s*$/i.test(el.textContent ?? ""),
       );
@@ -113,10 +125,10 @@ export async function organicListingLinks(page: Page): Promise<Array<{ href: str
       const href = new URL(a.href).pathname;
       if (seen.has(href)) continue;
       seen.add(href);
-      out.push({ href, text: (a.closest("article, li, [data-card]") ?? a).textContent?.replace(/\s+/g, " ").trim() ?? "" });
+      out.push({ href, text: (a.closest(cardSelector) ?? a).textContent?.replace(/\s+/g, " ").trim() ?? "" });
     }
     return out;
-  });
+  }, { marks: PROMOTED_MARKS, cardSelector: CARD });
 }
 
 /** A fresh email account created through the API for this run, deleted by the global teardown. */

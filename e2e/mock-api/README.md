@@ -103,6 +103,9 @@ with `@`: `{"seo": "500@b1r2k0a1"}`. Special values:
 - `media`: `disabled`, `quota`, `reject`, `slow-processing`
 - `paidPlans`: `off`; `gateway`: `mock`; `surfacesLive`: comma list, `all` or `default`
 - `sitemap`: `small-shards`; `buckets`: `paged`
+- `seo`: `leak-address` makes `GET /api/v1/seo/listings/{ref}` carry a private
+  listing's `addressLine` and exact coordinates, as a regressed API would, so a
+  test can check the page still publishes neither (F-27). Scope it to one ref.
 - `legacyWeb`: `on` serves the two shapes the pre-round-2 web reads and §3
   changes: `owner {id, fullName}` (phone and email null) on
   `GET /api/v1/properties/{id}`, and `/me/enquiries` as a page with

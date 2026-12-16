@@ -123,6 +123,21 @@ describe("SEO listing detail (§3.2)", () => {
     assert.match(script.title, /<\/script><script>/);
   });
 
+  it("seo=leak-address@ref slips that private listing's address and exact pin through, and only that one", async () => {
+    await mock.api("/__listings/k7m2x9qa", { method: "PATCH", body: { addressLine: "7, Leak Test Lane" } });
+    await mock.scenario({ seo: "leak-address@k7m2x9qa" });
+    try {
+      const leaked = (await mock.api("/api/v1/seo/listings/k7m2x9qa")).json;
+      assert.equal(leaked.addressVisibility, "PRIVATE");
+      assert.equal(leaked.addressLine, "7, Leak Test Lane");
+      assert.ok(String(leaked.latitude).split(".")[1].length > 2, "the exact latitude");
+      assert.equal((await mock.api("/api/v1/seo/listings/b1r2k0a1")).json.addressLine, null);
+    } finally {
+      await mock.scenario({ seo: null });
+    }
+    assert.equal((await mock.api("/api/v1/seo/listings/k7m2x9qa")).json.addressLine, null);
+  });
+
   it("answers 410 with GoneInfo for once-published closed listings, 404 for the rest, 400 for a bad ref", async () => {
     for (const [ref, status] of [["g0ne0001", "RENTED"], ["g0ne0002", "SOLD"], ["g0ne0003", "EXPIRED"], ["g0ne0004", "ARCHIVED"]]) {
       const r = await mock.api(`/api/v1/seo/listings/${ref}`);

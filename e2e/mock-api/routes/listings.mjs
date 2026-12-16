@@ -48,11 +48,14 @@ export function register(router) {
     return ok(resolveBody(listing), PUBLIC(60));
   }, { group: "resolve" });
 
-  router.add("GET", "/api/v1/seo/listings/:ref", ({ params, state }) => {
+  router.add("GET", "/api/v1/seo/listings/:ref", ({ params, state, mode }) => {
     if (!REF_PATTERN.test(params.ref)) return problem(400, "invalid_parameter", "Malformed ref");
     const listing = state.listingByRef(params.ref);
     if (listing && isLive(listing)) {
-      return ok(seoDetail(state, listing), {
+      const body = seoDetail(state, listing);
+      // An API regression that slips a private address through (F-27): the web must still not publish it.
+      if (mode === "leak-address") Object.assign(body, { addressLine: listing.addressLine, latitude: listing.latitude, longitude: listing.longitude });
+      return ok(body, {
         // listing-service's form: the listing's version, the places registry's and its seller's profile (§3.2).
         ETag: `W/"${listing.ref}-v${listing.version}-p${PLACES_VERSION}-s${state.userByKey(listing.ownerKey)?.sourceVersion ?? 1}"`,
         "Last-Modified": httpDate(listing.updatedAt),

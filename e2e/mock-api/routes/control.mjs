@@ -43,6 +43,7 @@ export const SCENARIO_KEYS = {
     leadOtp: "required (F-28: anonymous enquiries need an OTP)",
     reveal: "unavailable | rate-limited",
     reports: "rate-limited",
+    seo: "leak-address (the SEO detail carries a private listing's addressLine and exact coordinates, as a regressed API would)",
     views: "rate-limited",
     auth: "rate-limited (POST /auth/register answers 429)",
     media: "disabled | quota | reject | slow-processing",

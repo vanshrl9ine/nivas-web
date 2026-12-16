@@ -5,12 +5,12 @@ name: E2E
 # robots.txt) and NEXT_PUBLIC_PAID_PLANS unset (no checkout ships, UAT-178). Runs the mock's self-tests,
 # the no-checkout scan, every SEO check, and the journey and placement suites on desktop and 390 px.
 #
-# A failing check fails the job. Checks that wait on an unmerged fix (a ticket, a review finding or a
-# filed defect) are pending (e2e/pending.json, DEC-32) and report PENDING without failing it; a pending
-# check that passes reports FIXED, and its line is deleted. Run with `strict` (E2E_STRICT=1) to make
-# pending checks fail too, for a release candidate.
+# A failing check fails the job. Checks that wait on an open item (an unmerged ticket, an open review
+# finding or a filed defect, with its owner and priority; DEC-75) are pending (e2e/pending.json) and report
+# PENDING without failing it; a pending check that passes reports FIXED and fails the job until its line
+# is deleted. A regression is never pending. Release candidates run with `strict` (E2E_STRICT=1).
 #
-# Meant to be a required check on round2/integration and main (W1-QA2-1). The home page is a build-time
+# The integration gate (DEC-75 a): no integration is pushed or announced until this is green on it. The home page is a build-time
 # shell that fills in on its first revalidation (DEC-46 i), so the global setup waits up to 5.5 minutes
 # for it (E2E_HOME_WARMUP_SECONDS); the rest takes about 4 minutes.
 
@@ -68,6 +68,9 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Pending lines name an open item, owner and priority (DEC-75)
+        run: npm run e2e:pending -- --check
+
       - name: Mock API self-tests
         run: npm run mock-api:test
 
@@ -97,9 +100,9 @@ jobs:
         env:
           E2E_RESULTS_DIR: e2e/.results/seo
 
-      - name: Journeys, placements and account (desktop and 390 px)
+      - name: Journeys, placements, account and seeker features (desktop and 390 px)
         if: ${{ !cancelled() }}
-        run: npx playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile smoke/ journeys/ placements/ account/
+        run: npx playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile smoke/ journeys/ placements/ account/ seeker/
         env:
           E2E_RESULTS_DIR: e2e/.results/journeys
 

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { STRICT } from "../env";
+import { lineProblems, linesOf } from "../scripts/pending-rules.mjs";
 
 /**
  * Pending checks: checks whose feature has not merged yet (proposed by qa2 as
@@ -12,16 +13,21 @@ import { STRICT } from "../env";
  *   so the default run stays green and the list of what is still missing is
  *   visible: in the test title, in the summary the pending reporter prints and
  *   in `npm run e2e:pending`.
- * - A listed check that passes reports FIXED; qa2 deletes its line in the next
- *   change (the merging lane cannot edit e2e/**).
- * - Lines are only ever added for features that have not shipped, never to
- *   hide a regression. `E2E_STRICT=1` (release candidate) fails PENDING checks
- *   like any other.
+ * - A listed check that passes reports FIXED and fails the run until its line
+ *   is deleted (DEC-75 a), so no line outlives its fix.
+ * - A line names an open item (ticket, review finding or filed defect), its
+ *   owner lane and a priority (DEC-75 b; e2e/scripts/pending-rules.mjs). Never
+ *   for a regression (DEC-75 c). `E2E_STRICT=1` (release candidate) fails
+ *   PENDING checks like any other.
  */
 
 export interface PendingEntry {
-  /** The ticket(s) the check waits on, e.g. "FE1-04". */
+  /** The open item(s) the check waits on: ticket, review finding or filed defect ids (DEC-75 b), e.g. "W1-FE1-1". */
   ticket: string;
+  /** The lane that fixes it. */
+  owner: string;
+  /** P0, P1 or P2 (test-strategy 6.2). */
+  priority: string;
   /** What is missing, in a few words. */
   note: string;
 }
@@ -32,15 +38,10 @@ let cache: Record<string, PendingEntry> | null = null;
 
 export function pendingChecks(): Record<string, PendingEntry> {
   if (!cache) {
-    const raw = JSON.parse(fs.readFileSync(PENDING_FILE, "utf8")) as Record<string, PendingEntry | string>;
-    cache = {};
-    for (const [id, value] of Object.entries(raw)) {
-      if (id.startsWith("$")) continue; // "$comment" and friends
-      if (typeof value !== "object" || !value || typeof value.ticket !== "string") {
-        throw new Error(`e2e/pending.json: "${id}" needs {"ticket", "note"}`);
-      }
-      cache[id] = value;
-    }
+    const raw = JSON.parse(fs.readFileSync(PENDING_FILE, "utf8")) as Record<string, unknown>;
+    const problems = linesOf(raw).flatMap(([id, value]) => lineProblems(id, value));
+    if (problems.length) throw new Error(`e2e/pending.json (DEC-75):\n  ${problems.join("\n  ")}`);
+    cache = Object.fromEntries(linesOf(raw)) as Record<string, PendingEntry>;
   }
   return cache;
 }

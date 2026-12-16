@@ -60,13 +60,16 @@ it a required check. A manual run (`workflow_dispatch`) can set `strict` to fail
 | `fixtures/datalayer.ts` | records every `gtag()` call from the first script on, for analytics assertions |
 | `fixtures/run.ts` | run id, run-tagged emails and titles, the cleanup registry the global teardown replays |
 | `pii.mjs` | the one phone/email rule for every privacy check (anchored so ids never match) |
-| `pending.json` | checks waiting on an unmerged ticket |
+| `pending.json` | checks waiting on an open ticket, finding or filed defect, with owner and priority (DEC-75; rules in `scripts/pending-rules.mjs`) |
 | `seo/*.spec.ts` | the SEO suite (QA2-C): raw HTML with JavaScript off, status codes, redirects, sitemaps, JSON-LD |
 | `seo/lib/crawler.ts` | fetches without following redirects and parses each page once in a JavaScript-off Chromium |
 | `seo/lib/manifest.ts` | the URLs to crawl, built from the API (cities, localities, landings, one listing of each kind, gone refs) |
 | `seo/lib/rules.ts` | the shared expectations: canonical form, robots, JSON-LD schemas, price spellings, personal data |
 | `fixtures/ui.ts` | browser helpers for journeys: sign in through the form, consent banner, organic listing links, run accounts with teardown |
-| `journeys/*.spec.ts` | journeys (QA2-D): seeker, contact, auth, owner, signed-in, billing on desktop; `mobile.spec.ts` at 390 px |
+| `journeys/*.spec.ts` | journeys (QA2-D): seeker, contact, auth, owner, signed-in, billing on desktop; `mobile.spec.ts` at 390 px; `hostile-tiles.spec.ts` (W2-GATE-4/5) |
+| `placements/*.spec.ts` | promoted placements (QA2-I): labels, events, the spotlight and CLS, boosts (eligibility, move on close), the paid-plans release gate |
+| `account/*.spec.ts`, `seeker/*.spec.ts` | account settings, email links and dataLayer privacy (QA2-J); seeker features: similar homes, owner-only, empty states, unsubscribe |
+| `fixtures/hostile.ts` | hostile seller free text for the privacy-gate checks: unique markers, redaction-bypass spellings, a leak finder, run listings |
 | `mock-api/` | the mock API (QA2-B, QA2-H; its own README) |
 
 ## Writing a check
@@ -86,14 +89,22 @@ test(...check("seo.canonical.listing", "UAT-104 listing pages are self-canonical
   one failure message names them all. No `expect.soft`.
 - A check only gets the fixtures it destructures, as with `test()`.
 
-## Pending checks (DEC-32)
+## Pending checks (DEC-32, DEC-75)
 
-A check whose feature has not merged is listed in `pending.json` with the ticket it waits on. It still runs
-every time; when it fails it reports **PENDING** with its failure instead of failing the run, and the title
-says `(pending FE1-04)` and carries the `@pending` tag. When it passes it reports **FIXED**: qa2 deletes its
-line. After every run the pending reporter prints both lists and writes `.results/pending-summary.json`.
-`E2E_STRICT=1` turns pending checks into ordinary ones (release candidate). Lines are only added for
-features that have not shipped, never to hide a regression.
+A check waiting on an open item is listed in `pending.json`. Each line names the item, its owner lane and a
+priority: `{"ticket": "W2-QA2-FE2-6", "owner": "fe2", "priority": "P1", "note": "…"}`. The item is an open
+ticket (`FE1-19`), a review finding (`W1-FE1-1`) or a defect qa2 filed in `requests/qa2-to-<lane>.md`
+(`W2-QA2-FE2-6`). `npm run e2e:pending -- --check` rejects a line without them, and a line whose check id
+does not exist. CI runs that before the suites.
+
+A pending check still runs every time. When it fails it reports **PENDING** with its first failure line instead
+of failing the run; its title says `(pending W2-QA2-FE2-6)` and it carries the `@pending` tag. When it passes in
+every project it ran in, it reports **FIXED** and the run fails until its line is deleted. After every run the
+pending reporter prints both lists (id, project, priority, owner, the item and the first failure line) and writes
+`.results/pending-summary.json`. `E2E_STRICT=1` turns pending checks into ordinary ones (release candidate).
+
+A regression against the target branch is never a pending line. A check that still fails after its fix merged
+gets a new defect id. `npm run e2e:no-checkout` uses the same file (id `ci.no-checkout`).
 
 ## Test data
 

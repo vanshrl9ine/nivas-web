@@ -1,15 +1,4 @@
 {
-  "$comment": "Checks waiting on a fix that has not merged (DEC-32): a backlog ticket, a review finding or a filed defect (requests/qa2-to-<lane>.md, W2-QA2-*). They run every time and report PENDING instead of failing; FIXED means delete the line. A merged ticket is never a reason for a line (W1-QA2-2), and no line may hide a regression.",
-  "seo.post-property": { "ticket": "FE1-19", "note": "/post-property with FAQPage and the footer link" },
-  "seo.content.static": { "ticket": "FE1-19", "note": "/post-property is 404 until FE1-19; the legal pages and /safety pass" },
-  "seo.og-images": { "ticket": "FE1-15", "note": "generated 1200×630 OG cards; og:image is the 1200×800 photo today" },
-  "seo.sitemap.static-pages": { "ticket": "W2-QA2-FE1-3,FE1-19", "note": "static sitemap lists only /: legal pages and /safety missing (qa2-to-fe1), /post-property with FE1-19" },
-  "seo.click-redirect": { "ticket": "W2-QA2-FE1-1", "note": "next.config headers() overrides the /r/ Referrer-Policy no-referrer (qa2-to-fe1)" },
-  "seo.jsonld.breadcrumbs": { "ticket": "W2-QA2-FE1-2", "note": "city hubs: BreadcrumbList without a visible trail (qa2-to-fe1)" },
-  "seo.content.listing-no-phone-in-payload": { "ticket": "W1-FE1-1", "note": "the seller's raw title is in the listing page's RSC payload (contactListingProps)" },
-  "placement.label-explainer": { "ticket": "W2-QA2-FE2-1", "note": "AboutPromotedListings is never rendered (qa2-to-fe2)" },
-  "placement.no-seller-title": { "ticket": "W1-FE2-1", "note": "promoted item_name and the whole API listing in promoted props" },
-  "placement.select-promotion-only": { "ticket": "W1-FE2-4", "note": "a promoted card click also sends select_item" },
-  "ci.no-checkout": { "ticket": "W2-QA2-FE2-5", "note": "src/lib/security/headers.ts DEFAULT_CHECKOUT_URL reaches client chunks with paid plans off (qa2-to-fe2)" },
-  "journey.contact.unverified-seller": { "ticket": "DEC-64-fe2", "note": "card and bar decide from seller.phoneVerified: no Show phone, the DEC-64 copy (wave1-fe2 review)" }
+  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check.",
+  "placement.cls": {"ticket": "W2-QA2-FE2-6", "owner": "fe2", "priority": "P1", "note": "at 1280 px the spotlight column arrives after the results and narrows them: CLS 0.145 on /search with SEARCH_SIDEBAR (qa2-to-fe2)"}
 }

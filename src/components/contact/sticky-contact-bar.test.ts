@@ -89,6 +89,16 @@ describe("StickyContactBar (FE2-04)", () => {
     expect(text).toContain("Enquire");
   });
 
+  it("offers only Enquire, as the primary button, for an unverified seller (DEC-64)", () => {
+    const markup = render({ seller: { ...seller, phoneVerified: false } });
+    expect(visibleText(markup)).not.toContain("Show phone");
+    const enquire = (markup.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Enquire/) ?? [""])[0];
+    expect(enquire).toContain("bg-primary");
+    // With a number to show, Enquire is the secondary button.
+    const verified = (render().match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Enquire/) ?? [""])[0];
+    expect(verified).not.toContain("bg-primary");
+  });
+
   it("is absent on a listing that is not live", () => {
     expect(render({ status: "SOLD" as StickyBarListing["status"] })).toBe("");
   });

@@ -60,6 +60,11 @@ import {
 } from "@/lib/api/types";
 import { listingParams, track } from "@/lib/analytics";
 import { humanise } from "@/lib/format";
+import {
+  needsNumberNudge,
+  VERIFY_NUMBER_HREF,
+  VERIFY_NUMBER_NUDGE,
+} from "@/components/dashboard/verify-number-nudge";
 import { useAuth } from "@/lib/auth-context";
 import {
   FORM_LEVEL,
@@ -304,6 +309,17 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             submitted
               ? "Published — it will show up in search within a few seconds."
               : "Changes saved — it is already live.",
+            // Buyers see no number until it is verified (DEC-64 d).
+            submitted && needsNumberNudge(user)
+              ? {
+                  description: `${VERIFY_NUMBER_NUDGE}.`,
+                  duration: 10_000,
+                  action: {
+                    label: "Verify",
+                    onClick: () => router.push(VERIFY_NUMBER_HREF),
+                  },
+                }
+              : undefined,
           );
         }
       } else {

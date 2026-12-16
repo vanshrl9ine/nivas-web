@@ -17,11 +17,12 @@ import {
 } from "@/components/ui/sheet";
 import type { SeoListingDetail } from "@/lib/api/types-seo";
 import { useAuth } from "@/lib/auth-context";
+import { phoneHiddenReason } from "@/lib/contact-reveal";
 import { formatPrice } from "@/lib/format";
 import { absoluteUrl, listingPath } from "@/lib/seo/urls";
 
 import { RevealArea, sellerNoun } from "./contact-card";
-import { contactListingParams, type ContactListing } from "./contact-listing";
+import { CONTACT_CARD_ID, contactListingParams, type ContactListing } from "./contact-listing";
 import { LeadForm } from "./lead-form";
 import { useContactReveal, useOwnListing, type RevealState } from "./use-contact-reveal";
 
@@ -33,7 +34,7 @@ export interface StickyContactBarProps {
 }
 
 /** The element the bar gives way to: the contact card's `id`. */
-export const CONTACT_CARD_ID = "contact";
+export { CONTACT_CARD_ID };
 
 /** "₹45,000" and "/month", or "₹1.54 Cr" alone, so the unit can sit on its own line. */
 export function barPrice(listing: Pick<ContactListing, "price" | "listingType">): {
@@ -46,16 +47,22 @@ export function barPrice(listing: Pick<ContactListing, "price" | "listingType">)
   };
 }
 
-/** Reveal states worth a sheet: the number, the verify step, or why not. */
-function needsSheet(state: RevealState): boolean {
+/**
+ * Reveal states worth a sheet: the number, the verify step, or why not, and
+ * only for a reveal the bar's own button started. A number revealed in the
+ * contact card turns the bar's button into "Call" without opening anything.
+ */
+export function needsSheet(state: RevealState, origin: string | null): boolean {
+  if (origin !== "sticky_bar") return false;
   if (state.status === "revealed" || state.status === "verify") return true;
   return state.status === "blocked" && state.block !== "sign_in";
 }
 
 /**
  * The mobile contact bar (< 768 px, F-15, FE2-04): price, "Show phone" (the
- * same verified reveal as the card, DEC-01) and "Enquire" (the lead form in a
- * bottom sheet), with Share and Report in an overflow menu.
+ * same verified reveal as the card, DEC-01, and the same state: W1-FE2-5) and
+ * "Enquire" (the lead form in a bottom sheet; the primary action when there
+ * is no number to show, DEC-64), with Share and Report in an overflow menu.
  *
  * It is in the server HTML so it is visible at `load` (T-14); being fixed,
  * it shifts nothing, and an in-flow spacer of the same height keeps the end
@@ -78,9 +85,11 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
   if (listing.status !== "ACTIVE") return null;
 
   const noun = sellerNoun(listing.seller);
-  const enquiriesOnly = listing.contactPreference === "ENQUIRY_ONLY";
+  // Same up-front decision as the card (DEC-64, F-46): no "Show phone" for a
+  // seller who takes enquiries only or whose number isn't verified.
+  const phoneHidden = phoneHiddenReason(listing, listing.seller) !== null;
   const { amount, unit } = barPrice(listing);
-  const phoneOpen = needsSheet(reveal.state) && dismissed !== reveal.state;
+  const phoneOpen = needsSheet(reveal.state, reveal.origin) && dismissed !== reveal.state;
   const revealed = reveal.state.status === "revealed" ? reveal.state.result : null;
   const hidden = cardVisible && !phoneOpen && !enquireOpen && !moreOpen && !reportOpen;
 
@@ -108,7 +117,7 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
             </Button>
           ) : (
             <>
-              {!enquiriesOnly &&
+              {!phoneHidden &&
                 (revealed ? (
                   <Button asChild className="h-11 px-3">
                     <a href={`tel:${revealed.phone}`}>
@@ -132,7 +141,7 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
                 ))}
               <Button
                 type="button"
-                variant={enquiriesOnly ? "default" : "outline"}
+                variant={phoneHidden ? "default" : "outline"}
                 className="h-11 px-3"
                 onClick={() => setEnquireOpen(true)}
               >

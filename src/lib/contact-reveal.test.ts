@@ -5,7 +5,10 @@ import { ApiError } from "@/lib/api/client";
 import {
   indianMobileE164,
   markPendingReveal,
+  phoneHiddenMessage,
+  phoneHiddenReason,
   REVEAL_MESSAGES,
+  revealMessage,
   revealBlock,
   signInHref,
   SMS_UNAVAILABLE_MESSAGE,
@@ -27,6 +30,33 @@ describe("revealBlock (§3.5)", () => {
     [500, undefined, "error"],
   ] as const)("maps %i %s to %s", (status, code, block) => {
     expect(revealBlock(problem(status, code))).toBe(block);
+  });
+
+  it("words an unexpected 403 neutrally, without implying the seller chose it (DEC-64)", () => {
+    expect(revealMessage("enquiries_only", "owner")).toBe(
+      "This owner's number isn't available. Send a message below and they'll get back to you.",
+    );
+    expect(revealMessage("enquiries_only", "agent")).toBe(
+      "This agent's number isn't available. Send a message below and they'll get back to you.",
+    );
+    expect(revealMessage("enquiries_only", "owner")).not.toMatch(/prefers/);
+    expect(revealMessage("gone", "owner")).toBe(REVEAL_MESSAGES.gone);
+  });
+
+  it("decides up front whether there is a number to offer (DEC-64, F-46)", () => {
+    const verified = { phoneVerified: true };
+    const unverified = { phoneVerified: false };
+    expect(phoneHiddenReason({ contactPreference: "PHONE_AND_ENQUIRY" }, verified)).toBeNull();
+    expect(phoneHiddenReason({ contactPreference: null }, verified)).toBeNull();
+    expect(phoneHiddenReason({ contactPreference: "PHONE_AND_ENQUIRY" }, unverified)).toBe(
+      "unverified",
+    );
+    expect(phoneHiddenReason({ contactPreference: "ENQUIRY_ONLY" }, unverified)).toBe(
+      "enquiries_only",
+    );
+    expect(phoneHiddenMessage("unverified", "agent")).toBe(
+      "This agent hasn't verified their number yet, so it isn't shown. Send a message below and they'll get back to you.",
+    );
   });
 
   it("treats anything that is not an API error as a plain failure", () => {

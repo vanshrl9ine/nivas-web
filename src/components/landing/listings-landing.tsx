@@ -1,11 +1,12 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Fragment } from "react";
 
 import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { Pager } from "@/components/pager";
+import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import { JsonLd } from "@/components/seo/json-ld";
-import type { SeoPropertySummary } from "@/lib/api/types-seo";
+import type { PromotedServeItem, SeoPropertySummary } from "@/lib/api/types-seo";
 import { breadcrumbs, graph, itemList } from "@/lib/seo/jsonld";
 import { LANDING_PAGE_SIZE } from "@/lib/seo/landing";
 import { organicListingPaths } from "@/lib/seo/urls";
@@ -38,8 +39,37 @@ export interface ListingsLandingProps {
   filterLinks?: LandingLink[];
   linkGroups?: LandingLinkGroup[];
   emptyText?: string;
-  /** Slot above the results (FE1-10 puts the promoted top cards here). */
-  aboveResults?: ReactNode;
+  /**
+   * Paid placements from `getPromoted()` (FE1-10). Rendered only through
+   * fe2's `PromotedSlot` (labelled, counted); they never feed the heading,
+   * intro, counts, pager, index decision or ItemList, which use `cards` only.
+   */
+  promoted?: { top: PromotedServeItem[]; sidebar: PromotedServeItem[] };
+}
+
+/** Top cards shown before organic #1 on small screens; the rest wait for organic #5 there. */
+export const TOP_ABOVE_ON_MOBILE = 2;
+/** Organic index (0-based) after which the third top card shows below 768 px. */
+export const MOBILE_TOP_AFTER = 4;
+/** Organic index (0-based) after which the spotlight shows inline below 1024 px. */
+export const INLINE_SPOTLIGHT_AFTER = 7;
+
+interface Placed {
+  item: PromotedServeItem;
+  position: number;
+}
+
+/**
+ * Where each promoted card goes (tech-design §A4.2): every top card above
+ * organic #1 from 768 px, but only two there below it and the third after
+ * organic #5; the first sidebar item as a sticky spotlight column from
+ * 1024 px, inline after organic #8 below. Positions are 1-based over the page.
+ */
+export function placePromoted(promoted: ListingsLandingProps["promoted"]) {
+  const top = (promoted?.top ?? []).slice(0, TOP_ABOVE_ON_MOBILE + 1).map((item, i) => ({ item, position: i + 1 }));
+  const spotlightItem = promoted?.sidebar?.[0];
+  const spotlight: Placed | null = spotlightItem ? { item: spotlightItem, position: top.length + 1 } : null;
+  return { above: top.slice(0, TOP_ABOVE_ON_MOBILE), third: top[TOP_ABOVE_ON_MOBILE] ?? null, spotlight };
 }
 
 /**
@@ -49,6 +79,13 @@ export interface ListingsLandingProps {
  */
 export function ListingsLanding(props: ListingsLandingProps) {
   const { cards, page } = props;
+  const { above, third, spotlight } = placePromoted(props.promoted);
+  const slot = ({ item, position }: Placed, variant: "card" | "spotlight" = "card") => (
+    <PromotedSlot item={item} position={position} listName={props.listName} variant={variant} />
+  );
+  // With fewer organic cards than the insertion point, the card goes after the last one.
+  const thirdAfter = Math.min(MOBILE_TOP_AFTER, cards.length - 1);
+  const spotlightAfter = Math.min(INLINE_SPOTLIGHT_AFTER, cards.length - 1);
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8">
       <JsonLd data={graph(breadcrumbs(crumbsForJsonLd(props.breadcrumbs)), itemList(organicListingPaths(cards)))} />
@@ -73,29 +110,50 @@ export function ListingsLanding(props: ListingsLandingProps) {
         )}
       </header>
 
-      {props.aboveResults}
+      <div className={spotlight ? "lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8" : undefined}>
+        <div className="space-y-4">
+          {(above.length > 0 || third) && (
+            <section aria-label="Promoted homes" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {above.map((placed) => (
+                <div key={placed.item.placementId}>{slot(placed)}</div>
+              ))}
+              {third && <div className="hidden md:block">{slot(third)}</div>}
+            </section>
+          )}
 
-      {cards.length > 0 ? (
-        <section aria-label="Listings">
-          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((summary, index) => (
-              <li key={summary.id}>
-                <PropertyCard
-                  summary={summary}
-                  position={(page - 1) * LANDING_PAGE_SIZE + index}
-                  listName={props.listName}
-                  priority={page === 1 && index === 0}
-                />
-              </li>
-            ))}
-          </ol>
-          <Pager page={page} total={props.totalPages} hrefFor={props.hrefFor} />
-        </section>
-      ) : (
-        <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-          {props.emptyText ?? "Nothing is listed here right now."}
-        </p>
-      )}
+          {cards.length > 0 ? (
+            <section aria-label="Listings">
+              <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {cards.map((summary, index) => (
+                  <Fragment key={summary.id}>
+                    <li>
+                      <PropertyCard
+                        summary={summary}
+                        position={(page - 1) * LANDING_PAGE_SIZE + index}
+                        listName={props.listName}
+                        priority={page === 1 && index === 0 && above.length === 0}
+                      />
+                    </li>
+                    {third && index === thirdAfter && <li className="md:hidden">{slot(third)}</li>}
+                    {spotlight && index === spotlightAfter && <li className="lg:hidden">{slot(spotlight, "spotlight")}</li>}
+                  </Fragment>
+                ))}
+              </ol>
+              <Pager page={page} total={props.totalPages} hrefFor={props.hrefFor} />
+            </section>
+          ) : (
+            <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+              {props.emptyText ?? "Nothing is listed here right now."}
+            </p>
+          )}
+        </div>
+
+        {spotlight && (
+          <aside aria-label="Spotlight" className="hidden lg:block">
+            <div className="sticky top-20">{slot(spotlight, "spotlight")}</div>
+          </aside>
+        )}
+      </div>
 
       {(props.linkGroups ?? [])
         .filter((group) => group.links.length > 0)

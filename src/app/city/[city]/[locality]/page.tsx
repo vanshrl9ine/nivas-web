@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import { ListingsLanding, type LandingLink } from "@/components/landing/listings-landing";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
+import { getPromoted } from "@/lib/placements/serve";
 import { getPlace, searchListings } from "@/lib/server/api";
 import type { LandingCriteria } from "@/lib/seo/facets";
 import { landingLinkLabel } from "@/lib/seo/hub-text";
@@ -19,6 +20,9 @@ import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/met
 import { cityPath, isSlug, landingPath, localityPath } from "@/lib/seo/urls";
 
 export const revalidate = 600;
+
+/** The hub shows at most two promoted cards (§A4.2). */
+const LOCALITY_TOP_MAX = 2;
 
 export function generateStaticParams(): { locality: string }[] {
   return [];
@@ -100,6 +104,8 @@ export default async function LocalityHubPage({ params }: { params: Params }) {
     localitySegment,
   );
   const place = `${locality.name}, ${city.name}`;
+  // FE1-10: at most two LOCALITY_TOP cards on the hub; fails open (empty).
+  const promoted = await getPromoted({ city: city.slug, localitySlugs: [locality.slug], surfaces: ["LOCALITY_TOP"] });
 
   const intro = localityHubIntro({ place, count, rentCount, saleCount, minRent, minSalePrice });
 
@@ -124,6 +130,7 @@ export default async function LocalityHubPage({ params }: { params: Params }) {
       heading={localityHubTitle(locality.name, city.name)}
       intro={intro}
       cards={cards}
+      promoted={{ top: promoted.top.slice(0, LOCALITY_TOP_MAX), sidebar: [] }}
       listName="locality_hub"
       page={1}
       totalPages={landingPageCount(Math.min(count, LANDING_PAGE_SIZE))}

@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 
-import type { SearchCriteria } from "@/lib/api/types";
+import type { PromotedParams, SearchCriteria, ServableSurface } from "@/lib/api/types";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
+import { getPromoted } from "@/lib/placements/serve";
 import { getCities, getPlace, searchListings } from "@/lib/server/api";
 import { landingSearchCriteria, parseFacet, type LandingCriteria, type LandingSection } from "@/lib/seo/facets";
 import { isListIndexable } from "@/lib/seo/indexability";
@@ -115,6 +116,20 @@ const loadLanding = cache(async (section: LandingSection, facet: string, pageVal
 });
 
 /**
+ * Paid placements for a landing (FE1-10): page 1 asks for the top slots
+ * (LOCALITY_TOP and SEARCH_TOP) and the sidebar, later pages for the sidebar
+ * only, with the page's own organic criteria (so a buy landing never gets a
+ * rent placement, and a by-owner landing passes sellerType=OWNER). Fails open:
+ * `getPromoted` answers empty on error or after its 500 ms budget.
+ */
+export function promotedParamsFor(search: SearchCriteria, page: number): PromotedParams {
+  const surfaces: ServableSurface[] = page === 1 ? ["LOCALITY_TOP", "SEARCH_TOP", "SEARCH_SIDEBAR"] : ["SEARCH_SIDEBAR"];
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { page: _page, size: _size, sort: _sort, ...criteria } = search;
+  return { ...criteria, surfaces };
+}
+
+/**
  * Refinements the landing grammar can't express, as `/search` links (noindex
  * and disallowed). The search page filters on the city's display name.
  */
@@ -146,6 +161,8 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
   const [{ facet }, searchParams] = await Promise.all([props.params, props.searchParams]);
   const data = await loadLanding(section, facet, searchParams.page);
   const { criteria, city, locality } = data;
+  // After the place and page resolved: a 404 or redirect never asks for promotion.
+  const promoted = await getPromoted(promotedParamsFor(data.search, data.page));
 
   const linkTo = (target: LandingCriteria, label: string, note?: string): LandingLink | null => {
     const href = landingPath(target);
@@ -179,6 +196,7 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
         topLocalities: locality ? [] : data.localities.map((bucket) => bucket.label),
       })}
       cards={data.cards}
+      promoted={{ top: data.page === 1 ? promoted.top : [], sidebar: promoted.sidebar }}
       listName="landing_results"
       page={data.page}
       totalPages={data.totalPages}

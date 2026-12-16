@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
   // No "X-Powered-By: Next.js" (tech-design §7.1).
   poweredByHeader: false,
 
+  // The proxy (src/proxy.ts) removes trailing slashes itself, together with
+  // upper case, so `/City/Mumbai/` is one 301 instead of Next's 308 and then a
+  // second redirect (tech-design §2.4).
+  skipTrailingSlashRedirect: true,
+
   async headers() {
     const rules: { source: string; headers: { key: string; value: string }[] }[] = [];
     const security = securityHeaders(process.env);

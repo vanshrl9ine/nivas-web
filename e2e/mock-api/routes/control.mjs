@@ -7,15 +7,18 @@
 //   GET  /__tokens                  mint signed tokens (promo, unsub, leadverify, smscb) for tests
 //   PATCH /__listings/{ref}         change a listing's fields (e.g. close a promoted listing)
 //   GET  /__img/…                   listing photos (small JPEGs)
+//   GET  /__checkout.js             a stand-in for the payment gateway's checkout script
+//   POST /__checkout/sign|fail|capture   what that script calls
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { NAMED } from "../data/listings.mjs";
 import { CITIES, LOCALITIES } from "../data/places.mjs";
 import { ALL_SURFACES, DEFAULT_LIVE_SURFACES } from "../data/billing.mjs";
 import { DEMO_PASSWORD, MOCK_OTP_CODE } from "../data/users.mjs";
-import { PUBLIC, ok, problem, raw, empty } from "../lib/http.mjs";
-import { isoNow, signToken } from "../lib/util.mjs";
+import { PUBLIC, json, ok, problem, raw, empty } from "../lib/http.mjs";
+import { checkoutSignature, isoNow, signToken } from "../lib/util.mjs";
 import { promotedItem } from "./search.mjs";
+import { fulfil } from "./billing.mjs";
 
 const asset = (name) => readFileSync(fileURLToPath(new URL(`../assets/${name}`, import.meta.url)));
 const IMAGES = [asset("listing-1.jpg"), asset("listing-2.jpg"), asset("listing-3.jpg")];
@@ -49,6 +52,52 @@ export const SCENARIO_KEYS = {
     legacyWeb: "on (shapes the pre-round-2 web reads: owner {id, fullName} on the public detail, never phone or email; /me/enquiries as a page)",
   },
 };
+
+const CHECKOUT_JS = `/* Stand-in for the payment gateway checkout script (local and CI only). */
+(function () {
+  var script = document.currentScript;
+  var ORIGIN = script ? new URL(script.src).origin : "";
+  function post(path, body) {
+    return fetch(ORIGIN + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json(); });
+  }
+  function Gateway(options) { this.options = options || {}; this.handlers = {}; }
+  Gateway.prototype.on = function (event, fn) { (this.handlers[event] = this.handlers[event] || []).push(fn); };
+  Gateway.prototype.open = function () {
+    var self = this, o = this.options;
+    var box = document.createElement("div");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Payment");
+    box.setAttribute("data-testid", "test-gateway");
+    box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:2147483647";
+    var amount = (Number(o.amount || 0) / 100).toLocaleString("en-IN");
+    box.innerHTML = '<div style="background:#fff;padding:24px;border-radius:8px;min-width:280px;font:16px sans-serif">' +
+      '<p style="margin:0 0 16px">' + (o.name || "Payment") + ': \\u20b9' + amount + '</p>' +
+      '<button type="button" data-testid="test-gateway-pay">Pay \\u20b9' + amount + '</button> ' +
+      '<button type="button" data-testid="test-gateway-decline">Decline payment</button> ' +
+      '<button type="button" data-testid="test-gateway-close">Close</button></div>';
+    document.body.appendChild(box);
+    var done = function () { if (box.parentNode) box.parentNode.removeChild(box); };
+    box.querySelector('[data-testid="test-gateway-pay"]').onclick = function () {
+      post("/__checkout/sign", { gatewayOrderId: o.order_id }).then(function (resp) { done(); if (o.handler) o.handler(resp); });
+    };
+    box.querySelector('[data-testid="test-gateway-decline"]').onclick = function () {
+      post("/__checkout/fail", { gatewayOrderId: o.order_id }).then(function (resp) {
+        done();
+        (self.handlers["payment.failed"] || []).forEach(function (fn) {
+          fn({ error: { code: "BAD_REQUEST_ERROR", description: "Payment declined", reason: "payment_failed",
+            metadata: { order_id: o.order_id, payment_id: resp.razorpay_payment_id } } });
+        });
+      });
+    };
+    box.querySelector('[data-testid="test-gateway-close"]').onclick = function () {
+      done();
+      if (o.modal && o.modal.ondismiss) o.modal.ondismiss();
+    };
+  };
+  window.Razorpay = Gateway;
+})();
+`;
 
 export function register(router, { startedAt }) {
   router.add("GET", "/__health", ({ options }) => ok({ ok: true, port: options.port, startedAt }));
@@ -152,5 +201,30 @@ export function register(router, { startedAt }) {
     const m = /\/(\d+)\.jpg$/.exec(path);
     const n = m ? Number(m[1]) : 1;
     return raw(200, IMAGES[(n - 1 + IMAGES.length) % IMAGES.length], "image/jpeg", PUBLIC(86400));
+  });
+
+  router.add("GET", "/__checkout.js", () => raw(200, Buffer.from(CHECKOUT_JS), "application/javascript; charset=utf-8", { "Cache-Control": "no-store" }));
+
+  const orderByGatewayId = (state, id) => state.orders.find((o) => o.gatewayOrderId === id);
+  router.add("POST", "/__checkout/sign", ({ state, body }) => {
+    const order = orderByGatewayId(state, body?.gatewayOrderId);
+    if (!order) return problem(404, "order_not_found", "No such order");
+    const paymentId = `pay_${Math.random().toString(36).slice(2, 16)}`;
+    return ok({ razorpay_payment_id: paymentId, razorpay_order_id: order.gatewayOrderId, razorpay_signature: checkoutSignature(order.gatewayOrderId, paymentId) });
+  });
+  router.add("POST", "/__checkout/fail", ({ state, body }) => {
+    const order = orderByGatewayId(state, body?.gatewayOrderId);
+    if (!order) return problem(404, "order_not_found", "No such order");
+    if (order.status === "PENDING") {
+      order.status = "FAILED";
+      order.failureReason = body?.reason ?? "payment_declined";
+    }
+    return ok({ razorpay_payment_id: `pay_${Math.random().toString(36).slice(2, 16)}`, status: order.status });
+  });
+  router.add("POST", "/__checkout/capture", ({ state, body }) => {
+    const order = orderByGatewayId(state, body?.gatewayOrderId);
+    if (!order) return problem(404, "order_not_found", "No such order");
+    if (order.status === "PENDING") fulfil(state, order);
+    return json(200, { status: order.status });
   });
 }

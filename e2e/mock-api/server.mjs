@@ -32,6 +32,14 @@ import * as places from "./routes/places.mjs";
 import * as listings from "./routes/listings.mjs";
 import * as sitemap from "./routes/sitemap.mjs";
 import * as search from "./routes/search.mjs";
+import * as analytics from "./routes/analytics.mjs";
+import * as leads from "./routes/leads.mjs";
+import * as auth from "./routes/auth.mjs";
+import * as media from "./routes/media.mjs";
+import * as admin from "./routes/admin.mjs";
+import * as billing from "./routes/billing.mjs";
+import * as engagement from "./routes/engagement.mjs";
+import * as notifications from "./routes/notifications.mjs";
 import * as control from "./routes/control.mjs";
 
 export const DEFAULT_OPTIONS = {
@@ -118,7 +126,7 @@ export async function startMockApi(overrides = {}) {
   const router = createRouter();
   const { authenticate, tokens } = createAuth(state);
   const deps = { tokens, startedAt: new Date().toISOString() };
-  for (const routes of [control, places, listings, sitemap, search]) {
+  for (const routes of [control, places, listings, sitemap, search, analytics, leads, auth, media, admin, billing, engagement, notifications]) {
     routes.register(router, deps);
   }
   const contract = options.contract ? loadContract(options.contract) : null;

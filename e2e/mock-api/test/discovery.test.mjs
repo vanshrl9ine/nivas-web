@@ -221,10 +221,12 @@ describe("control endpoints and scenarios", () => {
     assert.equal((await mock.api("/api/v1/seo/listings/b1r2k0a1")).status, 410);
   });
 
-  it("serves images", async () => {
+  it("serves images and the stand-in checkout script", async () => {
     const img = await fetch(`${mock.url}/__img/k7m2x9qa/2.jpg`);
     assert.equal(img.headers.get("content-type"), "image/jpeg");
     assert.ok((await img.arrayBuffer()).byteLength > 1000);
+    const js = await (await fetch(`${mock.url}/__checkout.js`)).text();
+    assert.match(js, /window\.Razorpay/);
   });
 });
 

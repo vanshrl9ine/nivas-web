@@ -1,0 +1,121 @@
+# Nivas mock API
+
+The backlog §3 contracts (§3.1 to §3.17) served from fixtures, so the website
+can be built, rendered and tested without the backend. Plain Node (20+), no
+dependencies. Every response carries `X-Robots-Tag: noindex`; errors are
+`application/problem+json` with a stable `code`. CORS is open (the browser
+client calls the API directly).
+
+```sh
+node e2e/mock-api/server.mjs --port 9110          # shared port for the team
+NEXT_PUBLIC_API_BASE_URL=http://localhost:9110 npx next build && npx next start -p 3110
+node --test "e2e/mock-api/test/*.test.mjs"        # the mock's own tests (each file starts a private mock)
+```
+
+Options: `--port` (0 = free port), `--host`, `--edge-key` (expected
+`X-Nivas-Edge-Key`, default `NIVAS_INTERNAL_API_KEY`), `--fixtures file.json`, `--contract <dir|bundle>`,
+`--public-origin`, `--scenario key=value` (repeatable), `--production`,
+`--order-ttl-seconds`, `--quiet`. From a test, `startMockApi({ port: 0 })` in
+`server.mjs` returns `{ url, port, state, close }`.
+
+## Fixtures
+
+`GET /__fixtures` lists everything below with ids, slugs and paths.
+
+| Case | Ref |
+|---|---|
+| §3.2 example (3 BHK house for sale, Koramangala, PRIVATE address) | `k7m2x9qa` |
+| Live rent, owner, PRIVATE address | `b1r2k0a1` |
+| Title containing `</script><script>` | `b1r2k0a2` |
+| Agent listing, PUBLIC address, RERA | `b1r2k0a3` |
+| ENQUIRY_ONLY, opted out of the similar rail | `b1r2k0a6` |
+| Project with RERA id (villa) | `b1w5f1a3` |
+| Office / shop / plot / studio | `b1n0ff1a` / `b1n5h0p1` / `b1w5f1a1` / `b1w5f1a2` |
+| No locality | `b1c00a01` |
+| Thin locality (Hebbal, one listing) | `b1h3bba1` |
+| GONE 410: RENTED / SOLD / EXPIRED / takedown | `g0ne0001` / `g0ne0002` / `g0ne0003` / `g0ne0004` |
+| NOT_FOUND 404: draft / pending review | `dr4ft001` / `pend0001` |
+| Takeover city (Mumbai hero) | `m1b4ndr1`, hero `m1b4ndr2` |
+
+Places: active cities bengaluru, chennai, delhi, gurugram, hyderabad, jaipur
+(no listings), mumbai, noida, pune; kochi is inactive (404). Aliases answer
+MOVED: bangalore, gurgaon, bombay, madras, new-delhi. Renamed localities:
+`bengaluru/koramangala-6th-block` and `mumbai/bandra`. Unknown places 404.
+
+Accounts (password `demo-password-1234`, every OTP `123456`; send
+`Authorization: Bearer mock-access.<key>` to skip signing in): `seeker`,
+`seeker-unverified`, `owner`, `owner2`, `agent`, `admin`, `phone-only`,
+`new-owner`.
+
+Images are served at `/__img/<ref>/<n>.jpg` and `/__img/<ref>/og.jpg`
+(1200x630). Media uploads PUT to `/__upload/<id>` on the mock itself.
+
+Billing: orders for `owner` in every state (PAID, PENDING, FAILED, EXPIRED,
+CANCELLED, REFUNDED), live placements on every surface (one SEARCH_TOP
+placement is on the RENTED `g0ne0001` and must never be served), coupon
+`WELCOME10`, gateway key `rzp_test_localonly`. `GET /__checkout.js` is a
+stand-in for the gateway checkout script: it defines `window.Razorpay` and
+shows Pay / Decline / Close buttons (`data-testid="test-gateway-pay"`, `-decline`,
+`-close`). Point `NEXT_PUBLIC_RAZORPAY_CHECKOUT_URL` at it.
+
+## Test controls
+
+| Route | What |
+|---|---|
+| `POST /__scenario` `{"key": "value"}` | Switch behaviour; `"ok"` or `null` clears a key. `GET` shows, `DELETE` clears all. |
+| `POST /__reset` | Fixtures and scenarios back to the start state. |
+| `GET /__recorded?kind=…&since=…` | Recorded events: `request` (edge key as trusted/wrong/absent, never its value), `promotion-event`, `promotion-click`, `view`, `lead`, `reveal`, `otp`, `password-reset` and `email-verify` (with the token), `checkout`, `upload-put`, `unsubscribe`, `saved-search`, `preferences`, `job`, … `kind=counts` gives the per-placement daily counters. `DELETE` clears. |
+| `GET /__tokens?purpose=promo|unsub|smscb` | Signed tokens for tests (`listing`, `surface`, `channel`, `savedSearchId`, `category`, `user`, `expired=1`). |
+| `PATCH /__listings/<ref>` | Change a fixture (status, price, viewCount, contactPreference, …). |
+| `POST /__checkout/sign|fail|capture` | What the stub checkout calls: a valid signature, a declined payment, a captured order. |
+
+Scenario switches. Any route group (listed at `GET /__fixtures`, e.g.
+`similar`, `seo`, `search`, `promoted`, `beacon`, `leads`, `checkout`) accepts
+`slow` (2 s), `slow:<ms>`, `timeout` (10 s), `500`, `503`, `slow-then-500`
+(UAT-192) and `down` (connection reset). Scope a value to matching requests
+with `@`: `{"seo": "500@b1r2k0a1"}`. Special values:
+
+- `promoted`: `empty`, `failopen` (empty, `max-age=10`); `shuffle`: `off`
+- `sms`: `unavailable`; `whatsapp`: `on`; `leadOtp`: `required`
+- `reveal`: `unavailable`, `rate-limited`; `reports`, `views`, `auth`: `rate-limited`
+- `media`: `disabled`, `quota`, `reject`, `slow-processing`
+- `paidPlans`: `off`; `gateway`: `mock`; `surfacesLive`: comma list, `all` or `default`
+- `sitemap`: `small-shards`; `buckets`: `paged`
+- `legacyWeb`: `on` serves the two shapes the pre-round-2 web reads and §3
+  changes: `owner {id, fullName}` (phone and email null) on
+  `GET /api/v1/properties/{id}`, and `/me/enquiries` as a page with
+  `propertyId`/`propertyTitle`. Off by default (contract shapes)
+
+## Contract mode (qa1's fixtures)
+
+`--contract <dir|bundle.json>` answers every API request (not `/__`) from
+qa1's shared fixtures, served unchanged: the `scripts/contract/fixtures`
+directory of qa1's branch, or one bundle from `run.py --export`. The fixture is
+chosen with the rules of qa1's reference server (`fixture_server.py`; see
+`lib/contract.mjs`). This is how QA1-B and QA1-H's checks are run against the
+mock:
+
+```sh
+node e2e/mock-api/server.mjs --port 9132 --contract <qa1 checkout>/scripts/contract/fixtures
+python3 <qa1 checkout>/scripts/contract/run.py --base-url http://127.0.0.1:9132 --fixture-refs --edge-key any --write
+```
+
+Start it without `--edge-key` (any non-empty key is then accepted) or with the
+same value the checks send. The default mode (this mock's own stateful data)
+also passes those checks without `--fixture-refs` (use `--gone-ref g0ne0001`).
+
+Signed tokens (`promo`, `unsub`, `smscb`, `leadverify`) use the backend's
+secret variables when set (`NIVAS_PROMOTION_TOKEN_SECRET`, …), else the
+nivas-commons development defaults (DEC-21), so tokens from qa1's checks or a
+backend dev stack verify here. `POST /api/v1/analytics/promotion-clicks` is
+edge-only, as at the gateway: 401 without `X-Nivas-Edge-Key`.
+
+## Canned responses
+
+`--fixtures file.json` answers exact requests before the routes:
+
+```json
+{ "GET /api/v1/seo/listings/k7m2x9qa": { "status": 200, "headers": {}, "body": {} } }
+```
+
+Keys are `METHOD path?query` (exact) or `METHOD path` (any query).

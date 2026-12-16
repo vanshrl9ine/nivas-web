@@ -6,6 +6,7 @@ import { Suspense, use, useEffect, useState } from "react";
 import { ArrowLeft, Printer } from "lucide-react";
 import { toast } from "sonner";
 
+import { DeliveryPanel } from "@/components/dashboard/delivery/delivery-panel";
 import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -98,6 +99,21 @@ function OrderView({ id }: { id: string }) {
     );
   }
 
+  if (error && !order && error.status === 404) {
+    // Someone else's order reads exactly like one that does not exist.
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+        <h1 className="text-2xl font-semibold">Order not found</h1>
+        <p className="text-sm text-muted-foreground">
+          There is no order at this address in your account.
+        </p>
+        <Button asChild variant="outline">
+          <Link href="/dashboard/orders">See your orders</Link>
+        </Button>
+      </div>
+    );
+  }
+
   if (error && !order) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-8">
@@ -132,6 +148,8 @@ function OrderView({ id }: { id: string }) {
         }}
         onChanged={reload}
       />
+
+      {(order.placements?.length ?? 0) > 0 && <DeliveryPanel orderId={order.id} />}
 
       {order.status === "PAID" && <Invoice orderId={order.id} />}
     </div>

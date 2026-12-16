@@ -355,7 +355,11 @@ function CheckoutForm({
       if (caught instanceof ApiError && caught.isSessionExpired) return;
       setRefusal({
         message: caught instanceof ApiError ? caught.userMessage : "Could not start checkout",
-        tooSmall: caught instanceof ApiError && caught.status === 409,
+        // A pack smaller than what is live; not a sold-out slot or a package off sale.
+        tooSmall:
+          caught instanceof ApiError &&
+          caught.status === 409 &&
+          !["sold_out", "package_unavailable", "paid_plans_disabled"].includes(caught.code),
       });
     } finally {
       setSubmitting(false);

@@ -112,8 +112,14 @@ describe("describeExpiry", () => {
   });
 
   it("counts whole days left", () => {
-    expect(describeExpiry("ACTIVE", inDays(30), now)).toEqual({ label: "Expires in 30 days", tone: "ok" });
-    expect(describeExpiry("ACTIVE", inDays(1.5), now)).toEqual({ label: "Expires in 1 day", tone: "soon" });
+    expect(describeExpiry("ACTIVE", inDays(30), now)).toEqual({
+      label: "Expires in 30 days",
+      tone: "ok",
+    });
+    expect(describeExpiry("ACTIVE", inDays(1.5), now)).toEqual({
+      label: "Expires in 1 day",
+      tone: "soon",
+    });
   });
 
   it("warns inside the last week", () => {
@@ -138,7 +144,9 @@ describe("describeRefreshRefusal", () => {
     const message =
       "This listing was refreshed recently; try again after 2026-12-17T10:00:00.123456Z";
     const result = describeRefreshRefusal(message);
-    expect(result).toMatch(/^Already refreshed in the last 24 hours\. You can refresh again after /);
+    expect(result).toMatch(
+      /^Already refreshed in the last 24 hours\. You can refresh again after /,
+    );
     expect(result).not.toContain("T10:00");
     expect(result).toContain("2026");
   });

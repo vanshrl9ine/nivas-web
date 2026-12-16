@@ -10,7 +10,9 @@ describe("filenameFromContentDisposition", () => {
   });
 
   it("reads an unquoted filename", () => {
-    expect(filenameFromContentDisposition("attachment; filename=report.csv", "x.csv")).toBe("report.csv");
+    expect(filenameFromContentDisposition("attachment; filename=report.csv", "x.csv")).toBe(
+      "report.csv",
+    );
   });
 
   it("prefers the RFC 6266 extended form", () => {
@@ -23,7 +25,9 @@ describe("filenameFromContentDisposition", () => {
   });
 
   it("falls back when the header is missing, which CORS usually makes it", () => {
-    expect(filenameFromContentDisposition(null, "leads-2026-12-16.csv")).toBe("leads-2026-12-16.csv");
+    expect(filenameFromContentDisposition(null, "leads-2026-12-16.csv")).toBe(
+      "leads-2026-12-16.csv",
+    );
     expect(filenameFromContentDisposition("attachment", "x.csv")).toBe("x.csv");
   });
 
@@ -35,7 +39,10 @@ describe("filenameFromContentDisposition", () => {
 
   it("survives a malformed percent-encoding", () => {
     expect(
-      filenameFromContentDisposition("attachment; filename*=UTF-8''%E0%A4; filename=\"ok.csv\"", "x.csv"),
+      filenameFromContentDisposition(
+        "attachment; filename*=UTF-8''%E0%A4; filename=\"ok.csv\"",
+        "x.csv",
+      ),
     ).toBe("ok.csv");
   });
 });

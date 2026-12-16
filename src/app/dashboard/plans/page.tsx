@@ -1,0 +1,364 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { BadgeCheck, Info } from "lucide-react";
+import { toast } from "sonner";
+
+import { RequireAuth } from "@/components/require-auth";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError } from "@/lib/api/client";
+import { billingApi, propertyApi } from "@/lib/api/endpoints";
+import type { CheckoutResponse, PackageResponse } from "@/lib/api/types";
+import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
+import { useAsync } from "@/lib/use-async";
+
+export default function PlansPage() {
+  return (
+    <RequireAuth ownerOnly>
+      <PlansView />
+    </RequireAuth>
+  );
+}
+
+function PlansView() {
+  const entitlements = useAsync(() => billingApi.entitlements(), []);
+  const packages = useAsync(() => billingApi.packages(), []);
+  const [buying, setBuying] = useState<PackageResponse | null>(null);
+
+  return (
+    <div className="mx-auto max-w-5xl px-4 py-8">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold">Plans</h1>
+          <p className="text-sm text-muted-foreground">
+            Your plan decides how many listings can be live at once.
+          </p>
+        </div>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/dashboard/orders">Orders and invoices</Link>
+        </Button>
+      </div>
+
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle className="text-base">Current plan</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {entitlements.error ? (
+            <Alert variant="destructive">
+              <AlertDescription>{entitlements.error.userMessage}</AlertDescription>
+            </Alert>
+          ) : !entitlements.data ? (
+            <Skeleton className="h-16 w-full" />
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+              <div>
+                <div className="text-lg font-semibold">{entitlements.data.packageName}</div>
+                <div className="text-xs text-muted-foreground">
+                  {entitlements.data.expiresAt
+                    ? `Until ${formatDate(entitlements.data.expiresAt)}`
+                    : "Does not expire"}
+                </div>
+              </div>
+              <Figure
+                label="Live listings"
+                value={`${entitlements.data.listingsUsed} of ${entitlements.data.listingsAllowed}`}
+              />
+              <Figure label="Remaining" value={String(entitlements.data.listingsRemaining)} />
+              {entitlements.data.autoVerify && (
+                <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
+                  <BadgeCheck className="size-3" />
+                  Listings verified automatically
+                </Badge>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <h2 className="mb-3 font-semibold">Available</h2>
+      {packages.error ? (
+        <Alert variant="destructive">
+          <AlertTitle>Could not load plans</AlertTitle>
+          <AlertDescription>{packages.error.userMessage}</AlertDescription>
+        </Alert>
+      ) : !packages.data ? (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }, (_, index) => (
+            <Skeleton key={index} className="h-48 w-full" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {packages.data.map((salesPackage) => (
+            <PackageCard
+              key={salesPackage.id}
+              salesPackage={salesPackage}
+              current={salesPackage.code === entitlements.data?.packageCode}
+              onBuy={() => setBuying(salesPackage)}
+            />
+          ))}
+        </div>
+      )}
+
+      <CheckoutDialog salesPackage={buying} onOpenChange={(open) => !open && setBuying(null)} />
+    </div>
+  );
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="font-semibold">{value}</div>
+    </div>
+  );
+}
+
+function PackageCard({
+  salesPackage,
+  current,
+  onBuy,
+}: {
+  salesPackage: PackageResponse;
+  current: boolean;
+  onBuy: () => void;
+}) {
+  // The free plan is granted automatically; checkout refuses it.
+  const free = salesPackage.pricePaise === 0;
+
+  return (
+    <Card className="flex flex-col">
+      <CardHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <CardTitle className="text-base">{salesPackage.name}</CardTitle>
+          {current && <Badge variant="secondary">Current</Badge>}
+        </div>
+        <CardDescription>{humanise(salesPackage.packageType)}</CardDescription>
+      </CardHeader>
+      <CardContent className="flex-1 space-y-2 text-sm">
+        <div className="text-2xl font-semibold">
+          {free ? "Free" : formatRupees(salesPackage.priceRupees)}
+        </div>
+        {salesPackage.description && (
+          <p className="text-muted-foreground">{salesPackage.description}</p>
+        )}
+        <ul className="space-y-1 text-muted-foreground">
+          <li>{salesPackage.durationDays} days</li>
+          {salesPackage.listingQuota != null && (
+            <li>
+              Up to {salesPackage.listingQuota} live listing
+              {salesPackage.listingQuota === 1 ? "" : "s"}
+            </li>
+          )}
+          {salesPackage.autoVerify && <li>Verified badge on your listings</li>}
+          {Object.entries(salesPackage.slotsPerSurface).map(([surface, slots]) => (
+            <li key={surface}>
+              {slots} slot{slots === 1 ? "" : "s"} on {humanise(surface).toLowerCase()}
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+      <CardFooter>
+        {!free && (
+          <Button className="w-full" onClick={onBuy}>
+            Buy
+          </Button>
+        )}
+      </CardFooter>
+    </Card>
+  );
+}
+
+/**
+ * Starts a checkout and shows the order it created.
+ *
+ * Deliberately stops there. Creating an order takes no money and grants
+ * nothing: the order becomes PAID only when the payment provider's signed
+ * webhook reaches the backend. A "success" screen at this point would be a
+ * lie, so the dialog says what is pending and links to the order, which
+ * reports the real status.
+ */
+function CheckoutDialog({
+  salesPackage,
+  onOpenChange,
+}: {
+  salesPackage: PackageResponse | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={salesPackage !== null} onOpenChange={onOpenChange}>
+      {salesPackage && (
+        <CheckoutForm
+          key={salesPackage.id}
+          salesPackage={salesPackage}
+          onClose={() => onOpenChange(false)}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function CheckoutForm({
+  salesPackage,
+  onClose,
+}: {
+  salesPackage: PackageResponse;
+  onClose: () => void;
+}) {
+  // Boosts and takeovers promote one live listing, so they need to know which.
+  const needsListing = salesPackage.packageType !== "LISTING";
+  const live = useAsync(
+    () => (needsListing ? propertyApi.listMine("ACTIVE", 0, 100) : Promise.resolve(null)),
+    [needsListing],
+  );
+  const [propertyId, setPropertyId] = useState<string>("");
+  const [couponCode, setCouponCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [order, setOrder] = useState<CheckoutResponse | null>(null);
+
+  async function checkout() {
+    setSubmitting(true);
+    try {
+      const created = await billingApi.checkout({
+        packageCode: salesPackage.code,
+        propertyId: needsListing ? propertyId : null,
+        couponCode: couponCode.trim() || null,
+      });
+      setOrder(created);
+    } catch (caught) {
+      // Sold-out inventory, a used-up coupon or a listing that is not live all
+      // come back as readable refusals.
+      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not start checkout");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (order) {
+    return (
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Order created</DialogTitle>
+          <DialogDescription>
+            {order.packageName} · {formatPaise(order.amountPaise)}
+            {order.discountPaise > 0 &&
+              ` (${formatPaise(order.discountPaise)} off with ${order.couponCode})`}
+          </DialogDescription>
+        </DialogHeader>
+        <Alert>
+          <Info className="size-4" />
+          <AlertTitle>Awaiting payment</AlertTitle>
+          <AlertDescription>
+            Nothing has been charged and nothing is granted yet. The plan starts only when the
+            payment provider confirms the payment to Nivas directly (by its webhook) — not when this
+            page says so. This build does not open a payment widget; with the backend&apos;s mock
+            gateway, the payment is completed by sending it a signed webhook for provider order{" "}
+            <span className="font-mono text-xs">{order.gatewayOrderId}</span>.
+          </AlertDescription>
+        </Alert>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>
+            Close
+          </Button>
+          <Button asChild>
+            <Link href={`/dashboard/orders/${order.orderId}`}>Track this order</Link>
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    );
+  }
+
+  const liveListings = live.data?.content ?? [];
+
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Buy {salesPackage.name}</DialogTitle>
+        <DialogDescription>
+          {formatRupees(salesPackage.priceRupees)} for {salesPackage.durationDays} days, GST
+          included.
+        </DialogDescription>
+      </DialogHeader>
+
+      <div className="space-y-4">
+        {needsListing && (
+          <div className="space-y-2">
+            <Label htmlFor="checkout-listing">Listing to promote</Label>
+            {live.loading && !live.data ? (
+              <Skeleton className="h-9 w-full" />
+            ) : liveListings.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                You need a live listing to promote. Publish one first.
+              </p>
+            ) : (
+              <Select value={propertyId} onValueChange={setPropertyId}>
+                <SelectTrigger id="checkout-listing" className="w-full">
+                  <SelectValue placeholder="Pick a live listing" />
+                </SelectTrigger>
+                <SelectContent>
+                  {liveListings.map((listing) => (
+                    <SelectItem key={listing.id} value={listing.id}>
+                      {listing.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <Label htmlFor="checkout-coupon">Coupon (optional)</Label>
+          <Input
+            id="checkout-coupon"
+            maxLength={32}
+            value={couponCode}
+            onChange={(event) => setCouponCode(event.target.value)}
+          />
+        </div>
+      </div>
+
+      <DialogFooter>
+        <Button variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button
+          onClick={() => void checkout()}
+          disabled={submitting || (needsListing && !propertyId)}
+        >
+          {submitting ? "Creating order…" : "Create order"}
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  );
+}

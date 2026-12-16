@@ -71,7 +71,9 @@ function LeadsView() {
       toast.success(`Marked ${humanise(status).toLowerCase()}`);
       changed();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not update that enquiry");
+      toast.error(
+        caught instanceof ApiError ? caught.userMessage : "Could not update that enquiry",
+      );
     }
   }
 
@@ -79,9 +81,14 @@ function LeadsView() {
     setExporting(true);
     try {
       const file = await leadApi.exportCsv();
-      saveBlob(file.blob, filenameFromContentDisposition(file.contentDisposition, leadExportFilename()));
+      saveBlob(
+        file.blob,
+        filenameFromContentDisposition(file.contentDisposition, leadExportFilename()),
+      );
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not export your enquiries");
+      toast.error(
+        caught instanceof ApiError ? caught.userMessage : "Could not export your enquiries",
+      );
     } finally {
       setExporting(false);
     }
@@ -169,7 +176,11 @@ function LeadsView() {
       ) : (
         <div className="rounded-lg border border-dashed py-16 text-center">
           <p className="font-medium">
-            {view === "all" ? "No enquiries yet" : view === "due" ? "Nothing due" : "No follow-ups set"}
+            {view === "all"
+              ? "No enquiries yet"
+              : view === "due"
+                ? "Nothing due"
+                : "No follow-ups set"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             {view === "all"
@@ -201,7 +212,9 @@ function LeadCard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{lead.name}</span>
               <LeadStatusBadge status={lead.status} />
-              <span className="text-xs text-muted-foreground">{formatRelative(lead.createdAt)}</span>
+              <span className="text-xs text-muted-foreground">
+                {formatRelative(lead.createdAt)}
+              </span>
             </div>
             {/* The owner's view of the listing, which opens whatever its status —
                 the public page 404s once a listing is sold or expired. */}

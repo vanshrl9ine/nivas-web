@@ -34,7 +34,12 @@ export default function EditListingPage({ params }: { params: Promise<{ id: stri
 function EditView({ id }: { id: string }) {
   // The owner endpoint, not the public one — it returns drafts, expired and
   // archived listings too, which is exactly what an edit screen needs.
-  const { data: property, error, loading, reload } = useAsync(() => propertyApi.getForOwner(id), [id]);
+  const {
+    data: property,
+    error,
+    loading,
+    reload,
+  } = useAsync(() => propertyApi.getForOwner(id), [id]);
 
   if (loading && !property) {
     return (
@@ -109,12 +114,19 @@ function LifecycleCard({
         <div className="space-y-1 text-xs text-muted-foreground">
           <ExpiryNote status={property.status} expiresAt={property.expiresAt} />
           {property.publishedAt && <div>First published {formatDate(property.publishedAt)}</div>}
-          {isClosed(property.status) && <div>Closed listings cannot be put back on the market.</div>}
+          {isClosed(property.status) && (
+            <div>Closed listings cannot be put back on the market.</div>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
           {canRefresh(property.status) && (
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void refresh(property.id)}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => void refresh(property.id)}
+            >
               <RefreshCw className="size-4" />
               Refresh — still available
             </Button>

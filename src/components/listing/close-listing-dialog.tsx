@@ -55,7 +55,14 @@ export function CloseListingDialog({
   return (
     <Dialog open={listing !== null} onOpenChange={onOpenChange}>
       {/* Keyed so each opening starts from that listing's own defaults. */}
-      {listing && <CloseForm key={listing.id} listing={listing} onCancel={() => onOpenChange(false)} onConfirm={onConfirm} />}
+      {listing && (
+        <CloseForm
+          key={listing.id}
+          listing={listing}
+          onCancel={() => onOpenChange(false)}
+          onConfirm={onConfirm}
+        />
+      )}
     </Dialog>
   );
 }
@@ -71,7 +78,8 @@ function CloseForm({
 }) {
   const targets = closeTargets(listing.status, listing.listingType);
   const [target, setTarget] = useState<PropertyStatus | undefined>(targets[0]);
-  const reasons = target && target in CLOSE_REASONS ? CLOSE_REASONS[target as keyof typeof CLOSE_REASONS] : [];
+  const reasons =
+    target && target in CLOSE_REASONS ? CLOSE_REASONS[target as keyof typeof CLOSE_REASONS] : [];
   const [reason, setReason] = useState<string>(reasons[0]?.value ?? "");
   const [saving, setSaving] = useState(false);
 

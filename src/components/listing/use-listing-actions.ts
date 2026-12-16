@@ -24,7 +24,12 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const run = useCallback(
-    async (id: string, action: () => Promise<PropertyDetailResponse | void>, success: (updated?: PropertyDetailResponse) => string, failure: (caught: unknown) => string) => {
+    async (
+      id: string,
+      action: () => Promise<PropertyDetailResponse | void>,
+      success: (updated?: PropertyDetailResponse) => string,
+      failure: (caught: unknown) => string,
+    ) => {
       setBusyId(id);
       try {
         const updated = (await action()) ?? undefined;

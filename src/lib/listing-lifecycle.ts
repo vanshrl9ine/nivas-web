@@ -56,7 +56,10 @@ export function closeTargets(status: PropertyStatus, listingType: ListingType): 
  * characters), but a fixed list keeps "sold elsewhere" countable in analytics
  * rather than spelt five ways.
  */
-export const CLOSE_REASONS: Record<"SOLD" | "RENTED" | "ARCHIVED", { value: string; label: string }[]> = {
+export const CLOSE_REASONS: Record<
+  "SOLD" | "RENTED" | "ARCHIVED",
+  { value: string; label: string }[]
+> = {
   SOLD: [
     { value: "SOLD_ON_NIVAS", label: "Sold to someone who found it here" },
     { value: "SOLD_ELSEWHERE", label: "Sold elsewhere" },
@@ -81,7 +84,9 @@ export const CLOSE_REASONS: Record<"SOLD" | "RENTED" | "ARCHIVED", { value: stri
  * backend treats as a fresh publish (new expiry) and so would sidestep the
  * refresh cooldown.
  */
-export function publishSteps(status: PropertyStatus): ("PENDING_REVIEW" | "ACTIVE" | "REPOST")[] | null {
+export function publishSteps(
+  status: PropertyStatus,
+): ("PENDING_REVIEW" | "ACTIVE" | "REPOST")[] | null {
   switch (status) {
     case "DRAFT":
       return ["PENDING_REVIEW", "ACTIVE"];

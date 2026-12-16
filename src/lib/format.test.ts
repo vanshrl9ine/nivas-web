@@ -171,7 +171,9 @@ describe("datetime-local round trip", () => {
 
 describe("formatDateTime", () => {
   it("formats in the zone it is given", () => {
-    expect(formatDateTime("2026-12-17T10:00:00Z", "Asia/Kolkata")).toMatch(/17 Dec 2026.*3:30\s?pm/i);
+    expect(formatDateTime("2026-12-17T10:00:00Z", "Asia/Kolkata")).toMatch(
+      /17 Dec 2026.*3:30\s?pm/i,
+    );
   });
 
   it("renders missing or invalid input as a dash", () => {

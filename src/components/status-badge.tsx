@@ -24,17 +24,23 @@ const LEAD_VARIANTS: Record<LeadStatus, string> = {
 
 const ORDER_VARIANTS: Record<OrderStatus, string> = {
   CREATED: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  PENDING: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   PAID: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
   FAILED: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+  EXPIRED: "bg-muted text-muted-foreground",
+  CANCELLED: "bg-muted text-muted-foreground",
   REFUND_DUE: "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
   REFUNDED: "bg-muted text-muted-foreground",
 };
 
-/** CREATED reads as "awaiting payment": that is what it means to a buyer. */
+/** CREATED and PENDING read as "awaiting payment": that is what they mean to a buyer. */
 const ORDER_LABELS: Record<OrderStatus, string> = {
   CREATED: "Awaiting payment",
+  PENDING: "Awaiting payment",
   PAID: "Paid",
   FAILED: "Failed",
+  EXPIRED: "Expired",
+  CANCELLED: "Cancelled",
   REFUND_DUE: "Refund due",
   REFUNDED: "Refunded",
 };

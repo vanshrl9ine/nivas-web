@@ -23,13 +23,23 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { localityApi, mediaApi, propertyApi } from "@/lib/api/endpoints";
+import {
+  type CoordinateSource,
+  type LocationValue,
+  LocationFields,
+  useCityOptions,
+} from "@/components/listing-form/location/location-fields";
+import {
+  findCity,
+  locationMethod,
+  pincodeProblem,
+} from "@/components/listing-form/location/location";
+import { mediaApi, propertyApi } from "@/lib/api/endpoints";
 import type {
   Amenity,
   Facing,
   Furnishing,
   ListingType,
-  LocalityResponse,
   MediaConfig,
   PossessionStatus,
   PropertyDetailResponse,
@@ -128,8 +138,9 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   );
   // Uploads or pasted links (F-13); null until the API has said which.
   const [mediaConfig, setMediaConfig] = useState<MediaConfig | null>(null);
-  const [localities, setLocalities] = useState<LocalityResponse[]>([]);
-  const [cities, setCities] = useState<string[]>([]);
+  const cities = useCityOptions();
+  // What set the coordinates last, for post_listing_submitted's location_method.
+  const coordinatesRef = useRef<CoordinateSource>("centroid");
   const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // The listing this form has already created, if any. Publishing is a second
@@ -139,20 +150,9 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   const createdIdRef = useRef<string | null>(null);
   // Shown once a new listing was saved but could not be published.
   const [savedDraftId, setSavedDraftId] = useState<string | null>(null);
-  // Set when the owner picks another city, so the State follows it once that
-  // city's localities have loaded. Not on first load: an edited listing keeps
-  // the State it was saved with.
-  const cityChangedRef = useRef(false);
   // The API's field errors, keyed like FormState (photos as "images.N"),
   // shown under each input until that input is edited.
   const [errors, setErrors] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    localityApi
-      .cities()
-      .then(setCities)
-      .catch(() => setCities([]));
-  }, []);
 
   // With uploads on, a new listing starts with no photos rather than the
   // stand-ins, which exist only so a demo listing can be published.
@@ -181,22 +181,6 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   useEffect(() => {
     if (isNew) track("post_listing_start", {});
   }, [isNew]);
-
-  // Reload localities whenever the city changes; the two selects must agree or
-  // the listing ends up filed under a locality in a different city.
-  useEffect(() => {
-    if (!form.city) return;
-    localityApi
-      .byCity(form.city)
-      .then((loaded) => {
-        setLocalities(loaded);
-        if (cityChangedRef.current && loaded.length > 0) {
-          cityChangedRef.current = false;
-          setForm((current) => ({ ...current, state: loaded[0].state }));
-        }
-      })
-      .catch(() => setLocalities([]));
-  }, [form.city]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -229,42 +213,37 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
       : { "data-field": field };
   }
 
-  /** Copies the chosen locality's centroid, so publishing has coordinates. */
-  function selectLocality(localityId: string) {
-    const locality = localities.find((entry) => entry.id === localityId);
-    setForm((current) => ({
-      ...current,
-      localityId,
-      latitude: locality?.latitude ?? current.latitude,
-      longitude: locality?.longitude ?? current.longitude,
-      state: locality?.state ?? current.state,
-    }));
-    clearErrors("latitude");
-    clearErrors("longitude");
-    clearErrors("localityId");
+  /** Location edits: the fields change together (a city clears its locality). */
+  function patchLocation(patch: Partial<LocationValue>) {
+    setForm((current) => ({ ...current, ...patch }));
+    Object.keys(patch).forEach(clearErrors);
   }
 
-  /**
-   * A locality, its coordinates and the State belong to one city. Keeping them
-   * across a city change filed a Mumbai listing under a Bengaluru locality
-   * with Bengaluru coordinates, so they are cleared and the State follows.
-   */
-  function selectCity(city: string) {
-    if (city === form.city) return;
-    cityChangedRef.current = true;
-    setForm((current) => ({
-      ...current,
-      city,
-      localityId: null,
-      latitude: null,
-      longitude: null,
-    }));
+  function setFieldError(field: string, message: string | null) {
+    setErrors((current) => {
+      if (!message) {
+        if (!(field in current)) return current;
+        const next = { ...current };
+        delete next[field];
+        return next;
+      }
+      return { ...current, [field]: message };
+    });
   }
 
   async function save(publish: boolean) {
     // "Save and publish" is not the submit button, so run the same checks the
     // browser runs for "Save as draft": required title and price, lengths.
     if (publish && !formRef.current?.reportValidity()) return;
+    // The server refuses a pincode outside the city too; saying so first keeps the
+    // seller on the field rather than reading a toast.
+    const pincodeWrong = pincodeProblem(form.pincode, findCity(cities, form.city));
+    if (pincodeWrong) {
+      setFieldError("pincode", pincodeWrong);
+      toast.error(pincodeWrong);
+      formRef.current?.querySelector<HTMLElement>('[data-field="pincode"]')?.focus();
+      return;
+    }
     const photosWaiting = photosBlockingSave(form.photos);
     if (photosWaiting) {
       setErrors((current) => ({ ...current, images: photosWaiting }));
@@ -306,11 +285,22 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
               await propertyApi.changeStatus(saved.id, step);
             }
           }
-          if (steps.length > 0) track("post_listing_submitted", listingParams(saved));
+          // A server that lists a new home straight away (the mock does) still
+          // counts as a submission.
+          const submitted = steps.length > 0 || !targetId;
+          if (submitted) {
+            track("post_listing_submitted", {
+              ...listingParams(saved),
+              location_method: locationMethod({
+                manual: coordinatesRef.current === "manual",
+                pin: coordinatesRef.current === "pin",
+              }),
+            });
+          }
           toast.success(
-            steps.length === 0
-              ? "Changes saved — it is already live."
-              : "Published — it will show up in search within a few seconds.",
+            submitted
+              ? "Published — it will show up in search within a few seconds."
+              : "Changes saved — it is already live.",
           );
         }
       } else {
@@ -675,93 +665,16 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         <CardHeader>
           <CardTitle className="text-base">Where it is</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="city">City</Label>
-            <Select value={form.city} onValueChange={selectCity}>
-              <SelectTrigger id="city" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(cities.length > 0 ? cities : [form.city]).map((city) => (
-                  <SelectItem key={city} value={city}>
-                    {humanise(city)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="locality">Locality</Label>
-            <Select value={form.localityId ?? ""} onValueChange={selectLocality}>
-              <SelectTrigger id="locality" className="w-full">
-                <SelectValue placeholder="Pick a locality" />
-              </SelectTrigger>
-              <SelectContent>
-                {localities.map((locality) => (
-                  <SelectItem key={locality.id} value={locality.id}>
-                    {locality.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Picking one fills in coordinates, which publishing requires.
-            </p>
-          </div>
-
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="address">Address</Label>
-            <Input
-              id="address"
-              {...errorProps("addressLine")}
-              maxLength={255}
-              value={form.addressLine ?? ""}
-              onChange={(event) => set("addressLine", event.target.value)}
-            />
-            <FieldMessage field="addressLine" errors={errors} />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="state">State</Label>
-            <Input
-              id="state"
-              {...errorProps("state")}
-              required
-              value={form.state}
-              onChange={(event) => set("state", event.target.value)}
-            />
-            <FieldMessage field="state" errors={errors} />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="pincode">Pincode</Label>
-            <Input
-              id="pincode"
-              {...errorProps("pincode")}
-              maxLength={12}
-              value={form.pincode ?? ""}
-              onChange={(event) => set("pincode", event.target.value)}
-            />
-            <FieldMessage field="pincode" errors={errors} />
-          </div>
-
-          <NumberField
-            label="Latitude"
-            field="latitude"
-            error={errors.latitude}
-            value={form.latitude}
-            onChange={(value) => set("latitude", value)}
-            step="any"
-          />
-          <NumberField
-            label="Longitude"
-            field="longitude"
-            error={errors.longitude}
-            value={form.longitude}
-            onChange={(value) => set("longitude", value)}
-            step="any"
+        <CardContent>
+          <LocationFields
+            value={form}
+            cities={cities}
+            errors={errors}
+            onChange={patchLocation}
+            onCoordinates={(source) => {
+              coordinatesRef.current = source;
+            }}
+            onFieldError={setFieldError}
           />
         </CardContent>
       </Card>

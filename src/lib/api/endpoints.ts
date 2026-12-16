@@ -27,6 +27,7 @@ import type {
   ListingQuality,
   ListingReport,
   LocalityResponse,
+  LocalitySuggestion,
   MapQuery,
   MediaConfig,
   ModerationAuditEntry,
@@ -306,8 +307,9 @@ export const localityApi = {
       anonymous: true,
     }),
 
+  /** Type-ahead (BE1-17): centroids, no ids; match on `slug` against `byCity`. */
   suggest: (q: string, city?: string) =>
-    apiFetch<LocalityResponse[]>(`/api/v1/localities/suggest?${toQueryString({ q, city })}`, {
+    apiFetch<LocalitySuggestion[]>(`/api/v1/localities/suggest?${toQueryString({ q, city })}`, {
       anonymous: true,
     }),
 };

@@ -109,17 +109,13 @@ export interface RunListing {
 /**
  * Creates and publishes a Hyderabad rental for the seller with the token. `extra` goes into the create body as
  * it is (a pasted photo URL, a RERA id: the API only checks their length, as listing-service does).
- *
- * An independent house, not a flat: the SEO suite compares the "flats" and office landings of the three biggest
- * cities (Hyderabad among them) with the live search, and their pages are cached for 300 s, so run listings of
- * those kinds appearing mid-run would make the counts disagree. A rented house is on no landing it crawls.
  */
 export async function createRunListing(api: Api, token: string, what: string, extra: Record<string, unknown> = {}): Promise<RunListing> {
   const created = await api.post<{ id: string }>("/properties", {
     title: runTitle(what),
     description: "Two bedrooms and two bathrooms; the e2e run checks a seller's free text never reaches the page.",
     listingType: "RENT",
-    propertyType: "INDEPENDENT_HOUSE",
+    propertyType: "APARTMENT",
     price: 33000,
     bedrooms: 2,
     bathrooms: 2,

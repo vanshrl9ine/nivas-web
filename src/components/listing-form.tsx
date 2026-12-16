@@ -59,6 +59,7 @@ import {
   TENANT_PREFERENCES,
 } from "@/lib/api/types";
 import { listingParams, track } from "@/lib/analytics";
+import { analyticsAttribution } from "@/lib/analytics/client-id";
 import { humanise } from "@/lib/format";
 import {
   needsNumberNudge,
@@ -274,7 +275,8 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
 
       const saved = targetId
         ? await propertyApi.update(targetId, payload)
-        : await propertyApi.create(payload);
+        : // GA's client id for the server's listing_published, with consent only (BE1-20).
+          await propertyApi.create({ ...payload, ...analyticsAttribution() });
       if (!targetId) createdIdRef.current = saved.id;
 
       if (publish) {

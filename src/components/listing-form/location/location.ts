@@ -107,6 +107,4 @@ export function locationMethod(touched: { manual: boolean; pin: boolean }): Loca
 }
 
 /** A map pin is offered only with a tile server configured (no third-party request otherwise). */
-export function mapTilesConfigured(url = process.env.NEXT_PUBLIC_MAP_TILES_URL): boolean {
-  return Boolean(url && url.trim());
-}
+export { mapTilesConfigured } from "@/lib/map-tiles";

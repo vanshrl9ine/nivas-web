@@ -8,6 +8,8 @@ import { toast } from "sonner";
 import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
 import { NoResultsHelp } from "@/components/discovery/no-results-help";
 import { Pager } from "@/components/pager";
+import { FilterTabs } from "@/components/filter-tabs";
+import { SearchMap } from "@/components/map/search-map";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { SaveSearchDialog } from "@/components/search/save-search-dialog";
@@ -40,6 +42,13 @@ import { searchParams as searchEventParams, track } from "@/lib/analytics";
 import { normalisePromoted } from "@/lib/placements/normalise";
 import { layoutSearchPromoted, searchPromotedParams } from "@/lib/placements/search-layout";
 import { useAsync } from "@/lib/use-async";
+import { mapTilesConfigured } from "@/lib/map-tiles";
+import { searchViewMode, withSearchView, type SearchViewMode } from "@/lib/search-view-mode";
+
+const VIEW_OPTIONS = [
+  { value: "list", label: "List" },
+  { value: "map", label: "Map" },
+] as const;
 
 /** Bengaluru, used as the origin for the "near me" demo when geolocation is denied. */
 const FALLBACK_POINT = { lat: 12.9352, lon: 77.6245 };
@@ -56,13 +65,21 @@ export function SearchView() {
     [searchParams],
   );
 
+  // List or map (F-37): kept in the URL beside the criteria, never part of them.
+  const mapsOn = mapTilesConfigured();
+  const view = searchViewMode(new URLSearchParams(searchParams.toString()), mapsOn);
+  // The criteria alone, so switching view is neither a new request nor a new search event.
+  const criteriaKey = useMemo(() => criteriaToSearchParams(criteria).toString(), [criteria]);
+
   const applyCriteria = useCallback(
     (next: SearchCriteria) => {
-      const params = criteriaToSearchParams(next);
-      router.push(`/search?${params.toString()}`, { scroll: false });
+      router.push(withSearchView(criteriaToSearchParams(next), view), { scroll: false });
     },
-    [router],
+    [router, view],
   );
+
+  const showAs = (next: SearchViewMode) =>
+    router.push(withSearchView(criteriaToSearchParams(criteria), next), { scroll: false });
 
   const patch = useCallback(
     (changes: Partial<SearchCriteria>) => {
@@ -93,7 +110,7 @@ export function SearchView() {
         : Promise.resolve(null),
     ]);
     return { search, promoted };
-  }, [searchParams.toString()]);
+  }, [criteriaKey]);
   const data = loaded?.search ?? null;
 
   const submitQuery = (event: React.FormEvent) => {
@@ -127,7 +144,7 @@ export function SearchView() {
   const { data: relaxations } = useAsync(
     () =>
       fewResults ? searchApi.relaxations(relaxationCriteria(criteria)) : Promise.resolve(null),
-    [searchParams.toString(), fewResults],
+    [criteriaKey, fewResults],
   );
   const help =
     fewResults && relaxations ? (
@@ -140,7 +157,7 @@ export function SearchView() {
 
   // One `search` per distinct query that returned, not per render. The page
   // number is part of the query string, so paging also counts as a search.
-  const query = searchParams.toString();
+  const query = criteriaKey;
   const total = results?.totalElements;
   // While the next query is in flight the previous results stay on screen, so
   // wait for this query's own answer: otherwise the old count is reported too.
@@ -252,6 +269,15 @@ export function SearchView() {
               <GetAlertsButton criteria={criteria} source="search" />
             )}
 
+            {mapsOn && (
+              <FilterTabs
+                label="Show results as"
+                options={VIEW_OPTIONS}
+                value={view}
+                onChange={showAs}
+              />
+            )}
+
             <Select
               value={criteria.sort ?? (criteria.q ? "RELEVANCE" : "NEWEST")}
               onValueChange={(value) => patch({ sort: value as SortOption })}
@@ -308,7 +334,13 @@ export function SearchView() {
           )}
 
           {/* Results */}
-          {loading && !data ? (
+          {view === "map" ? (
+            // fe1's map (FE1-21) draws pins or clusters for these criteria;
+            // selecting one opens its card there.
+            <div className="h-[70vh] min-h-96 overflow-hidden rounded-lg border" data-search-map>
+              <SearchMap params={criteria} />
+            </div>
+          ) : loading && !data ? (
             <ResultGrid>
               {Array.from({ length: 6 }, (_, index) => (
                 <PropertyCardSkeleton key={index} />

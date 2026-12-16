@@ -13,11 +13,16 @@ NIVAS_ENV=production NIVAS_INTERNAL_API_BASE_URL=http://localhost:9110 npx next 
 
 npm run e2e                 # every project
 npm run e2e:seo             # SEO checks: raw HTTP (no redirects followed) and JavaScript off
-npm run e2e:journeys        # journeys, desktop and mobile
+npm run e2e:journeys        # everything else, desktop and mobile (smoke, journeys, placements, account, seeker, trust, money)
 npm run e2e -- --list       # what would run (no servers needed)
 npm run e2e:pending         # checks still waiting on a ticket; `-- FE1-04` for one ticket
 E2E_START_SERVERS=1 npm run e2e   # start the mock and `next start` (on an existing build) first
 ```
+
+For a gate run, run `npm run e2e:seo` and then `npm run e2e:journeys` (as CI does), on a fresh build and a
+freshly started mock. The journeys publish and delete run listings; the SEO suite compares cached landings and
+sitemaps (which may lag 5 and 15 minutes) with the live API, so it must not run alongside them or right after
+another run on the same mock. `npm run e2e` runs everything at once, which suits a quick look, not a gate.
 
 ## Environment
 

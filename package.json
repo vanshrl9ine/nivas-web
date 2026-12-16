@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test -c e2e/playwright.config.ts",
     "e2e:seo": "playwright test -c e2e/playwright.config.ts --project=seo",
-    "e2e:journeys": "playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile journeys/",
+    "e2e:journeys": "playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile smoke/ journeys/ placements/ account/ seeker/ trust/ money/",
     "e2e:placements": "playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile placements/",
     "e2e:pending": "node e2e/scripts/pending.mjs",
     "e2e:no-checkout": "node e2e/scripts/no-checkout.mjs",

@@ -3,6 +3,7 @@ import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 // Relative imports: next.config.ts is compiled on its own, without the "@/" alias.
 import { securityHeaders } from "./src/lib/security/headers";
+import { remotePatternsFor } from "./src/lib/seo/images";
 import { assertSiteUrlForBuild, isProductionEnv, NON_PRODUCTION_ROBOTS_HEADER } from "./src/lib/seo/site-env";
 
 /**
@@ -20,6 +21,17 @@ const nextConfig: NextConfig = {
   // upper case, so `/City/Mumbai/` is one 301 instead of Next's 308 and then a
   // second redirect (tech-design §2.4).
   skipTrailingSlashRedirect: true,
+
+  // next/image optimises only hosts in NIVAS_IMAGE_HOSTS (the media host
+  // included); pages render any other host `unoptimized` (tech-design §7.6).
+  images: {
+    remotePatterns: remotePatternsFor(process.env),
+    formats: ["image/avif", "image/webp"],
+    qualities: [60, 75],
+    minimumCacheTTL: 86400,
+    // Local and CI image hosts (the mock API) are on loopback; production never is.
+    dangerouslyAllowLocalIP: !isProductionEnv(process.env),
+  },
 
   async headers() {
     const rules: { source: string; headers: { key: string; value: string }[] }[] = [];

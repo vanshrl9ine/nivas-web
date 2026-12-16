@@ -3,23 +3,24 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { listingParams, track } from "@/lib/analytics";
-import type { PropertySummary } from "@/lib/api/types";
+import { track, type ListingParams } from "@/lib/analytics";
 
 /**
  * A link to a listing that reports `select_item` when followed. The client
- * part of a card, so `PropertyCard` itself stays a server component.
+ * part of a card, so `PropertyCard` itself stays a server component. It takes
+ * the GA params, built on the server, not the card summary: only those few
+ * fields reach the RSC payload (wave-0 review S-3).
  */
 export function TrackedLink({
   href,
-  listing,
+  params,
   listName,
   position,
   className,
   children,
 }: {
   href: string;
-  listing: PropertySummary;
+  params: ListingParams;
   /** GA `item_list_name`, e.g. "search_results", "similar_homes". */
   listName: string;
   /** Zero-based position in the list, as GA's `index`. */
@@ -32,7 +33,7 @@ export function TrackedLink({
       href={href}
       className={className}
       onClick={() =>
-        track("select_item", { ...listingParams(listing), item_list_name: listName, index: position })
+        track("select_item", { ...params, item_list_name: listName, index: position })
       }
     >
       {children}

@@ -1,0 +1,52 @@
+/**
+ * Which image hosts `next/image` may optimise (tech-design §7.6). Import-free:
+ * `next.config.ts` builds `images.remotePatterns` from the same list the pages
+ * use to decide `unoptimized`, so a host outside `NIVAS_IMAGE_HOSTS` still
+ * renders (as a plain image) instead of failing.
+ *
+ * `NIVAS_IMAGE_HOSTS` is a comma-separated list of hosts, each optionally with
+ * a port and a scheme: `media.nivas.in`, `images.unsplash.com`,
+ * `http://localhost:9110`. Without a scheme https is assumed.
+ */
+
+type Env = Readonly<Record<string, string | undefined>>;
+
+export interface ImageHost {
+  protocol: "https" | "http";
+  hostname: string;
+  port: string;
+}
+
+export function imageHosts(env: Env): ImageHost[] {
+  return (env.NIVAS_IMAGE_HOSTS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .flatMap((entry): ImageHost[] => {
+      try {
+        const url = new URL(entry.includes("://") ? entry : `https://${entry}`);
+        if (url.protocol !== "https:" && url.protocol !== "http:") return [];
+        return [{ protocol: url.protocol === "http:" ? "http" : "https", hostname: url.hostname, port: url.port }];
+      } catch {
+        return [];
+      }
+    });
+}
+
+/** `images.remotePatterns` for next.config.ts. */
+export function remotePatternsFor(env: Env): { protocol: "https" | "http"; hostname: string; port: string; pathname: string }[] {
+  return imageHosts(env).map((host) => ({ ...host, pathname: "/**" }));
+}
+
+/** True when `next/image` may optimise this URL; otherwise render it `unoptimized`. */
+export function isOptimisableImage(src: string, env: Env): boolean {
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    return false;
+  }
+  return imageHosts(env).some(
+    (host) => `${host.protocol}:` === url.protocol && host.hostname === url.hostname && host.port === url.port,
+  );
+}

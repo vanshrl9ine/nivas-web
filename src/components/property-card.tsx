@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { BadgeCheck, Bath, Bed, Eye, ImageOff, MapPin, Maximize, Navigation } from "lucide-react";
 
+import { summaryParams } from "@/components/listing/island-props";
 import { TrackedLink } from "@/components/listing/tracked-link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,7 +60,7 @@ export function PropertyCard(props: PropertyCardProps | LegacyPropertyCardProps)
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
       <TrackedLink
         href={listingPath(summary)}
-        listing={summary}
+        params={summaryParams(summary)}
         listName={listName}
         position={position}
         className="block"

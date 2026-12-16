@@ -61,8 +61,10 @@ export const ROBOTS_NOINDEX_FOLLOW: NonNullable<Metadata["robots"]> = { index: f
 export const ROBOTS_PRIVATE: NonNullable<Metadata["robots"]> = { index: false, follow: false };
 
 export interface PageMetadataInput {
-  /** Without the "| Nivas" suffix; the root template adds it. */
+  /** Without the "| Nivas" suffix; the root template adds it (unless `absoluteTitle`). */
   title: string;
+  /** The title is complete as given (the template adds nothing). */
+  absoluteTitle?: boolean;
   /** ≤ 155 characters, generated from fields, never seller free text. */
   description: string;
   /** The page's path from route params only, e.g. "/rent/2-bhk-flats-in-bengaluru". */
@@ -99,7 +101,7 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
     ? { ...input.image, url: input.image.url.startsWith("/") ? absoluteUrl(input.image.url) : input.image.url }
     : defaultImage();
   return {
-    title: input.title,
+    title: input.absoluteTitle ? { absolute: input.title } : input.title,
     description: input.description,
     alternates,
     robots: input.robots ?? ROBOTS_INDEX,

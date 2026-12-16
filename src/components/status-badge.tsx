@@ -39,10 +39,25 @@ const ORDER_LABELS: Record<OrderStatus, string> = {
   REFUNDED: "Refunded",
 };
 
+/**
+ * The words the dashboard tabs use too, so a badge never says "Active" under
+ * a "Live" tab. "In review" promised a reviewer; while review is the owner's
+ * own step, the listing is awaiting their publish.
+ */
+export const PROPERTY_STATUS_LABELS: Record<PropertyStatus, string> = {
+  DRAFT: "Draft",
+  PENDING_REVIEW: "Awaiting publish",
+  ACTIVE: "Live",
+  EXPIRED: "Expired",
+  SOLD: "Sold",
+  RENTED: "Rented",
+  ARCHIVED: "Archived",
+};
+
 export function StatusBadge({ status }: { status: PropertyStatus }) {
   return (
     <Badge variant="secondary" className={PROPERTY_VARIANTS[status]}>
-      {humanise(status)}
+      {PROPERTY_STATUS_LABELS[status]}
     </Badge>
   );
 }

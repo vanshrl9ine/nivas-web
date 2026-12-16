@@ -31,7 +31,7 @@ import { useAsync } from "@/lib/use-async";
 const TABS: { value: string; label: string; status?: PropertyStatus }[] = [
   { value: "all", label: "All" },
   { value: "DRAFT", label: "Drafts", status: "DRAFT" },
-  { value: "PENDING_REVIEW", label: "In review", status: "PENDING_REVIEW" },
+  { value: "PENDING_REVIEW", label: "Awaiting publish", status: "PENDING_REVIEW" },
   { value: "ACTIVE", label: "Live", status: "ACTIVE" },
   { value: "EXPIRED", label: "Expired", status: "EXPIRED" },
 ];
@@ -129,13 +129,20 @@ function DashboardView() {
                     <div className="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
                       <span>{humanise(listing.city)}</span>
                       <span className="flex items-center gap-1">
-                        <Eye className="size-3" />
-                        {formatNumber(listing.viewCount)}
+                        <Eye className="size-3" aria-hidden />
+                        {formatNumber(listing.viewCount)}{" "}
+                        {listing.viewCount === 1 ? "view" : "views"}
                       </span>
                       <span className="flex items-center gap-1">
-                        <ImageIcon className="size-3" />
-                        {listing.imageCount}
+                        <ImageIcon className="size-3" aria-hidden />
+                        {listing.imageCount} {listing.imageCount === 1 ? "photo" : "photos"}
                       </span>
+                      <Link
+                        href={`/dashboard/leads?propertyId=${listing.id}`}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        Enquiries
+                      </Link>
                       <span>Updated {formatRelative(listing.updatedAt)}</span>
                       <ExpiryNote status={listing.status} expiresAt={listing.expiresAt} />
                       {listing.closedReason && listing.status !== "EXPIRED" && (

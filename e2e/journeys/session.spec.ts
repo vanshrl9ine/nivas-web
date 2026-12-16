@@ -75,7 +75,10 @@ test(...check("journey.signed-in.my-enquiries", "UAT-026, UAT-195 \"My enquiries
   await signInWithEmail(page, seeker.email, seeker.password, "/enquiries");
   await expect(page).toHaveURL(/\/enquiries/);
   const main = page.locator("main");
-  await expect(main.getByText(title, { exact: false }).first()).toBeVisible();
+  // The row links to the home; its name is the redacted title or the generated headline (W2-GATE-3/5), so the
+  // check reads the link, not the seller's words.
+  const { ref } = await api.get<{ ref: string }>(`/properties/${listing.id}`);
+  await expect(main.locator(`a[href*='${ref}']`).filter({ hasText: /\S/ }).first()).toBeVisible();
   await expect(main.getByText(message, { exact: false }).first()).toBeVisible();
   await expect(main.getByText(/today|just now|\d{1,2} (dec|december)|\d{4}-\d{2}-\d{2}/i).first(), "the date").toBeVisible();
 }));

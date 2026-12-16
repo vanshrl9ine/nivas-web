@@ -1,5 +1,6 @@
 import { API_URL } from "../env";
 import { ACCOUNTS } from "../fixtures/accounts";
+import type { Locator, Page } from "@playwright/test";
 import type { Api } from "../fixtures/api";
 import { runTitle } from "../fixtures/run";
 import { check, expect, test } from "../fixtures/test";
@@ -31,6 +32,46 @@ async function verifyPhone(api: Api, token: string, mobile = runMobile()): Promi
   return `+91${mobile}`;
 }
 
+/** Any contact action or link that could carry a number (W2-GATE-6: the actions are buttons now). */
+const CONTACT_LINKS = "a[href^='tel:'], a[href*='wa.me'], [data-contact-action]";
+
+/**
+ * W2-GATE-6: after a reveal the number is on a call button and a WhatsApp button, never in an anchor, so GA4's
+ * outbound-click listener cannot record it. Checks the call button shows a mobile number, that WhatsApp opens
+ * `https://wa.me/<digits>` in a new tab (the request is answered locally, never sent), and that no `a[href]` on the
+ * page holds `tel:`, `wa.me/<number>` or a 10-digit run. Returns the problems found.
+ */
+async function revealedActions(page: Page, scope: Locator): Promise<string[]> {
+  const problems: string[] = [];
+  const call = scope.locator("[data-contact-action='call']").first();
+  await expect(call).toBeVisible();
+  const shown = (await call.innerText()).trim();
+  if (!phonePattern().test(shown)) problems.push(`call button reads "${shown}", not a mobile number`);
+  const whatsapp = scope.locator("[data-contact-action='whatsapp']").first();
+  if (!(await whatsapp.isVisible().catch(() => false))) {
+    problems.push("no WhatsApp button after the reveal");
+  } else {
+    const context = page.context();
+    await context.route(/^https:\/\/(api\.)?wa\.me\//, (route) => route.fulfill({ status: 200, contentType: "text/plain", body: "e2e" }));
+    try {
+      const [popup] = await Promise.all([context.waitForEvent("page", { timeout: 10_000 }), whatsapp.click()]);
+      await popup.waitForLoadState("domcontentloaded").catch(() => {});
+      const url = popup.url();
+      if (!/^https:\/\/wa\.me\/\d{10,13}(?:[/?#]|$)/.test(url)) problems.push(`WhatsApp opened "${url}", not https://wa.me/<digits>`);
+      await popup.close();
+    } catch (error) {
+      problems.push(`WhatsApp button opened no new tab: ${(error as Error).message.split("\n")[0]}`);
+    } finally {
+      await context.unroute(/^https:\/\/(api\.)?wa\.me\//);
+    }
+  }
+  const leaky = await page.locator("a[href]").evaluateAll((links) =>
+    // The share button's wa.me/?text= link carries no number and is allowed (fe2, 5118cf4).
+    links.map((a) => a.getAttribute("href") ?? "").filter((href) => /tel:|wa\.me\/\+?\d|\d{10}/i.test(href.replace(/[\s-]/g, ""))));
+  for (const href of leaky) problems.push(`an anchor carries a number or a contact link: ${href}`);
+  return problems;
+}
+
 /** DEC-64 (c): the copy where the "Show phone number" button would be. */
 const UNVERIFIED_SELLER_COPY =
   /This (owner|agent) hasn['’]t verified their number yet, so it isn['’]t shown\. Send a message below and they['’]ll get back to you\./;
@@ -43,8 +84,8 @@ test(...check("journey.contact.anonymous-no-phone", "UAT-011 anonymous visitors 
     await dismissConsent(page);
     await page.getByRole("heading", { level: 1 }).first().waitFor();
     for (const found of await personalDataOnPage(page)) problems.push(`${key}: ${found}`);
-    const tel = await page.locator("a[href^='tel:'], a[href*='wa.me']").count();
-    if (tel) problems.push(`${key}: ${tel} tel:/WhatsApp link(s) for an anonymous visitor`);
+    const tel = await page.locator(CONTACT_LINKS).count();
+    if (tel) problems.push(`${key}: ${tel} call/WhatsApp action(s) or link(s) for an anonymous visitor`);
   }
   expect(problems).toEqual([]);
 }));
@@ -59,16 +100,14 @@ test(...check("journey.contact.show-number-signs-in", "UAT-011 \"Show phone numb
   expect(new URL(page.url()).searchParams.get("next"), "next= is the listing").toBe(listingPath);
 }));
 
-test(...check("journey.contact.reveal", "UAT-011 a seeker with a verified phone reveals the number: tel: and WhatsApp links", async ({ page, mock }) => {
+test(...check("journey.contact.reveal", "UAT-011, W2-GATE-6 a seeker with a verified phone reveals the number: call and WhatsApp buttons, no number in any link", async ({ page, mock }) => {
   const { named } = await mock.fixtures();
   const seeker = ACCOUNTS.seeker;
   await signInWithEmail(page, seeker.email!, seeker.password, `/properties/${named.liveRentOwnerPrivate.id}`);
-  await page.getByRole("button", { name: showPhone }).first().click();
-  const tel = page.locator("a[href^='tel:']").first();
-  await expect(tel).toBeVisible();
-  const href = (await tel.getAttribute("href")) ?? "";
-  expect(phonePattern().test(href.replace(/^tel:/, "")), `tel: link "${href}" is a mobile number`).toBe(true);
-  await expect(page.locator("a[href*='wa.me']").first()).toBeVisible();
+  await dismissConsent(page);
+  const card = page.locator("#contact");
+  await card.getByRole("button", { name: showPhone }).first().click();
+  expect(await revealedActions(page, card)).toEqual([]);
 }));
 
 test(...check("journey.contact.agent-wording", "UAT-012, UAT-061 an agent's listing says \"Contact the agent\" with an Agent badge; an owner's says \"Contact the owner\"", async ({ page, mock }) => {
@@ -122,10 +161,7 @@ test(...check("journey.contact.reveal-after-verify", "UAT-011 a signed-in seeker
   await card.getByRole("button", { name: /send code/i }).click();
   await card.getByLabel(/code/i).first().fill(MOCK_OTP);
   await card.getByRole("button", { name: /verify/i }).first().click();
-  const tel = card.locator("a[href^='tel:']").first();
-  await expect(tel).toBeVisible();
-  const href = (await tel.getAttribute("href")) ?? "";
-  expect(phonePattern().test(href.replace(/^tel:/, "")), `tel: link "${href}" is a mobile number`).toBe(true);
+  expect(await revealedActions(page, card)).toEqual([]);
   const me = await api.get<{ phoneVerified: boolean }>("/auth/me", { bearer: seeker.token });
   expect(me.phoneVerified, "the seeker's phone is verified after the inline step").toBe(true);
 }));
@@ -147,7 +183,7 @@ test(...check("journey.contact.unverified-seller", "UAT-239 an unverified seller
   if (await card.getByRole("button", { name: showPhone }).count()) problems.push("contact card: offers Show phone number");
   const bar = page.locator("[data-sticky-contact-bar]");
   if (await bar.getByRole("button", { name: showPhone, includeHidden: true }).count()) problems.push("mobile contact bar: offers Show phone");
-  if (await page.locator("a[href^='tel:'], a[href*='wa.me']").count()) problems.push("a tel:/WhatsApp link on the page");
+  if (await page.locator(CONTACT_LINKS).count()) problems.push("a call/WhatsApp action or link on the page");
 
   // The enquiry is the way to reach this seller, and it lands in their leads.
   const name = runTitle("unverified-seller enquiry");

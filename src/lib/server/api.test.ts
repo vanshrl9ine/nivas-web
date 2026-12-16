@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { serverGet, UpstreamError } from "./api";
+import { ensureRequestId, requestIdFrom, serverGet, UpstreamError } from "./api";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -72,5 +72,27 @@ describe("serverGet", () => {
     await serverGet("/api/v1/places/cities", { revalidate: 0, tags: [] });
     const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
     expect(headers).not.toHaveProperty("X-Nivas-Edge-Key");
+  });
+});
+
+describe("request ids", () => {
+  it("accepts only safe ids from incoming headers", () => {
+    expect(requestIdFrom(new Headers({ "x-request-id": "abc-123_x.y:z" }))).toBe("abc-123_x.y:z");
+    expect(requestIdFrom(new Headers({ "x-request-id": "a b" }))).toBeUndefined();
+    expect(requestIdFrom(new Headers({ "x-request-id": "x".repeat(129) }))).toBeUndefined();
+    expect(requestIdFrom(new Headers())).toBeUndefined();
+    expect(ensureRequestId(new Headers())).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("never forwards an unsafe id upstream", async () => {
+    fetchMock.mockResolvedValue(json(200, []));
+    await serverGet("/api/v1/places/cities", { revalidate: 0, tags: [], requestId: "bad\r\nX-Evil: 1" });
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers).not.toHaveProperty("X-Request-Id");
+  });
+
+  it("treats an unreadable 200 body as an upstream failure", async () => {
+    fetchMock.mockResolvedValue(new Response("<html>", { status: 200 }));
+    await expect(serverGet("/api/v1/home", { revalidate: 0, tags: [] })).rejects.toBeInstanceOf(UpstreamError);
   });
 });

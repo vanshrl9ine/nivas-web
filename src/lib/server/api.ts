@@ -4,9 +4,12 @@ import { cache } from "react";
 
 import type { PlaceCity, PlaceResolve, SeoListingDetail } from "@/lib/api/types-seo";
 
+import { apiBaseUrl, edgeHeaders, UpstreamError } from "./upstream";
+
 /**
  * The server's way to the API (tech-design §1.1). Every server page, route
- * handler, the proxy and fe2's `src/lib/placements/serve.ts` read through here.
+ * handler and fe2's `src/lib/placements/serve.ts` read through here; the proxy
+ * shares the low-level pieces in `upstream.ts` (it can't import `server-only`).
  *
  * - Anonymous and cacheable: it sends the trusted edge key and a request id, and
  *   never `Authorization`, cookies or `X-Viewer-Id` (§3.0.1). One cached page is
@@ -20,10 +23,7 @@ import type { PlaceCity, PlaceResolve, SeoListingDetail } from "@/lib/api/types-
  * and the browser's public base URL.
  */
 
-/** Runtime, server only. Read per call so tests and `next start` can set it late. */
-function baseUrl(): string {
-  return (process.env.NIVAS_INTERNAL_API_BASE_URL ?? "http://localhost:8080").replace(/\/+$/, "");
-}
+export { ensureRequestId, requestIdFrom, REQUEST_ID_HEADER, UpstreamError } from "./upstream";
 
 export const DEFAULT_TIMEOUT_MS = 3000;
 
@@ -38,32 +38,12 @@ export interface ServerGetOptions {
   tags: string[];
   /** Abort after this many ms. Default 3000; the promoted serve call uses 500. */
   timeoutMs?: number;
-  /** Propagated from the incoming request when the page is dynamic. */
+  /**
+   * Propagated from the incoming request when the page is dynamic: pass
+   * `requestIdFrom(await headers())`. The proxy sets one on every request it sees.
+   * Static and ISR pages leave it out (reading headers would make them dynamic).
+   */
   requestId?: string;
-}
-
-/** A failed upstream read that must not become a 200 page. */
-export class UpstreamError extends Error {
-  readonly status: number | null;
-  readonly path: string;
-
-  constructor(path: string, status: number | null, cause?: unknown) {
-    // Path and status only: upstream bodies are never logged (tech-design §7.4).
-    super(status === null ? `Upstream ${path} failed` : `Upstream ${path} answered ${status}`, {
-      cause,
-    });
-    this.name = "UpstreamError";
-    this.status = status;
-    this.path = path;
-  }
-}
-
-function requestHeaders(requestId?: string): Record<string, string> {
-  const headers: Record<string, string> = { Accept: "application/json" };
-  const key = process.env.NIVAS_INTERNAL_API_KEY;
-  if (key) headers["X-Nivas-Edge-Key"] = key;
-  if (requestId) headers["X-Request-Id"] = requestId;
-  return headers;
 }
 
 async function readBody(response: Response): Promise<unknown> {
@@ -81,8 +61,8 @@ async function readBody(response: Response): Promise<unknown> {
 export async function serverGet<T>(path: string, opts: ServerGetOptions): Promise<Fetched<T>> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl()}${path}`, {
-      headers: requestHeaders(opts.requestId),
+    response = await fetch(`${apiBaseUrl()}${path}`, {
+      headers: edgeHeaders(opts.requestId),
       next: { revalidate: opts.revalidate, tags: opts.tags },
       signal: AbortSignal.timeout(opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     });
@@ -97,7 +77,12 @@ export async function serverGet<T>(path: string, opts: ServerGetOptions): Promis
     throw new UpstreamError(path, response.status);
   }
 
-  const data = (await response.json()) as T;
+  let data: T;
+  try {
+    data = (await response.json()) as T;
+  } catch (error) {
+    throw new UpstreamError(path, response.status, error);
+  }
   const lastModified = response.headers.get("Last-Modified") ?? undefined;
   return { ok: true, data, lastModified };
 }

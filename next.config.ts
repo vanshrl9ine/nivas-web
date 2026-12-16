@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
-// Relative import: next.config.ts is compiled on its own, without the "@/" alias.
+// Relative imports: next.config.ts is compiled on its own, without the "@/" alias.
 import { securityHeaders } from "./src/lib/security/headers";
+import { assertSiteUrlForBuild } from "./src/lib/seo/site-env";
 
 /**
  * Next config. fe1 owns this file; the security header set comes from fe2's
@@ -17,4 +19,9 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function config(phase: string): NextConfig {
+  // Canonicals, sitemaps and JSON-LD are inlined from NEXT_PUBLIC_SITE_URL at
+  // build time: a production build without it fails here (DEC-03).
+  assertSiteUrlForBuild(process.env, phase === PHASE_PRODUCTION_BUILD);
+  return nextConfig;
+}

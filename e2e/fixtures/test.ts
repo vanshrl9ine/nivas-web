@@ -138,7 +138,7 @@ export function check(
     testInfo.annotations.push({ type: ANNOTATION.check, description: id });
     if (!pending) return body(args, testInfo);
 
-    testInfo.annotations.push({ type: ANNOTATION.pending, description: `${pending.ticket}: ${pending.note}` });
+    testInfo.annotations.push({ type: ANNOTATION.pending, description: pending.note ? `${pending.ticket}: ${pending.note}` : pending.ticket });
     if (STRICT) return body(args, testInfo);
 
     // Keep a pending check's hang from becoming a timeout failure: give it the

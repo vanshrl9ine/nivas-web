@@ -29,7 +29,7 @@ export interface PendingEntry {
   /** P0, P1 or P2 (test-strategy 6.2). */
   priority: string;
   /** What is missing, in a few words. */
-  note: string;
+  note?: string;
 }
 
 export const PENDING_FILE = path.join(__dirname, "..", "pending.json");

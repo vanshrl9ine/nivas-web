@@ -9,6 +9,10 @@
   "journey.contact.placeholder": { "ticket": "FE2-03,FE1-04", "note": "placeholder 98765 43210 next to a fixed +91" },
   "journey.owner.closed-is-gone": { "ticket": "FE1-02,FE2-02", "note": "410 template for a listing its owner closed" },
   "journey.signed-in.shortlist": { "ticket": "FE1-04,FE2-03", "note": "today's detail page crashes for a signed-in visitor on the §3 /me/enquiries shape (DEC-30 f)" },
+  "placement.search-top": { "ticket": "FE2-05,FE2-06", "note": "promoted top slots on /search" },
+  "placement.label-explainer": { "ticket": "FE2-05,FE2-06", "note": "PromotedChip with the \"About promoted listings\" explainer" },
+  "placement.ga-events": { "ticket": "FE2-05,FE2-06", "note": "usePromotionTracking view_promotion/select_promotion" },
+  "placement.mobile-limits": { "ticket": "FE2-05,FE2-06", "note": "PL-6 positions below 768 px" },
   "journey.mobile.contact-reachable": { "ticket": "FE2-04,FE1-04", "note": "sticky contact bar below 768 px" },
 
   "seo.content.home": { "ticket": "FE1-05", "note": "home as a server page linking every city hub and listings" },

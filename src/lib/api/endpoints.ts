@@ -25,6 +25,7 @@ import type {
   RegisterRequest,
   SavedListing,
   SavedSearchResponse,
+  SentEnquiry,
   SearchCriteria,
   SearchResponse,
   StatusChangeRequest,
@@ -192,6 +193,10 @@ export const leadApi = {
     ),
 
   stats: () => apiFetch<LeadStats>("/api/v1/leads/stats"),
+
+  /** Enquiries the signed-in user has sent, newest first. */
+  sent: (page = 0, size = 20) =>
+    apiFetch<PageResponse<SentEnquiry>>(`/api/v1/me/enquiries?${toQueryString({ page, size })}`),
 
   exportCsv: () => apiFetchBlob("/api/v1/leads/export.csv"),
 };

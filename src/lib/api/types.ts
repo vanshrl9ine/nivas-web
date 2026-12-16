@@ -193,6 +193,15 @@ export interface ImageResponse {
   height: number | null;
 }
 
+/** An enquiry the signed-in user sent. No status, on purpose: that is the seller's CRM. */
+export interface SentEnquiry {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  message: string | null;
+  createdAt: string;
+}
+
 export interface OwnerResponse {
   id: string;
   fullName: string | null;

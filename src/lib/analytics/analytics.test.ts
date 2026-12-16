@@ -270,6 +270,64 @@ describe("track", () => {
 });
 
 describe("pageView", () => {
+  function sentPageView(gtag: ReturnType<typeof vi.fn>): Record<string, unknown> {
+    const call = gtag.mock.calls.find((args) => args[0] === "event" && args[1] === "page_view");
+    return call?.[2] as Record<string, unknown>;
+  }
+
+  it.each([
+    ["/alerts/unsubscribe?t=v1.abc.def", "/alerts/unsubscribe"],
+    ["/reset-password?token=x", "/reset-password"],
+    ["/search?q=9876543210&city=pune", "/search"],
+    ["/login?next=%2Fdashboard", "/login"],
+    ["/verify-email?token=v1.zzz#frag", "/verify-email"],
+    ["/r/v1.secret.token", "/r/:token"],
+  ])("sends %s to GA as %s", (input, expected) => {
+    const gtag = fakeWindow();
+    pageView(input);
+    const sent = JSON.stringify(gtag.mock.calls);
+    expect(sentPageView(gtag).page_path).toBe(expected);
+    expect(sentPageView(gtag).page_location).toBe(`https://nivas.test${expected}`);
+    expect(sent).not.toMatch(/v1\.|token=|t=|q=|next=|secret/);
+    expect(sent).not.toMatch(/\d{6,}/);
+  });
+
+  it("keeps campaign tags and the page number", () => {
+    const gtag = fakeWindow();
+    pageView("/rent/flats-in-pune?utm_source=email&page=2&sort=PRICE_ASC");
+    expect(sentPageView(gtag).page_path).toBe("/rent/flats-in-pune?utm_source=email&page=2");
+  });
+
+  it("sets the safe location and referrer for every later event on the page", () => {
+    const gtag = fakeWindow();
+    vi.stubGlobal("document", {
+      title: "Reset",
+      referrer: "https://nivas.test/reset-password?token=abc",
+    });
+    pageView("/login?next=x");
+    expect(gtag).toHaveBeenCalledWith("set", {
+      page_location: "https://nivas.test/login",
+      page_title: "Reset",
+      page_referrer: "https://nivas.test/reset-password",
+    });
+  });
+
+  it("replaces a title the guard refuses instead of leaving GA to read it", () => {
+    const gtag = fakeWindow();
+    vi.stubGlobal("document", { title: "Call 98765 43210 now", referrer: "" });
+    pageView("/properties/x-k7m2x9qa");
+    expect(sentPageView(gtag).page_title).toBe("Nivas");
+  });
+
+  it("types the page from its path when the caller does not", () => {
+    const gtag = fakeWindow();
+    pageView("/buy/3-bhk-villas-in-whitefield-bengaluru-by-owner");
+    expect(sentPageView(gtag)).toMatchObject({
+      page_type: "landing",
+      landing_template: "buy_bhk_villas_by_owner",
+    });
+  });
+
   it("adds the page template to the page view", () => {
     const gtag = fakeWindow();
     pageView("/rent/flats-in-pune", { page_type: "landing", landing_template: "by_owner" });

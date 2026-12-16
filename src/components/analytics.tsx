@@ -39,6 +39,14 @@ gtag('consent', 'default', {
   ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied'
 });
 gtag('js', new Date());
+var ref = '';
+try {
+  var r = document.referrer || '';
+  var o = (r.match(/^[a-z][a-z0-9+.-]*:\\/\\/[^\\/?#]*/i) || [''])[0];
+  ref = !o ? '' : o === location.origin ? o + r.slice(o.length).split(/[?#]/)[0] : o + '/';
+} catch (e) {}
+// GA never sees the query string or a foreign referrer's path (pageView keeps it so).
+gtag('set', { page_location: location.origin + location.pathname, page_referrer: ref });
 gtag('config', ${id}, { send_page_view: false${debugMode} });`}
       </Script>
       <Script
@@ -61,6 +69,7 @@ function PageViewTracker() {
   const query = searchParams.toString();
 
   useEffect(() => {
+    // pageView keeps only the allow-listed query keys and derives page_type.
     pageView(query ? `${pathname}?${query}` : pathname);
   }, [pathname, query]);
 

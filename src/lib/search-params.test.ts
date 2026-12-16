@@ -117,6 +117,35 @@ describe("serialising", () => {
   });
 });
 
+describe("seller type and map area (F-19, F-37)", () => {
+  it("keeps the owner filter through the URL", () => {
+    expect(parse("sellerType=OWNER").sellerType).toBe("OWNER");
+    expect(parse("sellerType=AGENT").sellerType).toBe("AGENT");
+    expect(parse("sellerType=BUILDER").sellerType).toBeUndefined();
+    expect(serialise({ city: "pune", listingType: "RENT", sellerType: "OWNER" })).toBe(
+      "city=pune&listingType=RENT&sellerType=OWNER",
+    );
+  });
+
+  it("keeps a valid polygon and drops a tampered one", () => {
+    expect(parse("polygon=12.9,77.6;12.95,77.6;12.95,77.65").polygon).toBe(
+      "12.9,77.6;12.95,77.6;12.95,77.65",
+    );
+    expect(parse("polygon=12.9,77.6;12.95,77.6").polygon).toBeUndefined();
+    expect(parse("polygon=12.9,77.6;12.95,x;12.95,77.65").polygon).toBeUndefined();
+    expect(parse("polygon=91,77.6;12.95,77.6;12.95,77.65").polygon).toBeUndefined();
+    expect(parse("polygon=1,2,3;4,5;6,7").polygon).toBeUndefined();
+    const tooMany = Array.from({ length: 21 }, (_, i) => `12.${i},77.${i}`).join(";");
+    expect(parse(`polygon=${tooMany}`).polygon).toBeUndefined();
+    const twenty = Array.from({ length: 20 }, (_, i) => `12.${i + 1}1,77.${i + 1}1`).join(";");
+    expect(parse(`polygon=${encodeURIComponent(twenty)}`).polygon).toBe(twenty);
+  });
+
+  it("counts both as filters", () => {
+    expect(countActiveFilters(parse("sellerType=OWNER"))).toBe(1);
+  });
+});
+
 describe("round trip", () => {
   it("preserves a fully-populated search", () => {
     const original: SearchCriteria = {
@@ -129,9 +158,11 @@ describe("round trip", () => {
       bedrooms: [2, 3],
       amenities: ["PARKING", "LIFT"],
       verifiedOnly: true,
+      sellerType: "OWNER",
       lat: 12.9352,
       lon: 77.6245,
       radiusKm: 5,
+      polygon: "12.9,77.6;12.95,77.6;12.95,77.65;12.9,77.65",
       sort: "DISTANCE",
       page: 2,
       size: 24,

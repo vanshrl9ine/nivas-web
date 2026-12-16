@@ -25,6 +25,10 @@ export type CtaLocation = "contact_card" | "sticky_bar";
  */
 export type ItemListName =
   | "search_results"
+  | "landing_results"
+  | "city_hub"
+  | "locality_hub"
+  | "home"
   | "plans"
   | "similar_homes"
   | "trending"
@@ -39,7 +43,13 @@ export type OtpPurpose = "sign_in" | "verify_phone" | "lead_contact";
 export type LocationMethod = "locality_centroid" | "map_pin" | "manual_coordinates";
 
 /** Where a saved search was created from (F-18). */
-export type SavedSearchSource = "landing" | "search" | "no_results";
+export type SavedSearchSource =
+  | "landing"
+  | "locality_hub"
+  | "city_hub"
+  | "search"
+  | "no_results"
+  | "city_waitlist";
 
 /** The template a page was rendered from, for page_view and web_vitals. */
 export type PageType =

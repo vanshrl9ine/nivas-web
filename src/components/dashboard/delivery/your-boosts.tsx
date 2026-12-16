@@ -5,6 +5,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { placementApi } from "@/lib/api/endpoints";
 import { useAsync } from "@/lib/use-async";
 
+import { BoostActions } from "./boost-actions";
 import { FIGURES_UNAVAILABLE } from "./delivery-panel";
 import { PlacementDeliveryCard } from "./placement-delivery";
 
@@ -19,7 +20,10 @@ export function YourBoosts({
   listingId?: string;
   className?: string;
 }) {
-  const { data, error, loading } = useAsync(() => placementApi.mine(listingId), [listingId]);
+  const { data, error, loading, reload } = useAsync(
+    () => placementApi.mine(listingId),
+    [listingId],
+  );
 
   if (loading && !data) return <Skeleton className={`${className} h-24 w-full`} />;
   if (!error && (!data || data.length === 0)) return null;
@@ -40,7 +44,12 @@ export function YourBoosts({
           <p className="text-sm text-muted-foreground">{FIGURES_UNAVAILABLE}</p>
         ) : (
           placements.map((placement) => (
-            <PlacementDeliveryCard key={placement.placementId} placement={placement} compact />
+            <PlacementDeliveryCard
+              key={placement.placementId}
+              placement={placement}
+              compact
+              actions={<BoostActions placement={placement} onDone={reload} />}
+            />
           ))
         )}
       </CardContent>

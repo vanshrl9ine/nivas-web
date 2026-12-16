@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { Zap } from "lucide-react";
+
+import { BoostActions } from "@/components/dashboard/delivery/boost-actions";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -19,8 +23,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { placementApi } from "@/lib/api/endpoints";
 import type { ListingType, PropertyStatus } from "@/lib/api/types";
+import { boostSummary } from "@/lib/boosts";
 import { CLOSE_REASONS, closeTargets } from "@/lib/listing-lifecycle";
+import { useAsync } from "@/lib/use-async";
 
 const TARGET_LABELS: Record<string, string> = {
   SOLD: "Mark as sold",
@@ -33,6 +40,8 @@ export interface ClosableListing {
   title: string;
   status: PropertyStatus;
   listingType: ListingType;
+  /** Lists same-city listings first when moving a live boost. */
+  citySlug?: string | null;
 }
 
 /**
@@ -82,6 +91,10 @@ function CloseForm({
     target && target in CLOSE_REASONS ? CLOSE_REASONS[target as keyof typeof CLOSE_REASONS] : [];
   const [reason, setReason] = useState<string>(reasons[0]?.value ?? "");
   const [saving, setSaving] = useState(false);
+  // A live boost would keep being paid for on a closed listing: offer to move
+  // or end it first. Silent if the boosts can't be loaded; closing still works.
+  const boosts = useAsync(() => placementApi.mine(listing.id), [listing.id]);
+  const liveBoosts = (boosts.data ?? []).filter((placement) => placement.status === "LIVE");
 
   function pickTarget(next: PropertyStatus) {
     setTarget(next);
@@ -103,6 +116,31 @@ function CloseForm({
         <DialogTitle>Close this listing</DialogTitle>
         <DialogDescription className="line-clamp-2">{listing.title}</DialogDescription>
       </DialogHeader>
+
+      {targets.length > 0 && liveBoosts.length > 0 && (
+        <Alert>
+          <Zap className="size-4" />
+          <AlertTitle>
+            This listing has {liveBoosts.length === 1 ? "a live boost" : "live boosts"}
+          </AlertTitle>
+          <AlertDescription className="space-y-3">
+            <p>
+              Once it is closed the listing stops showing, so the boost delivers nothing. Move it to
+              another live listing in the same area, or end it for a credit on the unused days.
+            </p>
+            {liveBoosts.map((placement) => (
+              <div key={placement.placementId} className="space-y-2" data-live-boost>
+                <p className="font-medium text-foreground">{boostSummary(placement)}</p>
+                <BoostActions
+                  placement={placement}
+                  citySlug={listing.citySlug}
+                  onDone={boosts.reload}
+                />
+              </div>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
 
       {targets.length === 0 ? (
         <p className="text-sm text-muted-foreground">This listing is already closed.</p>

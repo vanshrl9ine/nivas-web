@@ -16,7 +16,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { billingApi } from "@/lib/api/endpoints";
-import type { InvoiceResponse, OrderResponse } from "@/lib/api/types";
+import type { CreditNote, InvoiceResponse, OrderResponse } from "@/lib/api/types";
 import { formatDateTime, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
@@ -151,8 +151,42 @@ function OrderView({ id }: { id: string }) {
 
       {(order.placements?.length ?? 0) > 0 && <DeliveryPanel orderId={order.id} />}
 
+      {(order.creditNotes?.length ?? 0) > 0 && <CreditNotes notes={order.creditNotes ?? []} />}
+
       {order.status === "PAID" && <Invoice orderId={order.id} />}
     </div>
+  );
+}
+
+const CREDIT_REASONS: Record<string, string> = {
+  ended_early: "Boost ended early",
+  refund: "Refund",
+};
+
+/** Credit notes for boosts ended early (F-09): the unused days, credited. */
+function CreditNotes({ notes }: { notes: CreditNote[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Credit notes</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y text-sm">
+          {notes.map((note) => (
+            <li key={note.number} className="flex flex-wrap justify-between gap-2 py-2">
+              <span>
+                <span className="font-medium">{note.number}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {formatDateTime(note.issuedAt)}
+                  {note.reason ? ` · ${CREDIT_REASONS[note.reason] ?? humanise(note.reason)}` : ""}
+                </span>
+              </span>
+              <span className="font-semibold tabular-nums">{formatRupees(note.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 

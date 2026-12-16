@@ -1263,6 +1263,8 @@ export interface DeliveryDay {
 }
 
 export interface PlacementDelivery extends OrderPlacement {
+  /** The listing the boost is on (`/placements/mine`; requested from be2, the mock sends it). */
+  listingId?: string | null;
   surfaceName: string;
   impressions: number;
   clicks: number;

@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Badge } from "@/components/ui/badge";
 import type { PlacementDelivery } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
@@ -9,10 +11,13 @@ import { DailyChart, DailyTable } from "./daily-chart";
 export function PlacementDeliveryCard({
   placement,
   compact = false,
+  actions,
 }: {
   placement: PlacementDelivery;
   /** The dashboard's "Your boosts" list: figures only, no chart. */
   compact?: boolean;
+  /** Move / End buttons for a live boost. */
+  actions?: ReactNode;
 }) {
   const figures: { label: string; value: string }[] = [
     { label: "Impressions", value: placement.impressions.toLocaleString("en-IN") },
@@ -59,6 +64,7 @@ export function PlacementDeliveryCard({
       )}
 
       {note && <p className="rounded-md bg-muted p-2 text-xs">{note}</p>}
+      {actions}
 
       {!compact && (
         <>

@@ -50,6 +50,7 @@ import {
   PAID_PLANS_COMING_SOON_DETAIL,
   paidPlansEnabled,
 } from "@/lib/paid-plans";
+import { INELIGIBLE_COPY, boostChoices } from "@/lib/boosts";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
 import { opensPaymentWindow, pendingCheckouts, storedCheckout } from "@/lib/payments/checkout";
@@ -284,20 +285,27 @@ function CheckoutForm({
 }) {
   // Boosts and takeovers promote one live listing, so they need to know which.
   const needsListing = salesPackage.packageType !== "LISTING";
-  const live = useAsync(
-    () => (needsListing ? propertyApi.listMine("ACTIVE", 0, 100) : Promise.resolve(null)),
+  // Every listing, so a draft or closed one shows why it cannot be picked (F-09).
+  const mine = useAsync(
+    () => (needsListing ? propertyApi.listMine(undefined, 0, 100) : Promise.resolve(null)),
     [needsListing],
   );
+  const choices = boostChoices(mine.data?.content ?? []);
   const [propertyId, setPropertyId] = useState<string>("");
-  // Slots are sold per city: once a listing is picked, ask how many are left
-  // in its city, so a sold-out slot is seen here rather than at checkout.
-  const city = live.data?.content.find((listing) => listing.id === propertyId)?.city ?? null;
-  const inventory = useAsync(
-    () => (needsListing && city ? billingApi.packages(city) : Promise.resolve(null)),
-    [needsListing, city],
+  // With the listing named, the API says whether it can take this package and
+  // where it would show, with the slots left there (§3.14 preview).
+  const forListing = useAsync(
+    () =>
+      needsListing && propertyId
+        ? billingApi.packages(undefined, propertyId)
+        : Promise.resolve(null),
+    [needsListing, propertyId],
   );
-  const scoped = city ? inventory.data?.find((entry) => entry.code === salesPackage.code) : null;
-  const slots = scoped ? slotAvailability(scoped) : null;
+  const offer = forListing.data?.find((entry) => entry.code === salesPackage.code) ?? null;
+  const city = mine.data?.content.find((listing) => listing.id === propertyId)?.city ?? null;
+  const ineligible = offer?.eligible === false ? (offer.ineligibleReason ?? "sold_out") : null;
+  // Older servers send no preview: fall back to the slots left in the city.
+  const slots = offer && !offer.preview?.length ? slotAvailability(offer) : null;
   const [couponCode, setCouponCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<CheckoutResponse | null>(null);
@@ -397,8 +405,6 @@ function CheckoutForm({
     );
   }
 
-  const liveListings = live.data?.content ?? [];
-
   return (
     <DialogContent>
       <DialogHeader>
@@ -413,9 +419,9 @@ function CheckoutForm({
         {needsListing && (
           <div className="space-y-2">
             <Label htmlFor="checkout-listing">Listing to promote</Label>
-            {live.loading && !live.data ? (
+            {mine.loading && !mine.data ? (
               <Skeleton className="h-9 w-full" />
-            ) : liveListings.length === 0 ? (
+            ) : choices.every((choice) => choice.blocked) ? (
               <p className="text-sm text-muted-foreground">
                 You need a live listing to promote. Publish one first.
               </p>
@@ -425,15 +431,42 @@ function CheckoutForm({
                   <SelectValue placeholder="Pick a live listing" />
                 </SelectTrigger>
                 <SelectContent>
-                  {liveListings.map((listing) => (
-                    <SelectItem key={listing.id} value={listing.id}>
-                      {listing.title}
+                  {choices.map(({ listing, blocked }) => (
+                    <SelectItem key={listing.id} value={listing.id} disabled={blocked !== null}>
+                      <span className="truncate">{listing.title}</span>
+                      {blocked && (
+                        <span className="ml-1 text-xs text-muted-foreground">({blocked})</span>
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
           </div>
+        )}
+
+        {propertyId && forListing.loading && !forListing.data && (
+          <Skeleton className="h-12 w-full" />
+        )}
+        {ineligible && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" />
+            <AlertTitle>This listing can&apos;t take {salesPackage.name}</AlertTitle>
+            <AlertDescription>{INELIGIBLE_COPY[ineligible]}</AlertDescription>
+          </Alert>
+        )}
+        {!ineligible && offer?.preview && offer.preview.length > 0 && (
+          <ul className="space-y-1 rounded-md border p-3 text-sm">
+            {offer.preview.map((entry) => (
+              <li key={`${entry.surface}-${entry.scopeKey}`}>
+                {entry.text}
+                <span className="block text-xs text-muted-foreground">
+                  {entry.freeSlots === 1 ? "1 slot" : `${entry.freeSlots} slots`} of{" "}
+                  {entry.capacity} left in {entry.scopeName}.
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
 
         {slots?.kind === "left" && (
@@ -491,7 +524,8 @@ function CheckoutForm({
             opening ||
             (needsListing && !propertyId) ||
             notice?.kind === "too-small" ||
-            slots?.kind === "sold-out"
+            slots?.kind === "sold-out" ||
+            ineligible !== null
           }
         >
           {submitting || opening ? "Opening payment…" : "Continue to payment"}

@@ -171,6 +171,9 @@ export function SiteHeader() {
                   </>
                 )}
                 <DropdownMenuItem asChild>
+                  <Link href="/account">Account</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link href="/enquiries">My enquiries</Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>

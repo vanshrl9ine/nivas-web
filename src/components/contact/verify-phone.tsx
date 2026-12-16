@@ -21,12 +21,17 @@ export function VerifyPhone({
   onVerified,
   onCancel,
   idPrefix = "verify",
+  title = "Verify your mobile number to see the seller's number",
+  verifyLabel = "Verify and show number",
 }: {
   initialPhone?: string | null;
   onVerified: (user: UserResponse) => void;
   onCancel?: () => void;
   /** Keeps ids unique when the card and the bar both render a form. */
   idPrefix?: string;
+  /** The line above the form, and the verify button's words (the account page reuses this). */
+  title?: string;
+  verifyLabel?: string;
 }) {
   const [phone, setPhone] = useState(() => (initialPhone ?? "").replace(/^\+91/, ""));
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -79,9 +84,7 @@ export function VerifyPhone({
 
   return (
     <div className="space-y-3 rounded-md border p-3">
-      <p className="text-sm font-medium">
-        Verify your mobile number to see the seller&apos;s number
-      </p>
+      <p className="text-sm font-medium">{title}</p>
       {sentTo === null ? (
         <form onSubmit={sendCode} className="space-y-2">
           <Label htmlFor={`${idPrefix}-phone`}>Your mobile number</Label>
@@ -118,7 +121,7 @@ export function VerifyPhone({
             required
           />
           <Button type="submit" className="h-11 w-full" disabled={busy}>
-            {busy ? "Checking…" : "Verify and show number"}
+            {busy ? "Checking…" : verifyLabel}
           </Button>
           <button
             type="button"

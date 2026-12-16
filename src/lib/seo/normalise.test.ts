@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ListingResolve } from "@/lib/api/types-seo";
 
-import { decide, normalisePath, withoutFirstPage, type Resolver } from "./normalise";
+import { decide, normalisePath, withoutFirstPage, type PlaceResolver, type Resolver } from "./normalise";
 import { listingPageRedirect, parseListingSegment } from "./urls";
 
 const LIVE: ListingResolve = {
@@ -239,5 +239,57 @@ describe("slug changes with two caches (wave-1 review W1-FE1-2)", () => {
   it("still sends a bare ref to the full URL from the page", () => {
     expect(listingPageRedirect({ kind: "bare-ref", ref: "k7m2x9qa" }, NEW)).toBe(pathOf(NEW));
     expect(listingPageRedirect({ kind: "slugged", slug: OLD.slug, ref: "k7m2x9qa" }, NEW)).toBeNull();
+  });
+});
+
+describe("place moves in the proxy (W2-QA2-FE1-5)", () => {
+  const places = (map: Record<string, string | null>, failing: string[] = []) =>
+    vi.fn<PlaceResolver>(async ({ citySlug, localityUrlSlug }) => {
+      const key = localityUrlSlug ? `${citySlug}/${localityUrlSlug}` : citySlug;
+      if (failing.includes(key)) return null;
+      const path = map[key];
+      return path ? { state: "FOUND", path } : { state: "NOT_FOUND" };
+    });
+  const none = resolver(null);
+  const moves = places({
+    gurgaon: "/city/gurugram",
+    gurugram: "/city/gurugram",
+    bombay: "/city/mumbai",
+    "bengaluru/koramangala-6th-block": "/city/bengaluru/koramangala",
+    "bengaluru/koramangala": "/city/bengaluru/koramangala",
+    "bangalore/koramangala": "/city/bengaluru/koramangala",
+  });
+
+  it("308s a city alias or a renamed locality to the current hub, once, with the query kept", async () => {
+    expect(await decide(get("/city/gurgaon"), none, moves)).toEqual({ kind: "redirect", status: 308, pathname: "/city/gurugram", search: "" });
+    expect(await decide(get("/city/bengaluru/koramangala-6th-block", "?utm_source=mail"), none, moves)).toEqual({
+      kind: "redirect",
+      status: 308,
+      pathname: "/city/bengaluru/koramangala",
+      search: "?utm_source=mail",
+    });
+    expect(await decide(get("/city/bangalore/koramangala"), none, moves)).toMatchObject({ pathname: "/city/bengaluru/koramangala" });
+  });
+
+  it("fixes case, slash and the move in the same hop", async () => {
+    expect(await decide(get("/City/Bombay/"), none, moves)).toEqual({ kind: "redirect", status: 308, pathname: "/city/mumbai", search: "" });
+  });
+
+  it("lets current, unknown and unresolvable places through to the page", async () => {
+    expect(await decide(get("/city/gurugram"), none, moves)).toEqual({ kind: "next" });
+    expect(await decide(get("/city/bengaluru/koramangala"), none, moves)).toEqual({ kind: "next" });
+    expect(await decide(get("/city/zz-nowhere"), none, moves)).toEqual({ kind: "next" });
+    expect(await decide(get("/city/bombay"), none, places({}, ["bombay"]))).toEqual({ kind: "next" });
+    // Only the hubs: other /city paths (OG images and the like) are not resolved.
+    const spy = places({});
+    await decide(get("/city/pune/baner/opengraph-image"), none, spy);
+    await decide(get("/city/pune/opengraph-image-1a2b3c"), none, spy);
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("never resolves for writes", async () => {
+    const spy = places({ gurgaon: "/city/gurugram" });
+    expect(await decide({ method: "POST", pathname: "/city/gurgaon", search: "" }, none, spy)).toEqual({ kind: "next" });
+    expect(spy).not.toHaveBeenCalled();
   });
 });

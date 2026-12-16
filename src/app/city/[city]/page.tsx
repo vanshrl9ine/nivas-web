@@ -48,6 +48,7 @@ const LANDING_LINKS: { listingType: ListingType; group: FacetGroup }[] = [
 const loadCity = cache(async (segment: string) => {
   const place = await getPlace(segment);
   if (!place.ok) notFound();
+  // The proxy 308s moved places first (W2-QA2-FE1-5); this is the fallback when its lookup fails.
   if (place.data.state === "MOVED") permanentRedirect(cityPath(place.data.city.slug));
   const city = place.data.city;
   if (city.slug !== segment) permanentRedirect(cityPath(city.slug));

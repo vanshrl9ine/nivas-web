@@ -52,6 +52,7 @@ const HUB_LANDINGS: Pick<LandingCriteria, "listingType" | "group">[] = [
 const loadLocality = cache(async (citySegment: string, localitySegment: string) => {
   const place = await getPlace(citySegment, localitySegment);
   if (!place.ok) notFound();
+  // The proxy 308s moved places first (W2-QA2-FE1-5); this is the fallback when its lookup fails.
   if (place.data.state === "MOVED") {
     permanentRedirect(localityPath(place.data.city.slug, place.data.locality?.urlSlug ?? localitySegment));
   }

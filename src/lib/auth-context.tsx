@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { identify, resetIdentity, track } from "@/lib/analytics";
 import { setSessionExpiredHandler, tokenStore } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
 import type { OtpVerifyRequest, RegisterRequest, UserResponse } from "@/lib/api/types";
@@ -21,6 +22,19 @@ interface AuthState {
 }
 
 const AuthContext = createContext<AuthState | null>(null);
+
+/**
+ * Phone sign-in creates the account on a number's first correct code, and the
+ * request step deliberately answers the same for new and known numbers. The
+ * account's creation time is what tells a sign-up from a sign-in.
+ */
+const NEW_ACCOUNT_WINDOW_MS = 2 * 60 * 1000;
+
+export function isNewAccount(user: UserResponse, now = Date.now()): boolean {
+  if (!user.createdAt) return false;
+  const created = Date.parse(user.createdAt);
+  return Number.isFinite(created) && now - created < NEW_ACCOUNT_WINDOW_MS;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserResponse | null>(null);
@@ -45,7 +59,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const me = await authApi.me();
-        if (!cancelled) setUser(me);
+        if (!cancelled) {
+          setUser(me);
+          identify(me);
+        }
       } catch {
         tokenStore.clear();
       } finally {
@@ -63,6 +80,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setSessionExpiredHandler(() => {
       setUser(null);
+      resetIdentity();
       tokenStore.clear();
       toast.error("Your session expired. Please sign in again.");
     });
@@ -72,18 +90,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const tokens = await authApi.login(email, password);
     tokenStore.save(tokens);
     setUser(tokens.user);
+    identify(tokens.user, "email");
+    track("login", { method: "email" });
   }, []);
 
   const loginWithOtp = useCallback(async (body: OtpVerifyRequest) => {
     const tokens = await authApi.verifyOtp(body);
     tokenStore.save(tokens);
     setUser(tokens.user);
+    identify(tokens.user, "phone_otp");
+    if (isNewAccount(tokens.user)) {
+      track("sign_up", { method: "phone_otp", user_role: tokens.user.role });
+    } else {
+      track("login", { method: "phone_otp" });
+    }
   }, []);
 
   const register = useCallback(async (body: RegisterRequest) => {
     const tokens = await authApi.register(body);
     tokenStore.save(tokens);
     setUser(tokens.user);
+    identify(tokens.user, "email");
+    track("sign_up", { method: "email", user_role: tokens.user.role });
   }, []);
 
   const logout = useCallback(async () => {
@@ -92,6 +120,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // whether or not the revoke call reaches the server.
     tokenStore.clear();
     setUser(null);
+    track("logout", {});
+    resetIdentity();
 
     if (refreshToken) {
       try {

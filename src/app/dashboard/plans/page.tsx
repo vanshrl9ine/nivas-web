@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BadgeCheck, Info } from "lucide-react";
 import { toast } from "sonner";
 
@@ -40,6 +40,7 @@ import { billingApi, propertyApi } from "@/lib/api/endpoints";
 import type { CheckoutResponse, PackageResponse } from "@/lib/api/types";
 import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
+import { pendingOrders, planItem, track } from "@/lib/analytics";
 
 export default function PlansPage() {
   return (
@@ -52,6 +53,14 @@ export default function PlansPage() {
 function PlansView() {
   const entitlements = useAsync(() => billingApi.entitlements(), []);
   const packages = useAsync(() => billingApi.packages(), []);
+
+  useEffect(() => {
+    if (!packages.data?.length) return;
+    track("view_item_list", {
+      item_list_name: "plans",
+      items: packages.data.map((entry) => planItem(entry, entry.priceRupees)),
+    });
+  }, [packages.data]);
   const [buying, setBuying] = useState<PackageResponse | null>(null);
 
   return (
@@ -255,6 +264,13 @@ function CheckoutForm({
         couponCode: couponCode.trim() || null,
       });
       setOrder(created);
+      pendingOrders.remember(created.orderId);
+      track("begin_checkout", {
+        currency: created.currency,
+        value: created.amountPaise / 100,
+        coupon: created.couponCode ?? undefined,
+        items: [planItem({ ...created, packageType: salesPackage.packageType }, created.amountPaise / 100)],
+      });
     } catch (caught) {
       // Sold-out inventory, a used-up coupon or a listing that is not live all
       // come back as readable refusals.

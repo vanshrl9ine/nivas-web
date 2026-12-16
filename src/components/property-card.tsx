@@ -13,10 +13,17 @@ import {
 } from "@/lib/format";
 import type { PropertySummary } from "@/lib/api/types";
 
-export function PropertyCard({ property }: { property: PropertySummary }) {
+export function PropertyCard({
+  property,
+  onSelect,
+}: {
+  property: PropertySummary;
+  /** Called when the card is opened; lists use it to report which one. */
+  onSelect?: () => void;
+}) {
   return (
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
-      <Link href={`/properties/${property.id}`} className="block">
+      <Link href={`/properties/${property.id}`} className="block" onClick={onSelect}>
         <div className="relative aspect-[4/3] bg-muted">
           {property.coverImageUrl ? (
             // Plain <img>: cover URLs come from arbitrary hosts, and configuring

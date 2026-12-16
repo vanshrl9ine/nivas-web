@@ -30,6 +30,7 @@ import { LEAD_STATUSES } from "@/lib/api/types";
 import { filenameFromContentDisposition, leadExportFilename, saveBlob } from "@/lib/download";
 import { formatDateTime, formatRelative, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
+import { track } from "@/lib/analytics";
 
 type View = "all" | "due" | "scheduled";
 
@@ -69,6 +70,7 @@ function LeadsView() {
     try {
       await leadApi.updateStatus(leadId, status);
       toast.success(`Marked ${humanise(status).toLowerCase()}`);
+      track("lead_status_changed", { lead_id: leadId, to_status: status.toLowerCase() });
       changed();
     } catch (caught) {
       toast.error(
@@ -85,6 +87,7 @@ function LeadsView() {
         file.blob,
         filenameFromContentDisposition(file.contentDisposition, leadExportFilename()),
       );
+      track("leads_exported", {});
     } catch (caught) {
       toast.error(
         caught instanceof ApiError ? caught.userMessage : "Could not export your enquiries",

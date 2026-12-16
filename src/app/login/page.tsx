@@ -17,6 +17,7 @@ import type { OtpRequestedResponse, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import { safeInternalHref } from "@/lib/links";
 import { signInErrorMessage } from "@/lib/sign-in-errors";
+import { track } from "@/lib/analytics";
 
 export default function LoginPage() {
   return (
@@ -160,6 +161,7 @@ function OtpForm({ onSignedIn }: { onSignedIn: () => void }) {
     try {
       const response = await authApi.requestOtp(phone.trim());
       setSent(response);
+      track("otp_requested", {});
       setResendAt(Date.now() + response.resendAfterSeconds * 1000);
       setCode("");
     } catch (caught) {
@@ -183,6 +185,9 @@ function OtpForm({ onSignedIn }: { onSignedIn: () => void }) {
       onSignedIn();
     } catch (caught) {
       setError(signInErrorMessage(caught, "otp"));
+      track("otp_failed", {
+        reason: caught instanceof ApiError ? caught.code : "network",
+      });
     } finally {
       setBusy(false);
     }

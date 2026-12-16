@@ -41,6 +41,7 @@ import {
   PROPERTY_TYPES,
   TENANT_PREFERENCES,
 } from "@/lib/api/types";
+import { listingParams, track } from "@/lib/analytics";
 import { humanise } from "@/lib/format";
 import { publishSteps } from "@/lib/listing-lifecycle";
 
@@ -105,6 +106,12 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
     localityApi.cities().then(setCities).catch(() => setCities([]));
   }, []);
 
+  // The top of the posting funnel: someone opened a blank listing form.
+  const isNew = !existing;
+  useEffect(() => {
+    if (isNew) track("post_listing_start", {});
+  }, [isNew]);
+
   // Reload localities whenever the city changes; the two selects must agree or
   // the listing ends up filed under a locality in a different city.
   useEffect(() => {
@@ -165,6 +172,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
               await propertyApi.changeStatus(saved.id, step);
             }
           }
+          if (steps.length > 0) track("post_listing_submitted", listingParams(saved));
           toast.success(
             steps.length === 0
               ? "Changes saved — it is already live."

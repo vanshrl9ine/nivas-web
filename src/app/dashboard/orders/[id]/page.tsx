@@ -15,6 +15,7 @@ import { billingApi } from "@/lib/api/endpoints";
 import type { InvoiceResponse, OrderResponse } from "@/lib/api/types";
 import { formatDateTime, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
+import { pendingOrders, planItem, track } from "@/lib/analytics";
 
 /** How often an unpaid order is re-read while someone is looking at it. */
 const POLL_MS = 5_000;
@@ -41,6 +42,20 @@ function OrderView({ id }: { id: string }) {
     const interval = window.setInterval(() => setTick((current) => current + 1), POLL_MS);
     return () => window.clearInterval(interval);
   }, [awaiting]);
+
+  // The first time an order this browser checked out is seen paid, report the
+  // purchase. pendingOrders.take answers true once per order.
+  const paidOrder = order?.status === "PAID" ? order : null;
+  useEffect(() => {
+    if (!paidOrder || !pendingOrders.take(paidOrder.id)) return;
+    track("purchase", {
+      transaction_id: paidOrder.id,
+      currency: paidOrder.currency,
+      value: paidOrder.amountRupees,
+      coupon: paidOrder.couponCode ?? undefined,
+      items: [planItem(paidOrder, paidOrder.amountRupees)],
+    });
+  }, [paidOrder]);
 
   if (loading && !order) {
     return (

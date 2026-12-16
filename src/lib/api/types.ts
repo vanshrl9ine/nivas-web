@@ -1201,8 +1201,10 @@ export interface ModerationSeller {
   userId: string;
   displayName: string;
   sellerType: SellerType | null;
-  /** When the account was created, for the new-sellers queue. */
+  /** When the account was created; always null for now (be1: not replicated). */
   joinedAt?: string | null;
+  /** When the seller's first listing went live: what "new seller" means (be1). */
+  firstListedAt?: string | null;
 }
 
 export const TAKEDOWN_REASONS = [

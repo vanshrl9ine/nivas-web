@@ -10,7 +10,7 @@ import { ApiError } from "@/lib/api/client";
 import { adminApi } from "@/lib/api/endpoints";
 import type { ModerationQueueItem } from "@/lib/api/types";
 import { humanise } from "@/lib/format";
-import { clocks, flagLabel } from "@/lib/moderation";
+import { clocks, elapsed, flagLabel } from "@/lib/moderation";
 import { REPORT_REASON_LABELS } from "@/lib/report";
 
 import {
@@ -65,6 +65,7 @@ export function QueueItem({
           <p className="text-xs text-muted-foreground">
             {listing.ref} · {listing.city} · {humanise(listing.status)}
             {seller && ` · ${seller.displayName} (${humanise(seller.sellerType ?? "unknown")})`}
+            {seller?.firstListedAt && ` · first listed ${elapsed(seller.firstListedAt, now)} ago`}
           </p>
         </div>
         <div className="flex flex-wrap gap-1">

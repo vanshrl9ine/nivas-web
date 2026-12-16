@@ -41,6 +41,16 @@ export const CHANNELS = [
 
 export type ChannelKey = (typeof CHANNELS)[number]["key"] | "whatsapp";
 
+export interface ChannelColumn {
+  key: ChannelKey;
+  label: string;
+}
+
+/** The columns of the preference table; WhatsApp only when it is switched on (F-41). */
+export function channelColumns(withWhatsapp: boolean): readonly ChannelColumn[] {
+  return withWhatsapp ? [...CHANNELS, { key: "whatsapp", label: "WhatsApp" }] : CHANNELS;
+}
+
 /** A copy of the preferences with one switch changed; locked rows and absent channels stay put. */
 export function withPreference(
   prefs: NotificationPreferences,

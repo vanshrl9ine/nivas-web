@@ -70,7 +70,7 @@ function AccountView() {
           title="Notifications"
           description="Choose what we send and where. Payment and security messages are always on."
         >
-          <NotificationPreferencesTable />
+          <NotificationPreferencesTable phoneVerified={Boolean(user.phone && user.phoneVerified)} />
         </AccountSection>
         <AccountSection id="data" title="Your data">
           <p className="text-sm">

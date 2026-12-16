@@ -14,11 +14,12 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
-import type { OtpRequestedResponse, Role } from "@/lib/api/types";
+import type { OtpChannel, OtpRequestedResponse, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import { safeInternalHref } from "@/lib/links";
 import { signInErrorMessage } from "@/lib/sign-in-errors";
 import { track } from "@/lib/analytics";
+import { WHATSAPP_UNAVAILABLE, whatsappEnabled } from "@/lib/whatsapp";
 
 export default function LoginPage() {
   return (
@@ -173,18 +174,30 @@ function OtpForm({
   const [resendAt, setResendAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // WhatsApp is offered only when it is switched on, and only when picked (F-41).
+  const [channel, setChannel] = useState<OtpChannel>("SMS");
+  const [whatsappOffered, setWhatsappOffered] = useState(whatsappEnabled);
 
-  async function requestCode() {
+  async function requestCode(via: OtpChannel = channel) {
     setError(null);
     setBusy(true);
     try {
-      const response = await authApi.requestOtp(phone.trim());
+      const response = await authApi.requestOtp(phone.trim(), via === "WHATSAPP" ? via : undefined);
       setSent(response);
-      track("otp_requested", {});
+      setChannel(via);
+      track("otp_requested", { purpose: "sign_in" });
       setResendAt(Date.now() + response.resendAfterSeconds * 1000);
       setCode("");
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.userMessage : "Could not send a code");
+      if (caught instanceof ApiError && caught.code === "channel_unavailable") {
+        // The backend has WhatsApp off: stop offering it and go back to SMS.
+        setWhatsappOffered(false);
+        setChannel("SMS");
+        setSent(null);
+        setError(WHATSAPP_UNAVAILABLE);
+      } else {
+        setError(caught instanceof ApiError ? caught.userMessage : "Could not send a code");
+      }
     } finally {
       setBusy(false);
     }
@@ -218,7 +231,7 @@ function OtpForm({
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          void requestCode();
+          void requestCode("SMS");
         }}
       >
         {error && (
@@ -242,8 +255,21 @@ function OtpForm({
           />
         </div>
         <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Sending…" : "Send code"}
+          {busy ? "Sending…" : whatsappOffered ? "Send code by SMS" : "Send code"}
         </Button>
+        {whatsappOffered && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.currentTarget.form?.reportValidity()) void requestCode("WHATSAPP");
+            }}
+          >
+            Send code on WhatsApp
+          </Button>
+        )}
         <ConsentLine action="continuing with your mobile number" />
       </form>
     );
@@ -258,8 +284,10 @@ function OtpForm({
       )}
 
       <p className="text-sm text-muted-foreground">
-        If {sent.phone} can receive texts, a 6-digit code is on its way. It expires in{" "}
-        {Math.round(sent.expiresInSeconds / 60)} minutes.
+        {channel === "WHATSAPP"
+          ? `If ${sent.phone} is on WhatsApp, a 6-digit code is on its way there.`
+          : `If ${sent.phone} can receive texts, a 6-digit code is on its way.`}{" "}
+        It expires in {Math.round(sent.expiresInSeconds / 60)} minutes.
       </p>
 
       <div className="space-y-2">

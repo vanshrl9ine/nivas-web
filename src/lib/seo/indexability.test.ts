@@ -86,6 +86,8 @@ describe("sitemap roll-ups", () => {
       "/rent/flats-in-bengaluru-by-owner=3",
       "/rent/flats-in-koramangala-bengaluru=3",
       "/rent/flats-in-koramangala-bengaluru-by-owner=3",
+      "/rent/office-spaces-in-bengaluru=9",
+      "/rent/office-spaces-in-koramangala-bengaluru=9",
       "/rent/properties-in-bengaluru=6",
       "/rent/properties-in-bengaluru-by-owner=3",
       "/rent/properties-in-koramangala-bengaluru=6",
@@ -93,9 +95,9 @@ describe("sitemap roll-ups", () => {
       "/rent/villas-in-bengaluru=3",
       "/rent/villas-in-koramangala-bengaluru=3",
     ]);
-    // 4+ BHK collects 5 bedrooms; the AGENT villas have no by-owner landing; no commercial
-    // landings until FE1-23; no qacity.
-    expect(paths.join()).not.toMatch(/office|villas-in-[a-z-]*by-owner|qacity|qatown/);
+    // 4+ BHK collects 5 bedrooms; the AGENT villas have no by-owner landing; offices are
+    // only in office-spaces (FE1-23), never in "properties" or by owner; no qacity.
+    expect(paths.join()).not.toMatch(/office-spaces[a-z-]*by-owner|bhk-office|villas-in-[a-z-]*by-owner|qacity|qatown/);
   });
 
   it("counts only OWNER buckets towards a by-owner landing, never unknown seller types", () => {
@@ -108,9 +110,19 @@ describe("sitemap roll-ups", () => {
     expect(counts["/rent/flats-in-bengaluru-by-owner"]).toBeUndefined();
   });
 
-  it("adds commercial landings when switched on, never by owner", () => {
-    const paths = indexableLandings(buckets, ACTIVE, { commercial: true }).map((p) => p.path);
-    expect(paths).toContain("/rent/office-spaces-in-bengaluru");
-    expect(paths).not.toContain("/rent/office-spaces-in-bengaluru-by-owner");
+  it("lists commercial landings at three or more, never with a BHK or by owner (FE1-23)", () => {
+    const pages = indexableLandings(
+      [
+        bucket({ citySlug: "pune", localitySlug: "pune-baner", localityUrlSlug: "baner", propertyType: "OFFICE", bedrooms: null, count: 3 }),
+        bucket({ citySlug: "pune", localitySlug: "pune-baner", localityUrlSlug: "baner", propertyType: "SHOP", bedrooms: 2, count: 2 }),
+        bucket({ citySlug: "pune", listingType: "SALE", propertyType: "SHOP", bedrooms: null, count: 4, localitySlug: null, localityUrlSlug: null }),
+      ],
+      ACTIVE,
+    );
+    expect(pages.map((p) => `${p.path}=${p.count}`)).toEqual([
+      "/buy/shops-in-pune=4",
+      "/rent/office-spaces-in-baner-pune=3",
+      "/rent/office-spaces-in-pune=3",
+    ]);
   });
 });

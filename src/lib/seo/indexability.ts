@@ -77,22 +77,19 @@ export function indexableLocalities(buckets: readonly SitemapBucket[], activeCit
   return sorted(pages, MIN_INDEXABLE);
 }
 
-export interface LandingRollupOptions {
-  /** `office-spaces` and `shops` (FE1-23): off until that ticket lands. */
-  commercial?: boolean;
-}
-
 /**
  * Every rent/buy landing (city and locality level, with and without a BHK)
  * that has at least three active listings. A bucket counts towards each
  * landing whose search would return its listings, exactly as the landing
  * page searches (`landingSearchCriteria`): its groups, its BHK (4 = 4+) and
  * the all-BHK variant, and the owner-only variant for OWNER buckets.
+ * Commercial landings (`office-spaces`, `shops`, FE1-23) are included on the
+ * same threshold; they have no BHK and no by-owner variant (the grammar has
+ * none), and commercial detail pages stay out of the listing sitemap.
  */
 export function indexableLandings(
   buckets: readonly SitemapBucket[],
   activeCities: ReadonlySet<string>,
-  options: LandingRollupOptions = {},
 ): IndexablePage[] {
   const pages = new Map<string, IndexablePage>();
   for (const bucket of usable(buckets, activeCities)) {
@@ -101,11 +98,10 @@ export function indexableLandings(
     // `-by-owner` landings (FE1-13) count OWNER buckets only; null seller type is unknown, not an owner.
     const owners = bucket.sellerType === "OWNER" ? [false, true] : [false];
     for (const group of groupsForPropertyType(bucket.propertyType, bucket.listingType)) {
-      if (!options.commercial && COMMERCIAL_GROUPS.includes(group)) continue;
       const sizes = bhk !== null && BHK_GROUPS.includes(group) ? [null, bhk] : [null];
       for (const localityUrlSlug of new Set(places)) {
         for (const bedrooms of sizes) {
-          for (const byOwner of owners) {
+          for (const byOwner of COMMERCIAL_GROUPS.includes(group) ? [false] : owners) {
             const criteria: LandingCriteria = {
               listingType: bucket.listingType,
               group,

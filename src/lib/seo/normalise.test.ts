@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ListingResolve } from "@/lib/api/types-seo";
 
-import { decide, normalisePath, type Resolver } from "./normalise";
+import { decide, normalisePath, withoutFirstPage, type Resolver } from "./normalise";
 
 const LIVE: ListingResolve = {
   state: "LIVE",
@@ -143,5 +143,33 @@ describe("decide", () => {
     expect(await decide({ method: "HEAD", pathname: "/properties/k7m2x9qa", search: "" }, resolve)).toMatchObject({
       kind: "redirect",
     });
+  });
+});
+
+describe("first page of a landing (FE1-06)", () => {
+  it("drops page=1 and keeps everything else", () => {
+    expect(withoutFirstPage("?page=1")).toBe("");
+    expect(withoutFirstPage("?sort=price&page=1&utm_source=x")).toBe("?sort=price&utm_source=x");
+    expect(withoutFirstPage("?page=2")).toBe("?page=2");
+    expect(withoutFirstPage("?page=1&page=2")).toBe("?page=1&page=2");
+    expect(withoutFirstPage("")).toBe("");
+  });
+
+  it("301s a landing's page=1 to the clean URL in one hop, with the path normalised too", async () => {
+    const none = resolver(null);
+    expect(await decide(get("/rent/2-bhk-flats-in-bengaluru", "?page=1"), none)).toEqual({
+      kind: "redirect",
+      status: 301,
+      pathname: "/rent/2-bhk-flats-in-bengaluru",
+      search: "",
+    });
+    expect(await decide(get("/Buy/Flats-in-Pune/", "?page=1&sort=price"), none)).toEqual({
+      kind: "redirect",
+      status: 301,
+      pathname: "/buy/flats-in-pune",
+      search: "?sort=price",
+    });
+    expect(await decide(get("/rent/flats-in-pune", "?page=2"), none)).toEqual({ kind: "next" });
+    expect(await decide(get("/search", "?page=1"), none)).toEqual({ kind: "next" });
   });
 });

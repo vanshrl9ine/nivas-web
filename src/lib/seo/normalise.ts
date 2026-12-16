@@ -45,6 +45,22 @@ export function normalisePath(pathname: string): string {
   return LOWER_CASE_SECTIONS.has(section) ? path.toLowerCase() : path;
 }
 
+/** Sections whose lists paginate with `?page=N`; page 1 is the clean URL. */
+export const PAGED_SECTIONS: ReadonlySet<string> = new Set(["rent", "buy"]);
+
+/**
+ * The query without `page=1` (the first page's canonical URL has no `page`), or
+ * the query unchanged. Other parameters and their order are kept.
+ */
+export function withoutFirstPage(search: string): string {
+  const params = new URLSearchParams(search);
+  const pages = params.getAll("page");
+  if (pages.length !== 1 || pages[0] !== "1") return search;
+  params.delete("page");
+  const rest = params.toString();
+  return rest ? `?${rest}` : "";
+}
+
 export async function decide(input: ProxyInput, resolve: Resolver): Promise<ProxyDecision> {
   const method = input.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return { kind: "next" };
@@ -61,7 +77,9 @@ export async function decide(input: ProxyInput, resolve: Resolver): Promise<Prox
     }
   }
 
-  return target === input.pathname
+  const search = parts.length === 3 && PAGED_SECTIONS.has(parts[1]) ? withoutFirstPage(input.search) : input.search;
+
+  return target === input.pathname && search === input.search
     ? { kind: "next" }
-    : { kind: "redirect", status: 301, pathname: target, search: input.search };
+    : { kind: "redirect", status: 301, pathname: target, search };
 }

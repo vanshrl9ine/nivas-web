@@ -116,6 +116,9 @@ describe("ContactCard (FE2-03)", () => {
     const markup = render({ listing: { contactPreference: "ENQUIRY_ONLY" } });
     expect(markup).not.toContain("Show phone number");
     expect(markup).toContain("Send the owner a message");
+    // and says why there is no number (F-46)
+    expect(markup).toContain("data-enquiries-only");
+    expect(markup).toMatch(/takes enquiries only, so their number isn(&#x27;|')t shown/);
   });
 
   it("offers no contact on a listing that is not live", () => {

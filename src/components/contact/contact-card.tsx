@@ -94,7 +94,12 @@ export function ContactCard({ listing, seller }: ContactCardProps) {
           <p className="text-sm text-muted-foreground">{REVEAL_MESSAGES.gone}</p>
         ) : (
           <>
-            {!enquiriesOnly && (
+            {enquiriesOnly ? (
+              <p className="text-sm text-muted-foreground" data-enquiries-only>
+                This {noun} takes enquiries only, so their number isn&apos;t shown. Send a message
+                below and they&apos;ll get back to you.
+              </p>
+            ) : (
               <RevealArea
                 reveal={reveal}
                 initialPhone={user?.phone}

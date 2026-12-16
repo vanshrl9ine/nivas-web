@@ -764,6 +764,50 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
 
       <Card>
         <CardHeader>
+          <CardTitle className="text-base">How seekers reach you</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <ChoiceGroup
+            name="contactPreference"
+            legend="Your phone number"
+            value={form.contactPreference ?? "PHONE_AND_ENQUIRY"}
+            onChange={(value) => set("contactPreference", value)}
+            options={[
+              {
+                value: "PHONE_AND_ENQUIRY",
+                label: "Show my number to verified seekers",
+                hint: "Seekers who sign in and verify their own phone can see it. Anyone can send an enquiry.",
+              },
+              {
+                value: "ENQUIRY_ONLY",
+                label: "Enquiries only",
+                hint: "Your number is never shown. Seekers send an enquiry and you reply when it suits you.",
+              },
+            ]}
+          />
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="conquest-opt-out"
+              className="mt-0.5"
+              checked={form.conquestOptOut === true}
+              onCheckedChange={(checked) => set("conquestOptOut", checked === true)}
+              aria-describedby="conquest-opt-out-hint"
+            />
+            <div className="grid gap-1">
+              <Label htmlFor="conquest-opt-out" className="font-normal">
+                Don&apos;t show other homes&apos; ads on my listing page
+              </Label>
+              <p id="conquest-opt-out-hint" className="text-xs text-muted-foreground">
+                Promoted homes from other sellers won&apos;t appear among the similar homes on your
+                listing&apos;s page.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle className="text-base">Amenities</CardTitle>
         </CardHeader>
         <CardContent>

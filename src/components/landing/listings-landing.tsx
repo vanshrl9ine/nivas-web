@@ -3,6 +3,7 @@ import { Fragment, type ReactNode } from "react";
 
 import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { Pager } from "@/components/pager";
+import { promotedItemProps } from "@/components/listing/island-props";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -98,7 +99,7 @@ export function ListingsLanding(props: ListingsLandingProps) {
   const { cards, page } = props;
   const { above, third, spotlight } = placePromoted(props.promoted);
   const slot = ({ item, position }: Placed, variant: "card" | "spotlight" = "card") => (
-    <PromotedSlot item={item} position={position} listName={props.listName} variant={variant} />
+    <PromotedSlot item={promotedItemProps(item)} position={position} listName={props.listName} variant={variant} />
   );
   // With fewer organic cards than the insertion point, the card goes after the last one.
   const thirdAfter = Math.min(MOBILE_TOP_AFTER, cards.length - 1);

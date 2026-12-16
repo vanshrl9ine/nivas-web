@@ -52,6 +52,25 @@ export function listingHeadline(fields: HeadlineFields): string {
   return `${listingSubject(fields)} ${purpose(fields.listingType)} in ${listingPlace(fields)}`;
 }
 
+/**
+ * The headline of a card summary, whose city and locality are plain names;
+ * "India" stands in for a summary without a city.
+ */
+export function summaryHeadline(
+  summary: Pick<SeoListingDetail, "propertyType" | "bedrooms" | "listingType"> & {
+    city: string | null;
+    localityName: string | null;
+  },
+): string {
+  return listingHeadline({
+    propertyType: summary.propertyType,
+    bedrooms: summary.bedrooms,
+    listingType: summary.listingType,
+    city: { name: summary.city?.trim() || "India" },
+    locality: summary.localityName ? { name: summary.localityName } : null,
+  });
+}
+
 /** "₹63,500/month" or "₹1.54 Cr": full rupees for rent, lakh/crore for sale. */
 export function listingPriceText(price: number, listingType: ListingType): string {
   if (listingType === "RENT") return `₹${formatNumber(Math.round(price))}/month`;

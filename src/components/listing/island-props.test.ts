@@ -2,7 +2,17 @@ import { describe, expect, it } from "vitest";
 
 import type { SeoListingDetail } from "@/lib/api/types-seo";
 
-import { CONTACT_LISTING_KEYS, contactListingProps, detailParams, sellerProps, summaryParams } from "./island-props";
+import type { PromotedServeItem, SeoPropertySummary } from "@/lib/api/types-seo";
+
+import {
+  cardSummaryProps,
+  CONTACT_LISTING_KEYS,
+  contactListingProps,
+  detailParams,
+  promotedItemProps,
+  sellerProps,
+  summaryParams,
+} from "./island-props";
 
 const DETAIL = {
   id: "19574e64-c30e-413e-8464-0b9e785fc5af",
@@ -65,5 +75,71 @@ describe("island props (wave-0 review S-3)", () => {
     });
     const summary = { id: "a", city: "Pune", price: 1, viewCount: 9, latitude: 1, score: 2 };
     expect(summaryParams(summary)).toEqual({ listing_id: "a", city: "Pune", price: 1 });
+  });
+});
+
+/** A ten-digit run, with or without separators: a phone number in the HTML. */
+const PHONE_RUN = /\d(?:[\s-]?\d){9}/;
+
+describe("titles in island props (wave-1 review W1-FE1-1)", () => {
+  it("gives the contact islands the generated headline, never the seller's title", () => {
+    const detail = { ...DETAIL, title: "3BHK Koramangala call 9876543210 now" } as SeoListingDetail;
+    const props = contactListingProps(detail);
+    expect(props.title).toBe("3 BHK Independent House for Sale in Koramangala, Bengaluru");
+    expect(JSON.stringify(props)).not.toMatch(PHONE_RUN);
+  });
+
+  const SUMMARY = {
+    id: "s1",
+    ref: "b1r2k0a1",
+    slug: "2-bhk-apartment-for-rent-in-indiranagar-bengaluru",
+    title: "2BHK Indiranagar WhatsApp 98450-12345",
+    listingType: "RENT",
+    propertyType: "APARTMENT",
+    price: 42000,
+    pricePerSqft: null,
+    bedrooms: 2,
+    bathrooms: 2,
+    areaSqft: 1100,
+    furnishing: "SEMI_FURNISHED",
+    localityName: "Indiranagar",
+    city: "Bengaluru",
+    citySlug: "bengaluru",
+    localitySlug: "bengaluru-indiranagar",
+    localityUrlSlug: "indiranagar",
+    sellerType: "OWNER",
+    latitude: 12.97194,
+    longitude: 77.64115,
+    verified: true,
+    possessionStatus: null,
+    priceDropPercent: 0,
+    imageCount: 4,
+    coverImageUrl: "https://img/1.jpg",
+    viewCount: 321,
+    publishedAt: "2026-12-01T10:00:00Z",
+    distanceKm: null,
+    score: 7.5,
+    description: "Call 98450 12345",
+  } as unknown as SeoPropertySummary;
+
+  it("strips a promoted card's title, coordinates, counts and unknown fields", () => {
+    const item = {
+      surface: "SEARCH_TOP",
+      position: 1,
+      creativeSlot: "card",
+      placementId: "p1",
+      impressionToken: "tok",
+      listing: SUMMARY,
+    } as PromotedServeItem;
+    const props = promotedItemProps(item);
+    expect(props.listing.title).toBe("2 BHK Apartment for Rent in Indiranagar, Bengaluru");
+    expect(props.listing).toMatchObject({ latitude: null, longitude: null, viewCount: null, score: null, verified: null });
+    expect(props.listing).not.toHaveProperty("description");
+    expect(props).toMatchObject({ impressionToken: "tok", placementId: "p1", creativeSlot: "card" });
+    const text = JSON.stringify(props);
+    expect(text).not.toMatch(PHONE_RUN);
+    expect(text).not.toMatch(/12\.97|77\.64|321/);
+    // What the card shows still crosses.
+    expect(cardSummaryProps(SUMMARY)).toMatchObject({ ref: "b1r2k0a1", price: 42000, coverImageUrl: "https://img/1.jpg" });
   });
 });

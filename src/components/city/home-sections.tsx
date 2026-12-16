@@ -1,3 +1,4 @@
+import { promotedItemProps } from "@/components/listing/island-props";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import type { PromotedServeItem, SeoHomeListing, SeoHomeSection } from "@/lib/api/types-seo";
@@ -81,5 +82,5 @@ export function numberPromoted(
 export function promotedItemOf(listing: SeoHomeListing): PromotedServeItem | null {
   const { promotion, ...summary } = listing;
   if (!promotion || !promotion.impressionToken) return null;
-  return { ...promotion, listing: summary };
+  return promotedItemProps({ ...promotion, listing: summary });
 }

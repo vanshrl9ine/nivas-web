@@ -9,6 +9,7 @@ import { landingPath, cityPath, localityPath } from "@/lib/seo/urls";
 import { COMMERCIAL_TYPES } from "@/lib/seo/listing-text";
 import { getSimilar } from "@/lib/server/api";
 
+import { promotedItemProps } from "./island-props";
 import { ListViewTracker } from "./list-view-tracker";
 import { railItems } from "./similar-items";
 
@@ -71,7 +72,7 @@ export async function SimilarRail({ listing }: { listing: RailListing }) {
               </li>
             ) : (
               <li key={entry.item.placementId}>
-                <PromotedSlot item={entry.item} position={entry.position} listName={LIST_NAME} variant="rail" />
+                <PromotedSlot item={promotedItemProps(entry.item)} position={entry.position} listName={LIST_NAME} variant="rail" />
               </li>
             ),
           )}

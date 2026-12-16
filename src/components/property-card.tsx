@@ -17,7 +17,7 @@ import {
 import type { PropertySummary } from "@/lib/api/types";
 import type { ItemListName } from "@/lib/analytics";
 import { bundledImageEnv, isOptimisableImage } from "@/lib/seo/images";
-import { listingHeadline } from "@/lib/seo/listing-text";
+import { summaryHeadline } from "@/lib/seo/listing-text";
 import { listingPath, type ListingPathInput } from "@/lib/seo/urls";
 
 /**
@@ -160,13 +160,7 @@ function PriceRow({ property, label }: { property: PropertySummary; label?: Reac
  * carry a phone number, so it never reaches public HTML (§3.2).
  */
 export function cardHeadline(property: PropertySummary): string {
-  return listingHeadline({
-    propertyType: property.propertyType,
-    bedrooms: property.bedrooms,
-    listingType: property.listingType,
-    city: { name: property.city?.trim() || "India" },
-    locality: property.localityName ? { name: property.localityName } : null,
-  });
+  return summaryHeadline(property);
 }
 
 function Details({ property, heading }: { property: PropertySummary; heading: string }) {

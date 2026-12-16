@@ -2,9 +2,9 @@ import type { NextConfig } from "next";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 // Relative imports: next.config.ts is compiled on its own, without the "@/" alias.
-import { securityHeaders } from "./src/lib/security/headers";
+import { headerRules } from "./src/lib/seo/header-rules";
 import { remotePatternsFor } from "./src/lib/seo/images";
-import { assertSiteUrlForBuild, isProductionEnv, NON_PRODUCTION_ROBOTS_HEADER } from "./src/lib/seo/site-env";
+import { assertSiteUrlForBuild, isProductionEnv } from "./src/lib/seo/site-env";
 
 /**
  * Next config. fe1 owns this file; the security header set comes from fe2's
@@ -38,17 +38,10 @@ const nextConfig: NextConfig = {
     dangerouslyAllowLocalIP: !isProductionEnv(process.env),
   },
 
+  // fe2's security headers everywhere, the non-production noindex header, and
+  // no-referrer kept on /r/{token} (src/lib/seo/header-rules.ts).
   async headers() {
-    const rules: { source: string; headers: { key: string; value: string }[] }[] = [];
-    const security = securityHeaders(process.env);
-    if (security.length > 0) rules.push({ source: "/:path*", headers: security });
-    // Outside production nothing may be indexed, whatever a page's own robots
-    // meta says (tech-design §3.1). Like robots.txt, this follows NIVAS_ENV at
-    // build time: build once per environment.
-    if (!isProductionEnv(process.env)) {
-      rules.push({ source: "/:path*", headers: [{ ...NON_PRODUCTION_ROBOTS_HEADER }] });
-    }
-    return rules;
+    return headerRules(process.env);
   },
 };
 

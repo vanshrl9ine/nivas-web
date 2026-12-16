@@ -3,6 +3,8 @@
  * with optional `<image:image>`. Pure; every value is XML-escaped.
  */
 
+import { publicImageUrl } from "./images";
+
 /** Google's per-file limit; the shards are 10,000, so this is a backstop. */
 export const MAX_URLS_PER_SITEMAP = 50_000;
 /** At most five photos per listing URL. */
@@ -75,7 +77,8 @@ export function urlsetXml(urls: readonly SitemapUrl[]): string {
   const body = urls.slice(0, MAX_URLS_PER_SITEMAP).map((url) => {
     const lastmod = lastmodOf(url.lastmod);
     const images = (url.images ?? [])
-      .filter((image) => /^https?:\/\//i.test(image))
+      .map((image) => publicImageUrl(image))
+      .filter((image): image is string => image !== null && /^https?:\/\//i.test(image))
       .slice(0, MAX_IMAGES_PER_URL)
       .map((image) => `<image:image><image:loc>${escapeXml(image)}</image:loc></image:image>`)
       .join("");

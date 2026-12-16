@@ -180,7 +180,14 @@ export async function landingMetadata(section: LandingSection, props: LandingRou
   const indexable = isListIndexable(data.count) && !hasFilterParams(searchParams);
   return pageMetadata({
     title: landingTitle(data.criteria, data.place, data.page),
-    description: landingDescription(data.criteria, data.place, data.count, data.priceStats?.min ?? null),
+    description: landingDescription(
+      data.criteria,
+      data.place,
+      data.count,
+      data.priceStats?.min ?? null,
+      data.page,
+      landingPageCount(data.count),
+    ),
     path: data.path,
     page: data.page,
     robots: indexable ? ROBOTS_INDEX : ROBOTS_NOINDEX_FOLLOW,

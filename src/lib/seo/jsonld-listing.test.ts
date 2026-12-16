@@ -129,6 +129,15 @@ describe("listingGraph", () => {
     expect(text).not.toContain("<");
   });
 
+  it("drops a RERA id that is not a registration number (W2-GATE-2)", () => {
+    for (const reraId of ["Call 98765 43210 x@y.in", "PRM/KA/RERA 9876543210", "rera(at)gmail.com"]) {
+      const text = JSON.stringify(graph(listingGraph(listing({ reraId }), PATH)));
+      expect(text).not.toContain('"propertyID":"RERA"');
+      expect(text).not.toContain(reraId);
+      expect(text).not.toMatch(/gmail|x@y/);
+    }
+  });
+
   it("maps property types and rounds geo to at most 3 decimals", () => {
     const [, villa] = listingGraph(listing({ propertyType: "VILLA", latitude: 12.93512, longitude: 77.6251 }), PATH);
     expect(villa["@type"]).toEqual(["Product", "House"]);

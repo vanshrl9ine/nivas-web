@@ -4,6 +4,8 @@ import { humanise } from "@/lib/format";
 
 import { listingDescription, listingHeadline } from "./listing-text";
 import { publicCoordinates } from "./listing-location";
+import { publicImageUrl } from "./images";
+import { publicReraId } from "./redact";
 import { absoluteUrl, siteUrl } from "./urls";
 
 /**
@@ -155,9 +157,10 @@ export function priceString(value: number): string {
 }
 
 /** At most 3 decimals (about 100 m); never more precise than the API sent. */
-function imageUrl(url: string): string | null {
-  if (/^https?:\/\//i.test(url)) return url;
-  return url.startsWith("/") ? absoluteUrl(url) : null;
+function imageUrl(src: string): string | null {
+  const url = publicImageUrl(src);
+  if (!url) return null;
+  return url.startsWith("/") ? absoluteUrl(url) : url;
 }
 
 /**
@@ -183,6 +186,7 @@ export function listingGraph(listing: SeoListingDetail, path: string, crumbs?: B
     .slice(0, MAX_IMAGES);
   const area = listing.carpetAreaSqft ?? listing.builtUpAreaSqft;
   const pin = publicCoordinates(listing);
+  const rera = publicReraId(listing.reraId);
 
   const offer: JsonLdNode = {
     "@type": "Offer",
@@ -233,7 +237,8 @@ export function listingGraph(listing: SeoListingDetail, path: string, crumbs?: B
           })),
         }
       : {}),
-    ...(listing.reraId ? { identifier: { "@type": "PropertyValue", propertyID: "RERA", value: listing.reraId } } : {}),
+    // The same shape check as the visible Specs row (W2-GATE-2); otherwise no identifier.
+    ...(rera ? { identifier: { "@type": "PropertyValue", propertyID: "RERA", value: rera } } : {}),
     offers: offer,
   };
 

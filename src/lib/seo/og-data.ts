@@ -5,6 +5,7 @@ import { getCities, getListing, getPlace, searchListings } from "@/lib/server/ap
 
 import { landingSearchCriteria, parseFacet, type LandingCriteria, type LandingSection } from "./facets";
 import { landingHeading, placeLabel } from "./landing";
+import { publicImageUrl } from "./images";
 import { listingPlace, listingPriceText, listingSubject } from "./listing-text";
 import type { OgCard } from "./og-image";
 import { landingPath, parseListingSegment } from "./urls";
@@ -34,7 +35,7 @@ export async function listingCard(segment: string): Promise<(Omit<OgCard, "photo
     title: `${listingSubject(listing)} for ${listing.listingType === "RENT" ? "rent" : "sale"}`,
     subtitle: listingPlace(listing),
     // The uploaded 1200×630 derivative when there is one, else the cover (BE1-14).
-    photoUrl: cover ? (cover.og ?? cover.url) : null,
+    photoUrl: cover ? publicImageUrl(cover.og ?? cover.url) : null,
   };
 }
 

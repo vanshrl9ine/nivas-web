@@ -10,6 +10,7 @@ import { GuideFaq } from "@/components/city/guide/guide-faq";
 import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
 import { CitySwitcher } from "@/components/city/city-switcher";
 import { HomeSections } from "@/components/city/home-sections";
+import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ShareButton } from "@/components/share/share-button";
 import { Button } from "@/components/ui/button";
@@ -114,16 +115,20 @@ export default async function CityHubPage({ params }: { params: Params }) {
   // ItemList: organic rails only; promoted homes never reach structured data.
   const organic = home.sections.filter((section) => section.kind === "ORGANIC").flatMap((section) => section.listings);
 
+  // One trail for the visible breadcrumbs and the BreadcrumbList (W2-QA2-FE1-2).
+  const crumbs: Crumb[] = [{ name: "Home", href: "/" }, { name: city.name }];
+
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-8">
       <JsonLd
         data={graph(
-          breadcrumbs([{ name: "Home", path: "/" }, { name: city.name }]),
+          breadcrumbs(crumbsForJsonLd(crumbs)),
           itemList([...new Set(organicListingPaths(organic))]),
           faq.length > 0 ? faqPage(faq) : null,
         )}
       />
       <header className="space-y-4">
+        <Breadcrumbs items={crumbs} />
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm text-muted-foreground">Homes in</p>

@@ -61,3 +61,29 @@ export function isOptimisableImage(src: string, env: Env): boolean {
 export function bundledImageEnv(): Env {
   return { NIVAS_IMAGE_HOSTS: process.env.NIVAS_IMAGE_HOSTS };
 }
+
+/**
+ * A listing photo URL as it may appear in a page, its props, metadata, JSON-LD
+ * or a sitemap (wave-2 gate W2-GATE-7), or null when it isn't an http(s) or
+ * site-relative URL. Sellers can paste photo URLs from allowed hosts, and the
+ * query, fragment and any user info are theirs to write ("?c=9876543210"), so
+ * they are removed. Uploaded photos are served from fixed derivative paths
+ * with no query (DEC-50), so they are unchanged; a pasted image loads without
+ * its query (next/image resizes it anyway).
+ */
+export function publicImageUrl(src: string | null | undefined): string | null {
+  if (!src) return null;
+  if (src.startsWith("/") && !src.startsWith("//")) return src.split(/[?#]/)[0];
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  url.search = "";
+  url.hash = "";
+  url.username = "";
+  url.password = "";
+  return url.href;
+}

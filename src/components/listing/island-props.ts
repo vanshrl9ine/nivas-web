@@ -2,6 +2,8 @@ import type { ContactListing } from "@/components/contact/contact-listing";
 import type { ListingParams } from "@/lib/analytics";
 import type { PromotedServeItem, SeoListingDetail, SeoPropertySummary, SeoSeller } from "@/lib/api/types-seo";
 import { listingHeadline, summaryHeadline } from "@/lib/seo/listing-text";
+import { publicImageUrl } from "@/lib/seo/images";
+import { hasContactDetails, normaliseForContactCheck, publicReraId } from "@/lib/seo/redact";
 
 /**
  * What a listing page hands to its client islands, built field by field on the
@@ -47,14 +49,23 @@ export function contactListingProps(listing: SeoListingDetail): ContactListing {
   };
 }
 
+/**
+ * The seller as the contact islands may show it (W2-GATE-1). The name, agency
+ * name and agent RERA number are account free text: a name with contact
+ * details in it becomes "Owner" or "Agent", an agency name with any is left
+ * out, and the RERA number is shown only with a registration's shape.
+ */
 export function sellerProps(seller: SeoSeller): SeoSeller {
+  const fallback = seller.type === "AGENT" ? "Agent" : "Owner";
+  const name = (seller.displayName ?? "").trim();
+  const agency = seller.agencyName?.trim() || null;
   return {
-    displayName: seller.displayName,
+    displayName: name && !hasContactDetails(name) ? normaliseForContactCheck(name) : fallback,
     type: seller.type,
     phoneVerified: seller.phoneVerified,
-    agencyName: seller.agencyName ?? null,
-    reraNumber: seller.reraNumber ?? null,
-    reraState: seller.reraState ?? null,
+    agencyName: agency && !hasContactDetails(agency) ? normaliseForContactCheck(agency) : null,
+    reraNumber: publicReraId(seller.reraNumber),
+    reraState: seller.reraState && /^[\p{L} .-]{2,40}$/u.test(seller.reraState) ? seller.reraState : null,
   };
 }
 
@@ -92,7 +103,7 @@ export function cardSummaryProps(summary: SeoPropertySummary): SeoPropertySummar
     possessionStatus: summary.possessionStatus,
     priceDropPercent: summary.priceDropPercent,
     imageCount: summary.imageCount,
-    coverImageUrl: summary.coverImageUrl,
+    coverImageUrl: publicImageUrl(summary.coverImageUrl),
     viewCount: null,
     publishedAt: summary.publishedAt,
     distanceKm: summary.distanceKm,

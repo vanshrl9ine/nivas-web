@@ -1,5 +1,6 @@
 import type { SeoListingDetail } from "@/lib/api/types-seo";
 import { formatArea, formatBedrooms, formatDate, formatPrice, humanise } from "@/lib/format";
+import { publicReraId } from "@/lib/seo/redact";
 
 type SpecFields = Pick<
   SeoListingDetail,
@@ -56,7 +57,8 @@ export function specRows(listing: SpecFields): { label: string; value: string }[
     },
     { label: "Security deposit", value: listing.securityDeposit != null ? formatPrice(listing.securityDeposit) : null },
     // The project's RERA registration (F-30); never an agent's RERA number.
-    { label: "Project RERA", value: listing.reraId || null },
+    // Shown only with a registration's shape (W2-GATE-2): free text could carry a phone number.
+    { label: "Project RERA", value: publicReraId(listing.reraId) },
   ];
   return rows.filter((row): row is { label: string; value: string } => row.value !== null);
 }

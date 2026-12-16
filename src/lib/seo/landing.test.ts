@@ -71,6 +71,55 @@ describe("landing words", () => {
     expect(long.length).toBeLessThanOrEqual(155);
   });
 
+  it("follows the DEC-77 template: page suffix, single listing and by-owner sellers", () => {
+    expect(landingDescription(TWO_BHK, "Bengaluru", 75, 21000, 2, 4)).toBe(
+      "75 2 BHK flats for rent in Bengaluru from ₹21,000/month. Listings from owners and agents. Page 2 of 4.",
+    );
+    expect(landingDescription(TWO_BHK, "Bengaluru", 75, 21000, 1, 4)).not.toContain("Page");
+    expect(landingDescription(TWO_BHK, "Koramangala, Bengaluru", 1, 30000)).toBe(
+      "1 listing of 2 BHK flats for rent in Koramangala, Bengaluru from ₹30,000/month. Listings from owners and agents.",
+    );
+    expect(landingDescription({ ...TWO_BHK, byOwner: true }, "Pune", 4, null)).toBe(
+      "4 2 BHK flats for rent in Pune. Listings from owners, no brokerage.",
+    );
+    expect(landingDescription({ ...TWO_BHK, listingType: "SALE" }, "Pune", 1_234, 9_500_000)).toBe(
+      "1,234 2 BHK flats for sale in Pune from ₹95 Lakh. Listings from owners and agents.",
+    );
+  });
+
+  it("trims to 155 characters by dropping whole parts in DEC-77 order, never the page suffix", () => {
+    // 1. The sellers sentence goes first, whole.
+    const place = "Whitefield Main Road Extension Layout Phase Two Near Hope Farm Junction, Bengaluru";
+    const full = `12,345 2 BHK flats for rent in ${place} from ₹21,000/month. Listings from owners and agents.`;
+    expect(full.length).toBeGreaterThan(155);
+    expect(landingDescription(TWO_BHK, place, 12345, 21000)).toBe(
+      `12,345 2 BHK flats for rent in ${place} from ₹21,000/month.`,
+    );
+    // ... and with the page suffix kept.
+    const paged = landingDescription(TWO_BHK, place, 12345, 21000, 3, 412);
+    expect(paged).toBe(`12,345 2 BHK flats for rent in ${place} from ₹21,000/month. Page 3 of 412.`);
+    expect(paged.length).toBeLessThanOrEqual(155);
+    expect(paged).not.toContain("Listings from");
+
+    // 2. Then the price clause.
+    const longer = "Whitefield Main Road Extension Layout Phase Two Near Hope Farm Junction Outer Ring Road, Bengaluru";
+    expect(`12,345 2 BHK flats for rent in ${longer} from ₹21,000/month. Page 3 of 412.`.length).toBeGreaterThan(155);
+    const noPrice = landingDescription(TWO_BHK, longer, 12345, 21000, 3, 412);
+    expect(noPrice).toBe(`12,345 2 BHK flats for rent in ${longer}. Page 3 of 412.`);
+    expect(noPrice.length).toBeLessThanOrEqual(155);
+
+    // 3. Only then is the first sentence word-clipped, and the suffix survives.
+    const huge = `${"Very Long Locality Name ".repeat(8).trim()}, Thiruvananthapuram`;
+    const clipped = landingDescription(TWO_BHK, huge, 12345, 21000, 3, 412);
+    expect(clipped.length).toBeLessThanOrEqual(155);
+    expect(clipped.endsWith("… Page 3 of 412.")).toBe(true);
+    expect(clipped).not.toMatch(/from ₹|Listings from/);
+    expect(clipped).not.toMatch(/\s…/);
+    const unpaged = landingDescription(TWO_BHK, huge, 12345, 21000);
+    expect(unpaged.length).toBeLessThanOrEqual(155);
+    expect(unpaged.endsWith("…")).toBe(true);
+  });
+
   it("writes the intro from count, price range and top localities", () => {
     const intro = landingIntro({
       criteria: TWO_BHK,

@@ -85,3 +85,17 @@ describe("published date (wave-1 review W1-FE1-5)", () => {
     expect(publishedLabel("not a date")).toBe("");
   });
 });
+
+describe("cover URL (W2-GATE-7)", () => {
+  it("renders a pasted cover without its query", () => {
+    const html = renderToStaticMarkup(
+      createElement(PropertyCard, {
+        summary: { ...SUMMARY, coverImageUrl: "https://images.unsplash.com/photo-1?c=9876543210" },
+        position: 0,
+        listName: "landing_results",
+      }),
+    );
+    expect(html).toContain('src="https://images.unsplash.com/photo-1"');
+    expect(html).not.toContain("9876543210");
+  });
+});

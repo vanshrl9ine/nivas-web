@@ -88,35 +88,48 @@ export function landingHeading(criteria: LandingCriteria, place: string): string
   return landingTitle(criteria, place, 1);
 }
 
-function clip(text: string): string {
-  if (text.length <= DESCRIPTION_LIMIT) return text;
-  const cut = text.slice(0, DESCRIPTION_LIMIT - 1);
+function clip(text: string, limit = DESCRIPTION_LIMIT): string {
+  if (text.length <= limit) return text;
+  const cut = text.slice(0, limit - 1);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 0)).replace(/[\s,.;:]+$/, "")}…`;
 }
 
 const purposeWord = (listingType: ListingType) => (listingType === "RENT" ? "for rent" : "for sale");
 
 /**
- * "{n} 2 BHK flats for rent in {place} from ₹{min}/month. Listings from owners
- * and agents." No "verified": DEC-05 withdrew the claim (wave-1 review W1-FE1-4).
+ * DEC-77: "{n} 2 BHK flats for rent in {place} from ₹{min}/month. Listings from
+ * owners and agents.[ Page {N} of {M}.]" ("1 listing of … " when n = 1). Over
+ * 155 characters, whole parts go in this order: the "Listings from…" sentence,
+ * then the price clause, and only then is the first sentence word-clipped. The
+ * page suffix always stays, so paginated pages never share a description. No
+ * "verified": DEC-05 withdrew the claim (wave-1 review W1-FE1-4).
  */
 export function landingDescription(
   criteria: LandingCriteria,
   place: string,
   count: number,
   minPrice: number | null,
+  page = 1,
+  pageCount = 1,
 ): string {
   const subject = inSentence(subjectFor(criteria));
+  const purpose = purposeWord(criteria.listingType);
   const sellers = criteria.byOwner ? "owners, no brokerage" : "owners and agents";
   if (count <= 0) {
-    return clip(
-      `No ${subject} ${purposeWord(criteria.listingType)} in ${place} right now. See nearby areas, or save a search to hear about new listings.`,
-    );
+    return clip(`No ${subject} ${purpose} in ${place} right now. See nearby areas, or save a search to hear about new listings.`);
   }
+  const lead = count === 1 ? `1 listing of ${subject}` : `${count.toLocaleString("en-IN")} ${subject}`;
   const from = minPrice != null && minPrice > 0 ? ` from ${listingPriceText(minPrice, criteria.listingType)}` : "";
-  return clip(
-    `${count.toLocaleString("en-IN")} ${subject} ${purposeWord(criteria.listingType)} in ${place}${from}. Listings from ${sellers}.`,
-  );
+  const suffix = page >= 2 ? ` Page ${page} of ${Math.max(pageCount, page)}.` : "";
+  const sellersSentence = ` Listings from ${sellers}.`;
+  const candidates = [
+    `${lead} ${purpose} in ${place}${from}.${sellersSentence}${suffix}`,
+    `${lead} ${purpose} in ${place}${from}.${suffix}`,
+    `${lead} ${purpose} in ${place}.${suffix}`,
+  ];
+  const fits = candidates.find((text) => text.length <= DESCRIPTION_LIMIT);
+  if (fits) return fits;
+  return `${clip(`${lead} ${purpose} in ${place}.`, DESCRIPTION_LIMIT - suffix.length)}${suffix}`;
 }
 
 /** The data-driven intro above the cards: count, price range and where most listings are. */

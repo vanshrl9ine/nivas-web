@@ -11,6 +11,8 @@ import type {
   SeoSearchResponse,
   SitemapBucket,
   SitemapBucketsPage,
+  SitemapListingIndex,
+  SitemapListingShard,
 } from "@/lib/api/types-seo";
 import { criteriaToSearchParams } from "@/lib/search-params";
 
@@ -210,4 +212,16 @@ export const getSitemapBuckets = cache(async (): Promise<SitemapBucket[]> => {
     if (!after) break;
   }
   return buckets;
+});
+
+/** The listing sitemap's shard index (§3.3); empty shards are omitted. */
+export const getSitemapListingIndex = cache(
+  (): Promise<Fetched<SitemapListingIndex>> =>
+    serverGet<SitemapListingIndex>("/api/v1/seo/sitemap/listings", { revalidate: 900, tags: ["sitemap"] }),
+);
+
+/** One shard of ACTIVE listings; 404 for a shard that doesn't exist. */
+export const getSitemapListingShard = cache((shard: number): Promise<Fetched<SitemapListingShard>> => {
+  if (!Number.isInteger(shard) || shard < 0) return Promise.resolve(NOT_FOUND);
+  return serverGet<SitemapListingShard>(`/api/v1/seo/sitemap/listings/${shard}`, { revalidate: 900, tags: ["sitemap"] });
 });

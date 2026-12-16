@@ -23,6 +23,15 @@ export function absoluteUrl(path: string): string {
   return `${siteUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/**
+ * A page's canonical URL exactly as the page's `<link rel="canonical">` shows
+ * it: Next writes the site root as the bare origin ("https://www.nivas.in"),
+ * so sitemaps do the same and the two strings always match.
+ */
+export function canonicalUrl(path: string): string {
+  return path === "/" ? siteUrl() : absoluteUrl(path);
+}
+
 // -- listing refs ---------------------------------------------------------------
 
 /** 8 characters of lower-case Crockford base32 (no i, l, o, u). */

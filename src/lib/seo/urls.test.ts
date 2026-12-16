@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   absoluteUrl,
   canonicalPath,
+  canonicalUrl,
   cityPath,
   landingPath,
   listingPath,
@@ -159,5 +160,13 @@ describe("organicListingPaths", () => {
         { ref: null, slug: null, id: "not-a-uuid" },
       ] as never),
     ).toEqual(["/properties/2-bhk-flat-k7m2x9qa"]);
+  });
+});
+
+describe("canonicalUrl", () => {
+  it("writes the root as the bare origin, like Next's canonical link", () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.nivas.in/");
+    expect(canonicalUrl("/")).toBe("https://www.nivas.in");
+    expect(canonicalUrl("/city/pune")).toBe("https://www.nivas.in/city/pune");
   });
 });

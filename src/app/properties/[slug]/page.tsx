@@ -4,9 +4,17 @@ import { Suspense } from "react";
 import { notFound, permanentRedirect } from "next/navigation";
 import { MapPin } from "lucide-react";
 
-import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
+import {
+  Breadcrumbs,
+  crumbsForJsonLd,
+  type Crumb,
+} from "@/components/listing/breadcrumbs";
 import { Gallery, type GalleryImage } from "@/components/listing/gallery";
-import { contactListingProps, detailParams, sellerProps } from "@/components/listing/island-props";
+import {
+  contactListingProps,
+  detailParams,
+  sellerProps,
+} from "@/components/listing/island-props";
 import {
   ListingContactCard,
   ListingReportButton,
@@ -19,8 +27,18 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { ShortlistButton } from "@/components/shortlist-button";
 import { Badge } from "@/components/ui/badge";
 import type { ListingResolve, SeoListingDetail } from "@/lib/api/types-seo";
-import { formatDate, formatNumber, formatPriceFor, humanise } from "@/lib/format";
-import { bhkFor, facetPurpose, facetSubject, type FacetGroup } from "@/lib/seo/facets";
+import {
+  formatDate,
+  formatNumber,
+  formatPriceFor,
+  humanise,
+} from "@/lib/format";
+import {
+  bhkFor,
+  facetPurpose,
+  facetSubject,
+  type FacetGroup,
+} from "@/lib/seo/facets";
 import { isOptimisableImage } from "@/lib/seo/images";
 import { graph, listingGraph } from "@/lib/seo/jsonld";
 import {
@@ -29,9 +47,19 @@ import {
   listingHeadline,
   listingTitle,
 } from "@/lib/seo/listing-text";
-import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
+import {
+  pageMetadata,
+  ROBOTS_INDEX,
+  ROBOTS_NOINDEX_FOLLOW,
+} from "@/lib/seo/metadata";
 import { redactContactDetails } from "@/lib/seo/redact";
-import { cityPath, landingPath, listingPath, localityPath, parseListingSegment } from "@/lib/seo/urls";
+import {
+  cityPath,
+  landingPath,
+  listingPath,
+  localityPath,
+  parseListingSegment,
+} from "@/lib/seo/urls";
 import { getListing, serverGet, UpstreamError } from "@/lib/server/api";
 
 /**
@@ -64,9 +92,11 @@ async function loadListing(segment: string): Promise<SeoListingDetail> {
         `/api/v1/seo/listings/resolve?id=${encodeURIComponent(parsed.id)}`,
         { revalidate: 60, tags: [] },
       );
-      if (resolved.ok && resolved.data.state === "LIVE") permanentRedirect(listingPath(resolved.data));
+      if (resolved.ok && resolved.data.state === "LIVE")
+        permanentRedirect(listingPath(resolved.data));
     } catch (error) {
-      if (!(error instanceof UpstreamError && error.status === 400)) throw error;
+      if (!(error instanceof UpstreamError && error.status === 400))
+        throw error;
     }
     notFound();
   }
@@ -75,11 +105,16 @@ async function loadListing(segment: string): Promise<SeoListingDetail> {
   // 410 is the proxy's answer; a page can only fall back to 404 (tech-design §1.4).
   if (!result.ok || result.data.status !== "ACTIVE") notFound();
   const listing = result.data;
-  if (segment !== `${listing.slug}-${listing.ref}`) permanentRedirect(listingPath(listing));
+  if (segment !== `${listing.slug}-${listing.ref}`)
+    permanentRedirect(listingPath(listing));
   return listing;
 }
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: {
+  params: Params;
+}): Promise<Metadata> {
   const listing = await loadListing((await params).slug);
   const headline = listingHeadline(listing);
   const cover = listing.images[0];
@@ -90,44 +125,72 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     description: listingDescription(listing),
     path: listingPath(listing),
     // Commercial detail pages stay out of the index (PD-D7, F-44).
-    robots: COMMERCIAL_TYPES.has(listing.propertyType) ? ROBOTS_NOINDEX_FOLLOW : ROBOTS_INDEX,
+    robots: COMMERCIAL_TYPES.has(listing.propertyType)
+      ? ROBOTS_NOINDEX_FOLLOW
+      : ROBOTS_INDEX,
     image: image
       ? {
           url: image,
           alt: headline,
-          ...(cover?.og ? { width: 1200, height: 630 } : cover?.width && cover.height ? { width: cover.width, height: cover.height } : {}),
+          ...(cover?.og
+            ? { width: 1200, height: 630 }
+            : cover?.width && cover.height
+              ? { width: cover.width, height: cover.height }
+              : {}),
         }
       : null,
   });
 }
 
 /** The landing group a listing's own type belongs to, for "more like this" links. */
-const OWN_GROUP: Partial<Record<SeoListingDetail["propertyType"], FacetGroup>> = {
-  APARTMENT: "flats",
-  PENTHOUSE: "flats",
-  STUDIO: "studio-apartments",
-  INDEPENDENT_HOUSE: "independent-houses",
-  VILLA: "villas",
-  PLOT: "plots",
-  OFFICE: "office-spaces",
-  SHOP: "shops",
-};
+const OWN_GROUP: Partial<Record<SeoListingDetail["propertyType"], FacetGroup>> =
+  {
+    APARTMENT: "flats",
+    PENTHOUSE: "flats",
+    STUDIO: "studio-apartments",
+    INDEPENDENT_HOUSE: "independent-houses",
+    VILLA: "villas",
+    PLOT: "plots",
+    OFFICE: "office-spaces",
+    SHOP: "shops",
+  };
 
-function areaLinks(listing: SeoListingDetail): { href: string; text: string }[] {
+function areaLinks(
+  listing: SeoListingDetail,
+): { href: string; text: string }[] {
   const links: { href: string; text: string }[] = [];
   const group = OWN_GROUP[listing.propertyType];
-  const bedrooms = group === "flats" || group === "independent-houses" || group === "villas" ? bhkFor(listing.bedrooms) : null;
-  const criteria = { listingType: listing.listingType, citySlug: listing.city.slug } as const;
+  const bedrooms =
+    group === "flats" || group === "independent-houses" || group === "villas"
+      ? bhkFor(listing.bedrooms)
+      : null;
+  const criteria = {
+    listingType: listing.listingType,
+    citySlug: listing.city.slug,
+  } as const;
   const subject = group ? facetSubject({ group, bedrooms }) : null;
   const purpose = facetPurpose(listing.listingType).toLowerCase();
 
   if (group && listing.locality) {
-    const href = landingPath({ ...criteria, group, bedrooms, localityUrlSlug: listing.locality.urlSlug });
-    if (href) links.push({ href, text: `${subject} ${purpose} in ${listing.locality.name}` });
+    const href = landingPath({
+      ...criteria,
+      group,
+      bedrooms,
+      localityUrlSlug: listing.locality.urlSlug,
+    });
+    if (href)
+      links.push({
+        href,
+        text: `${subject} ${purpose} in ${listing.locality.name}`,
+      });
   }
   if (group) {
     const href = landingPath({ ...criteria, group, bedrooms });
-    if (href) links.push({ href, text: `${subject} ${purpose} in ${listing.city.name}` });
+    if (href)
+      links.push({
+        href,
+        text: `${subject} ${purpose} in ${listing.city.name}`,
+      });
   }
   if (listing.locality) {
     links.push({
@@ -135,7 +198,10 @@ function areaLinks(listing: SeoListingDetail): { href: string; text: string }[] 
       text: `All homes in ${listing.locality.name}`,
     });
   }
-  links.push({ href: cityPath(listing.city.slug), text: `Property in ${listing.city.name}` });
+  links.push({
+    href: cityPath(listing.city.slug),
+    text: `Property in ${listing.city.name}`,
+  });
   return links;
 }
 
@@ -149,7 +215,12 @@ export default async function ListingPage({ params }: { params: Params }) {
     { name: "Home", href: "/" },
     { name: listing.city.name, href: cityPath(listing.city.slug) },
     ...(listing.locality
-      ? [{ name: listing.locality.name, href: localityPath(listing.city.slug, listing.locality.urlSlug) }]
+      ? [
+          {
+            name: listing.locality.name,
+            href: localityPath(listing.city.slug, listing.locality.urlSlug),
+          },
+        ]
       : []),
     { name: headline },
   ];
@@ -158,7 +229,9 @@ export default async function ListingPage({ params }: { params: Params }) {
     .sort((a, b) => a.position - b.position)
     .map((image, index) => ({
       url: image.url,
-      alt: image.caption ? `${headline}: ${redactContactDetails(image.caption)}` : `${headline}, photo ${index + 1}`,
+      alt: image.caption
+        ? `${headline}: ${redactContactDetails(image.caption)}`
+        : `${headline}, photo ${index + 1}`,
       width: image.width,
       height: image.height,
       unoptimized: !isOptimisableImage(image.url, process.env),
@@ -171,11 +244,17 @@ export default async function ListingPage({ params }: { params: Params }) {
     listing.pincode,
   ].filter(Boolean);
 
-  const description = listing.description ? redactContactDetails(listing.description) : null;
+  const description = listing.description
+    ? redactContactDetails(listing.description)
+    : null;
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 pb-28 lg:pb-6">
-      <JsonLd data={graph(listingGraph(listing, listingPath(listing), crumbsForJsonLd(crumbs)))} />
+      <JsonLd
+        data={graph(
+          listingGraph(listing, listingPath(listing), crumbsForJsonLd(crumbs)),
+        )}
+      />
       <Breadcrumbs items={crumbs} />
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_360px]">
@@ -184,16 +263,22 @@ export default async function ListingPage({ params }: { params: Params }) {
 
           <header className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary">{listing.listingType === "RENT" ? "For rent" : "For sale"}</Badge>
+              <Badge variant="secondary">
+                {listing.listingType === "RENT" ? "For rent" : "For sale"}
+              </Badge>
               <Badge variant="outline">{humanise(listing.propertyType)}</Badge>
-              {listing.seller.phoneVerified && <Badge variant="outline">Phone verified</Badge>}
+              {listing.seller.phoneVerified && (
+                <Badge variant="outline">Phone verified</Badge>
+              )}
               <div className="ml-auto">
                 <ShortlistButton propertyId={listing.id} listing={analytics} />
               </div>
             </div>
 
             <h1 className="text-2xl font-semibold">{headline}</h1>
-            <p className="text-muted-foreground">{redactContactDetails(listing.title)}</p>
+            <p className="text-muted-foreground">
+              {redactContactDetails(listing.title)}
+            </p>
 
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <MapPin className="size-4 shrink-0" aria-hidden />
@@ -201,17 +286,23 @@ export default async function ListingPage({ params }: { params: Params }) {
             </p>
 
             <div className="flex flex-wrap items-baseline gap-3">
-              <span className="text-3xl font-bold">{formatPriceFor(listing.price, listing.listingType)}</span>
+              <span className="text-3xl font-bold">
+                {formatPriceFor(listing.price, listing.listingType)}
+              </span>
               {listing.pricePerSqft != null && (
                 <span className="text-sm text-muted-foreground">
                   ₹{formatNumber(Math.round(listing.pricePerSqft))} per sq.ft
                 </span>
               )}
-              {listing.priceNegotiable && <Badge variant="outline">Negotiable</Badge>}
+              {listing.priceNegotiable && (
+                <Badge variant="outline">Negotiable</Badge>
+              )}
             </div>
 
             {listing.publishedAt && (
-              <p className="text-xs text-muted-foreground">Listed on {formatDate(listing.publishedAt)}</p>
+              <p className="text-xs text-muted-foreground">
+                Listed on {formatDate(listing.publishedAt)}
+              </p>
             )}
           </header>
 
@@ -222,7 +313,9 @@ export default async function ListingPage({ params }: { params: Params }) {
               <h2 id="listing-about" className="font-semibold">
                 About this property
               </h2>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">{description}</p>
+              <p className="whitespace-pre-line text-sm leading-relaxed text-muted-foreground">
+                {description}
+              </p>
             </section>
           )}
 
@@ -245,12 +338,16 @@ export default async function ListingPage({ params }: { params: Params }) {
 
           <section aria-labelledby="listing-area" className="space-y-3">
             <h2 id="listing-area" className="font-semibold">
-              Explore {listing.locality ? listing.locality.name : listing.city.name}
+              Explore{" "}
+              {listing.locality ? listing.locality.name : listing.city.name}
             </h2>
             <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
               {areaLinks(listing).map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} className="text-primary hover:underline">
+                  <Link
+                    href={link.href}
+                    className="text-primary hover:underline"
+                  >
                     {link.text}
                   </Link>
                 </li>
@@ -263,7 +360,10 @@ export default async function ListingPage({ params }: { params: Params }) {
 
         <aside className="lg:sticky lg:top-20 lg:self-start">
           <div id="contact" className="scroll-mt-20">
-            <ListingContactCard listing={contactListing} seller={sellerProps(listing.seller)} />
+            <ListingContactCard
+              listing={contactListing}
+              seller={sellerProps(listing.seller)}
+            />
           </div>
         </aside>
       </div>
@@ -272,7 +372,11 @@ export default async function ListingPage({ params }: { params: Params }) {
         <SimilarRail listing={listing} />
       </Suspense>
 
-      <ListingStickyContactBar listing={contactListing} />
+      <ListingStickyContactBar
+        listing={contactListing}
+        seller={sellerProps(listing.seller)}
+        slug={listing.slug}
+      />
       <ListingViewBeacon listingId={listing.id} params={analytics} />
     </div>
   );

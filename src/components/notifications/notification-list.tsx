@@ -26,6 +26,7 @@ export function NotificationList({
   onChanged,
   onNavigate,
   showSponsored = false,
+  empty,
 }: {
   items: NotificationItem[] | null;
   loading: boolean;
@@ -39,6 +40,8 @@ export function NotificationList({
    * header popover, which opens on every page, never shows one.
    */
   showSponsored?: boolean;
+  /** What to show with nothing to list; the bell's short line by default. */
+  empty?: React.ReactNode;
 }) {
   async function markRead(item: NotificationItem) {
     if (item.readAt) return;
@@ -61,7 +64,7 @@ export function NotificationList({
   }
 
   if (!items || items.length === 0) {
-    return <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>;
+    return empty ?? <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>;
   }
 
   return (

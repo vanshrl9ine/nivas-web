@@ -419,6 +419,12 @@ describe("builders", () => {
     });
   });
 
+  it("says whether the search was owner-only (F-19)", () => {
+    expect(searchParams({ sellerType: "OWNER" }, 1, 14).seller_type).toBe("owner");
+    expect(searchParams({ sellerType: "AGENT" }, 1, 3).seller_type).toBe("agent");
+    expect(searchParams({}, 0, 30).seller_type).toBeUndefined();
+  });
+
   it("makes a plan into an ecommerce item", () => {
     expect(planItem({ code: "LISTING_5", name: "Listing pack", packageType: "LISTING" }, 999)).toEqual(
       { item_id: "LISTING_5", item_name: "Listing pack", item_category: "listing", price: 999, quantity: 1 },

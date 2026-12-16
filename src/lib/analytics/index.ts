@@ -238,6 +238,9 @@ export function searchParams(
     near_me: criteria.lat !== undefined && criteria.lon !== undefined,
     filter_count: filterCount,
     result_count: resultCount,
+    seller_type: criteria.sellerType
+      ? (criteria.sellerType.toLowerCase() as "owner" | "agent")
+      : undefined,
   };
 }
 

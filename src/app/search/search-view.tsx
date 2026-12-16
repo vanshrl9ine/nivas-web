@@ -5,6 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, MapPin, Navigation, SearchIcon, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
+import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
+import { NoResultsHelp } from "@/components/discovery/no-results-help";
 import { Pager } from "@/components/pager";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
@@ -119,6 +121,19 @@ export function SearchView() {
     );
   };
 
+  // Few or no homes (F-18): ask which filter to drop, which localities nearby
+  // have some, and how far to widen the budget. Only then, and failing quietly.
+  const fewResults = data !== null && data.results.totalElements < FEW_RESULTS;
+  const { data: relaxations } = useAsync(
+    () =>
+      fewResults ? searchApi.relaxations(relaxationCriteria(criteria)) : Promise.resolve(null),
+    [searchParams.toString(), fewResults],
+  );
+  const help =
+    fewResults && relaxations ? (
+      <NoResultsHelp relaxations={relaxations} criteria={criteria} mode="search" />
+    ) : null;
+
   const facets = data?.facets ?? {};
   const activeFilters = countActiveFilters(criteria);
   const results = data?.results;
@@ -222,13 +237,17 @@ export function SearchView() {
               ) : null}
             </div>
 
-            {user && (
+            {/* Signed in: name it and pick how often. Signed out: "Get alerts"
+                signs in and comes back with the alert saved (fe1, F-18). */}
+            {user ? (
               <SaveSearchDialog criteria={criteria}>
                 <Button variant="outline" size="sm">
                   <Bookmark className="size-4" />
                   Save search
                 </Button>
               </SaveSearchDialog>
+            ) : (
+              <GetAlertsButton criteria={criteria} source="search" />
             )}
 
             <Select
@@ -351,6 +370,8 @@ export function SearchView() {
                 ))}
               </ResultGrid>
 
+              {help && <div className="mt-6">{help}</div>}
+
               <Pager
                 className="mt-8"
                 page={results.page + 1}
@@ -376,19 +397,28 @@ export function SearchView() {
             </div>
           ) : (
             !error && (
-              <div className="rounded-lg border border-dashed py-16 text-center">
-                <p className="font-medium">No listings match those filters</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Try widening your budget or clearing a filter.
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-4"
-                  onClick={() => applyCriteria({})}
-                >
-                  Clear everything
-                </Button>
+              <div className="space-y-6">
+                <div className="rounded-lg border border-dashed py-16 text-center">
+                  <p className="font-medium">No listings match those filters</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Try widening your budget or removing a filter, or clear everything and start
+                    again.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        track("empty_state_action", { action: "search_clear_filters" });
+                        applyCriteria({});
+                      }}
+                    >
+                      Clear everything
+                    </Button>
+                    {!user && <GetAlertsButton criteria={criteria} source="no_results" />}
+                  </div>
+                </div>
+                {help}
               </div>
             )
           )}
@@ -409,6 +439,14 @@ export function SearchView() {
       </div>
     </div>
   );
+}
+
+/** Below this many results the search asks for relaxations (F-18). */
+const FEW_RESULTS = 5;
+
+/** The search itself, without paging or order: relaxations count matches. */
+function relaxationCriteria(criteria: SearchCriteria): SearchCriteria {
+  return { ...criteria, page: undefined, size: undefined, sort: undefined };
 }
 
 function ResultGrid({ children }: { children: React.ReactNode }) {

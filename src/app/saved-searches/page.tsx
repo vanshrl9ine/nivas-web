@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bell, BellOff, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
+import { EmptyState } from "@/components/empty-state";
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -181,15 +182,13 @@ function SavedSearchesView() {
           ))}
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed py-16 text-center">
-          <p className="font-medium">No saved searches yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Run a search, then use &ldquo;Save search&rdquo; to be told when something new matches.
-          </p>
-          <Button asChild className="mt-4">
-            <Link href="/search">Start searching</Link>
-          </Button>
-        </div>
+        <EmptyState
+          title="No saved searches yet"
+          action={{ href: "/search", label: "Start a search", name: "saved_searches_search" }}
+        >
+          Save a search and we&apos;ll email you when a new home matches it, so you hear about it
+          before everyone else. Run a search, then use &ldquo;Save search&rdquo;.
+        </EmptyState>
       )}
     </div>
   );

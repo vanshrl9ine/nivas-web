@@ -5,15 +5,14 @@ import { describe, expect, it } from "vitest";
 import SafetyPage, { metadata } from "@/app/safety/page";
 import { SafetyLink } from "@/components/safety-link";
 import { ROBOTS_INDEX } from "@/lib/seo/metadata";
-import { absoluteUrl } from "@/lib/seo/urls";
+import { canonicalUrl } from "@/lib/seo/urls";
 
 import { SAFETY } from "./safety";
 
 describe("/safety (F-29)", () => {
   it("is indexable and self-canonical", () => {
     expect(metadata.robots).toEqual(ROBOTS_INDEX);
-    // pageMetadata makes canonicals absolute on the site URL (fe1, FE1-01).
-    expect(metadata.alternates?.canonical).toBe(absoluteUrl("/safety"));
+    expect(metadata.alternates?.canonical).toBe(canonicalUrl("/safety"));
     expect((metadata.description ?? "").length).toBeLessThanOrEqual(155);
   });
 

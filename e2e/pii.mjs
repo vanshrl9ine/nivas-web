@@ -5,8 +5,8 @@
 // Phone numbers are anchored so they cannot match inside an id: tech-design's
 // `(\+91[\s-]?)?[6-9]\d{9}` matches "6173155289" inside the UUID
 // "d2cd117b-5a30-4a57-ba76-6173155289b9" (wave-0 review S-1). A number must
-// not touch a letter, digit or hyphen on either side (the "+91" prefix may
-// precede it). Shared with qa1 (requests/qa2-to-qa1.md) so both lanes use one rule.
+// not touch a letter, digit or hyphen on either side (a "+91" or "91" prefix
+// may precede it, as in test-strategy §2.1). Shared with qa1 (requests/qa2-to-qa1.md) so both lanes use one rule.
 //
 // Plain ES module with no dependencies: imported by the mock's node:test files
 // and by the TypeScript specs alike.
@@ -14,8 +14,8 @@
 const NOT_ID_BEFORE = "(?<![0-9A-Za-z-])";
 const NOT_ID_AFTER = "(?![0-9A-Za-z])";
 
-/** An Indian mobile number, bare or with +91, also written 5+5 ("98765 43210"). */
-export const PHONE_SOURCE = `${NOT_ID_BEFORE}(?:\\+91[\\s-]?)?[6-9]\\d{4}[\\s-]?\\d{5}${NOT_ID_AFTER}`;
+/** An Indian mobile number, bare or with +91 or 91, also written 5+5 ("98765 43210"). */
+export const PHONE_SOURCE = `${NOT_ID_BEFORE}(?:\\+?91[\\s-]?)?[6-9]\\d{4}[\\s-]?\\d{5}${NOT_ID_AFTER}`;
 
 /** An email address; file names such as "logo@2x.png" are not addresses. */
 export const EMAIL_SOURCE =

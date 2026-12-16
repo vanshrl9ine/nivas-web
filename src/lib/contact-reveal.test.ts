@@ -93,22 +93,29 @@ describe("the pending reveal across sign-in", () => {
 
   it("continues once, for the same listing, within 15 minutes", () => {
     stubSessionStorage();
-    markPendingReveal("listing-1", 1_000);
-    expect(takePendingReveal("listing-2", 2_000)).toBe(false);
-    expect(takePendingReveal("listing-1", 2_000)).toBe(true);
-    expect(takePendingReveal("listing-1", 3_000)).toBe(false);
+    markPendingReveal("listing-1", "contact_card", 1_000);
+    expect(takePendingReveal("listing-2", "contact_card", 2_000)).toBe(false);
+    expect(takePendingReveal("listing-1", "contact_card", 2_000)).toBe(true);
+    expect(takePendingReveal("listing-1", "contact_card", 3_000)).toBe(false);
+  });
+
+  it("continues on the surface the visitor pressed", () => {
+    stubSessionStorage();
+    markPendingReveal("listing-1", "sticky_bar", 1_000);
+    expect(takePendingReveal("listing-1", "contact_card", 2_000)).toBe(false);
+    expect(takePendingReveal("listing-1", "sticky_bar", 2_000)).toBe(true);
   });
 
   it("forgets a stale flag", () => {
     stubSessionStorage();
-    markPendingReveal("listing-1", 0);
-    expect(takePendingReveal("listing-1", 16 * 60 * 1000)).toBe(false);
+    markPendingReveal("listing-1", "contact_card", 0);
+    expect(takePendingReveal("listing-1", "contact_card", 16 * 60 * 1000)).toBe(false);
   });
 
   it("stores nothing personal", () => {
     const data = stubSessionStorage();
-    markPendingReveal("listing-1", 0);
-    expect([...data.values()].join()).toBe('{"listingId":"listing-1","at":0}');
+    markPendingReveal("listing-1", "sticky_bar", 0);
+    expect([...data.values()].join()).toBe('{"listingId":"listing-1","from":"sticky_bar","at":0}');
   });
 
   it("does nothing on the server", () => {

@@ -5,12 +5,7 @@ import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import {
-  ANALYTICS_DEBUG,
-  GA_MEASUREMENT_ID,
-  pageView,
-  setAnalyticsConsent,
-} from "@/lib/analytics";
+import { ANALYTICS_DEBUG, GA_MEASUREMENT_ID, pageView, setAnalyticsConsent } from "@/lib/analytics";
 
 const CONSENT_KEY = "nivas.analytics.consent";
 
@@ -109,11 +104,12 @@ function ConsentBanner() {
     <div
       role="region"
       aria-label="Analytics cookies"
-      className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-xl flex-col gap-3 rounded-lg border bg-background p-4 shadow-lg sm:flex-row sm:items-center"
+      // Above the listing page's mobile contact bar while it is shown (FE2-04).
+      className="fixed inset-x-4 bottom-4 z-50 mx-auto flex max-w-xl flex-col gap-3 rounded-lg border bg-background p-4 shadow-lg sm:flex-row sm:items-center max-md:[body:has([data-sticky-contact-bar=shown])_&]:bottom-[calc(5.25rem+env(safe-area-inset-bottom))]"
     >
       <p className="flex-1 text-sm text-muted-foreground">
-        We use analytics cookies to learn which features help people find homes. No ads, and
-        nothing that identifies you to anyone else.
+        We use analytics cookies to learn which features help people find homes. No ads, and nothing
+        that identifies you to anyone else.
       </p>
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={() => answer(false)}>

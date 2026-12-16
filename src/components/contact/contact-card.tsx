@@ -10,7 +10,7 @@ import type { SeoSeller } from "@/lib/api/types-seo";
 import { useAuth } from "@/lib/auth-context";
 import { REVEAL_MESSAGES, SAFETY_TIP } from "@/lib/contact-reveal";
 
-import type { ContactListing } from "./contact-listing";
+import { contactListingParams, type ContactListing } from "./contact-listing";
 import { LeadForm } from "./lead-form";
 import { RevealResult } from "./reveal-result";
 import { useContactReveal, useOwnListing } from "./use-contact-reveal";
@@ -88,15 +88,7 @@ export function ContactCard({ listing, seller }: ContactCardProps) {
               propertyId={listing.id}
               ctaLocation="contact_card"
               sellerNoun={noun}
-              listing={{
-                listing_id: listing.id,
-                listing_type: listing.listingType,
-                property_type: listing.propertyType,
-                city: listing.city?.name,
-                locality: listing.locality?.name,
-                bedrooms: listing.bedrooms ?? undefined,
-                price: listing.price,
-              }}
+              listing={contactListingParams(listing)}
             />
           </>
         )}

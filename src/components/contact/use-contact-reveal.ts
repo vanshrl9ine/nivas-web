@@ -69,10 +69,10 @@ export function useContactReveal(listingId: string, ctaLocation: CtaLocation): C
   }, [listingId, ctaLocation]);
 
   const toSignIn = useCallback(() => {
-    markPendingReveal(listingId);
+    markPendingReveal(listingId, ctaLocation);
     const here = typeof window === "undefined" ? "/" : window.location.pathname;
     router.push(signInHref(here));
-  }, [listingId, router]);
+  }, [listingId, ctaLocation, router]);
 
   const start = useCallback(() => {
     if (loading) return;
@@ -83,11 +83,11 @@ export function useContactReveal(listingId: string, ctaLocation: CtaLocation): C
 
   // Back from sign-in with "Show phone" pressed before: carry on.
   useEffect(() => {
-    if (loading || !user || !takePendingReveal(listingId)) return;
+    if (loading || !user || !takePendingReveal(listingId, ctaLocation)) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- continuing a flow the visitor started
     if (!user.phoneVerified) setState({ status: "verify" });
     else void reveal();
-  }, [loading, user, listingId, reveal]);
+  }, [loading, user, listingId, ctaLocation, reveal]);
 
   // A session that expired mid-flow sends the visitor to sign in.
   useEffect(() => {

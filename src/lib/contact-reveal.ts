@@ -5,6 +5,7 @@
  * Indian mobile format the forms take, and the "continue after sign-in" flag.
  */
 
+import type { CtaLocation } from "@/lib/analytics/events";
 import { ApiError } from "@/lib/api/client";
 
 export type RevealBlock =
@@ -99,24 +100,39 @@ function session(): Storage | null {
   }
 }
 
-/** Before sending an anonymous visitor to sign in from "Show phone". */
-export function markPendingReveal(listingId: string, now = Date.now()): void {
+/**
+ * Before sending an anonymous visitor to sign in from "Show phone". The
+ * surface they pressed it on (card or mobile bar) is kept so the same one
+ * carries on when they come back.
+ */
+export function markPendingReveal(
+  listingId: string,
+  from: CtaLocation = "contact_card",
+  now = Date.now(),
+): void {
   try {
-    session()?.setItem(PENDING_KEY, JSON.stringify({ listingId, at: now }));
+    session()?.setItem(PENDING_KEY, JSON.stringify({ listingId, from, at: now }));
   } catch {
     // Storage blocked: they press the button again after signing in.
   }
 }
 
-/** True (once) when the visitor came back from sign-in to see this listing's number. */
-export function takePendingReveal(listingId: string, now = Date.now()): boolean {
+/**
+ * True (once) when the visitor came back from sign-in to see this listing's
+ * number from this surface.
+ */
+export function takePendingReveal(
+  listingId: string,
+  from: CtaLocation = "contact_card",
+  now = Date.now(),
+): boolean {
   const store = session();
   if (!store) return false;
   try {
     const raw = store.getItem(PENDING_KEY);
     if (!raw) return false;
-    const pending = JSON.parse(raw) as { listingId?: unknown; at?: unknown };
-    if (pending.listingId !== listingId) return false;
+    const pending = JSON.parse(raw) as { listingId?: unknown; from?: unknown; at?: unknown };
+    if (pending.listingId !== listingId || (pending.from ?? "contact_card") !== from) return false;
     store.removeItem(PENDING_KEY);
     return (
       typeof pending.at === "number" && now - pending.at >= 0 && now - pending.at < PENDING_TTL_MS

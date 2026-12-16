@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useId, useState, type RefObject } from "react";
 import { CheckCircle2, Flag } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,6 +14,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -35,49 +36,79 @@ export interface ReportListingButtonProps {
 
 /**
  * "Report this listing" and its dialog (F-24, FE2-10). Works signed out.
- * The dialog traps focus, is `aria-modal`, and Escape closes it and returns
- * focus to the button (Radix Dialog).
+ * The dialog traps focus and is `aria-modal`; Escape closes it and focus goes
+ * back to the button, which is the dialog's Radix trigger (UAT-213).
  */
 export function ReportListingButton({ listingId }: ReportListingButtonProps) {
   const [open, setOpen] = useState(false);
   return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="h-11 justify-start text-muted-foreground"
-        onClick={() => setOpen(true)}
-      >
-        <Flag aria-hidden />
-        Report this listing
-      </Button>
-      <ReportListingDialog listingId={listingId} open={open} onOpenChange={setOpen} />
-    </>
+    <ReportListingDialog listingId={listingId} open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          className="h-11 justify-start text-muted-foreground"
+        >
+          <Flag aria-hidden />
+          Report this listing
+        </Button>
+      </DialogTrigger>
+    </ReportListingDialog>
   );
 }
 
 /**
- * The dialog alone, for surfaces that open it from their own menu (the
- * mobile contact bar), so closing that menu does not unmount it.
+ * The dialog, with its trigger as `children`, or alone for surfaces that open
+ * it from their own menu (the mobile contact bar), so closing that menu does
+ * not unmount it. A menu item is gone by the time the dialog closes, so such a
+ * surface names the control focus returns to in `returnFocusTo` (the menu's
+ * button); with neither, Radix would drop focus on the page body.
  */
 export function ReportListingDialog({
   listingId,
   open,
   onOpenChange,
+  returnFocusTo,
+  children,
 }: {
   listingId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocusTo?: RefObject<HTMLElement | null>;
+  children?: React.ReactNode;
 }) {
+  const onCloseAutoFocus = returnFocusTo
+    ? (event: Event) => {
+        const target = returnFocusTo.current;
+        if (!target || !target.isConnected || target.closest("[inert]")) return;
+        event.preventDefault();
+        target.focus();
+      }
+    : undefined;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <ReportForm listingId={listingId} onClose={() => onOpenChange(false)} />}
+      {children}
+      {open && (
+        <ReportForm
+          listingId={listingId}
+          onClose={() => onOpenChange(false)}
+          onCloseAutoFocus={onCloseAutoFocus}
+        />
+      )}
     </Dialog>
   );
 }
 
-function ReportForm({ listingId, onClose }: { listingId: string; onClose: () => void }) {
+function ReportForm({
+  listingId,
+  onClose,
+  onCloseAutoFocus,
+}: {
+  listingId: string;
+  onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const id = useId();
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [details, setDetails] = useState("");
@@ -113,7 +144,7 @@ function ReportForm({ listingId, onClose }: { listingId: string; onClose: () => 
 
   if (sent) {
     return (
-      <DialogContent>
+      <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <CheckCircle2 className="size-5 text-emerald-600" aria-hidden />
@@ -139,7 +170,7 @@ function ReportForm({ listingId, onClose }: { listingId: string; onClose: () => 
   }
 
   return (
-    <DialogContent>
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <form onSubmit={submit} className="space-y-4">
         <DialogHeader>
           <DialogTitle>Report this listing</DialogTitle>

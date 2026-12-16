@@ -59,6 +59,8 @@ function SheetContent({
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Content
+        // A sheet is a modal dialog too: Radix hides the rest of the page (UAT-213).
+        aria-modal="true"
         data-slot="sheet-content"
         data-side={side}
         className={cn(

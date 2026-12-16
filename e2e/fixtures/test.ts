@@ -142,13 +142,21 @@ export function check(
     if (STRICT) return body(args, testInfo);
 
     // Keep a pending check's hang from becoming a timeout failure: give it the
-    // test's budget minus a margin, then report what it was waiting for.
-    const budget = testInfo.timeout > 0 ? Math.max(1000, testInfo.timeout - 3000) : 0;
+    // test's budget minus a margin, then report what it was waiting for. The
+    // budget is read again when it runs out, so a body that raised its own
+    // timeout (testInfo.setTimeout) keeps the time it asked for.
+    const started = Date.now();
+    const budget = () => (testInfo.timeout > 0 ? Math.max(1000, testInfo.timeout - 3000) : 0);
     let timer: NodeJS.Timeout | undefined;
     const deadline =
-      budget > 0
+      budget() > 0
         ? new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error(`still running after ${budget} ms`)), budget);
+            const arm = () => {
+              const left = budget() - (Date.now() - started);
+              if (budget() > 0 && left > 0) timer = setTimeout(arm, left);
+              else if (budget() > 0) reject(new Error(`still running after ${budget()} ms`));
+            };
+            arm();
           })
         : null;
     try {

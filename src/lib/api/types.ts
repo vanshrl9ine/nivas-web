@@ -677,3 +677,32 @@ export interface SavedListing {
   note: string | null;
   savedAt: string;
 }
+
+// -- home pages --------------------------------------------------------------
+
+export type HomeSectionKind = "PROMOTED" | "ORGANIC";
+
+/**
+ * One rail on a home page. PROMOTED sections are paid placements and must be
+ * labelled as such wherever they render.
+ */
+export interface HomeSection {
+  /** "takeover", "hero", "featured", "trending", "recent" or "also-here". */
+  id: string;
+  title: string;
+  kind: HomeSectionKind;
+  listings: PropertySummary[];
+}
+
+/**
+ * A home page as the server lays it out. Which sections exist is a server
+ * decision: a city that one advertiser has taken over comes back as a takeover
+ * plus a short organic rail, and nothing else.
+ */
+export interface HomePageResponse {
+  /** Null for the all-India page. */
+  city: string | null;
+  /** True when one advertiser holds every hero slot for the city. */
+  takeover: boolean;
+  sections: HomeSection[];
+}

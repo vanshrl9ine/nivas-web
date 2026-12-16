@@ -38,6 +38,28 @@ export interface PlanItem {
   quantity: 1;
 }
 
+/** A listing shown in a paid placement, as a GA4 ecommerce item. */
+export interface PromotedListingItem {
+  item_id: string;
+  item_name: string;
+  item_category?: string;
+  location_id?: string;
+  price?: number;
+  index: number;
+}
+
+/**
+ * GA4's promotion params. promotion_id names the inventory (the slot that was
+ * sold), so reports group by product rather than by page.
+ */
+export interface PromotionParams {
+  promotion_id: string;
+  promotion_name: string;
+  creative_slot: string;
+  location_id?: string;
+  items: PromotedListingItem[];
+}
+
 export interface AnalyticsEvents {
   // Identity
   login: { method: SignInMethod };
@@ -85,6 +107,11 @@ export interface AnalyticsEvents {
     items: PlanItem[];
   };
 
+  // Paid placements: impressions and clicks, so a seller can be shown what a
+  // takeover or boost actually delivered.
+  view_promotion: PromotionParams;
+  select_promotion: PromotionParams;
+
   // Notifications
   notification_opened: { notification_type: string };
 }
@@ -114,5 +141,7 @@ export const EVENT_NAMES: readonly EventName[] = [
   "view_item_list",
   "begin_checkout",
   "purchase",
+  "view_promotion",
+  "select_promotion",
   "notification_opened",
 ] as const satisfies readonly EventName[];

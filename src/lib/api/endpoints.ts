@@ -4,6 +4,7 @@ import type {
   CheckoutResponse,
   CreateLeadRequest,
   EntitlementsResponse,
+  HomePageResponse,
   InvoiceResponse,
   LeadAcceptedResponse,
   LeadNote,
@@ -139,6 +140,14 @@ export const propertyApi = {
   // The reason travels as a query parameter on DELETE, not in a body.
   archive: (id: string, reason?: string | null) =>
     apiFetch<void>(`/api/v1/properties/${id}?${toQueryString({ reason })}`, { method: "DELETE" }),
+};
+
+export const homeApi = {
+  /** A city's home page: its takeover when one is sold, otherwise promoted and organic rails. */
+  city: (city: string) =>
+    apiFetch<HomePageResponse>(`/api/v1/home/${encodeURIComponent(city.toLowerCase())}`, {
+      anonymous: true,
+    }),
 };
 
 export const localityApi = {

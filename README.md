@@ -34,7 +34,8 @@ Then open http://localhost:3000. The gateway's CORS allow-list includes
 | Screen | What it exercises |
 | --- | --- |
 | `/search` | Faceted Elasticsearch search — city and locality, budget, bedrooms (Studio included), furnishing, area and amenities, each with facet counts; geo radius, distance sort, and a market price band once rent or buy is chosen. A saved search is named after its filters by default |
-| `/` | Recently listed, trending today, a tile per city, and the visitor's recently viewed trail — which works signed out, keyed by the viewer id below |
+| `/` | Recently listed, trending today, a tile per city (each opening its city home page), and the visitor's recently viewed trail — which works signed out, keyed by the viewer id below |
+| `/city/[city]` | A city's home page. When an Audience Maximizer is live, one advertiser's listing takes over the top of the page and the paid rails give way to a short organic rail; otherwise paid city-home boosts appear as a rail labelled Promoted, above trending and recent homes. Paid sections report `view_promotion` and `select_promotion` |
 | `/properties/[id]` | Cache-aside detail payload, plus a view counted in Redis and de-duplicated per viewer; save to shortlist. A signed-in visitor who has already enquired sees when; an owner sees links to manage the listing instead of the enquiry form |
 | Enquiry form | Anonymous lead capture with an `Idempotency-Key`, and a visible 429 when the hourly limit trips |
 | `/login` | Email and password, or a one-time code to a mobile number (which signs up a new number) |
@@ -146,6 +147,7 @@ Google Analytics 4, off unless `NEXT_PUBLIC_GA_MEASUREMENT_ID` is set (see
 | Finding a home | `search`, `select_item`, `view_item`, `add_to_wishlist`, `remove_from_wishlist`, `generate_lead`, `saved_search_created` |
 | Selling | `post_listing_start`, `post_listing_submitted`, `listing_status_changed`, `listing_refreshed`, `lead_status_changed`, `leads_exported` |
 | Paying | `view_item_list`, `begin_checkout`, `purchase` |
+| Paid placements | `view_promotion`, `select_promotion` (promotion_id is the slot sold: `city_home_hero` or `city_home_featured`) |
 | Notifications | `notification_opened` |
 
 ## Known limitations

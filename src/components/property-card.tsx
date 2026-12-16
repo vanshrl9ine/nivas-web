@@ -16,10 +16,13 @@ import type { PropertySummary } from "@/lib/api/types";
 export function PropertyCard({
   property,
   onSelect,
+  promoted = false,
 }: {
   property: PropertySummary;
   /** Called when the card is opened; lists use it to report which one. */
   onSelect?: () => void;
+  /** A paid placement: labelled so seekers can tell it from organic results. */
+  promoted?: boolean;
 }) {
   return (
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
@@ -43,6 +46,9 @@ export function PropertyCard({
           )}
 
           <div className="absolute left-2 top-2 flex gap-1.5">
+            {promoted && (
+              <Badge className="bg-amber-500 text-white hover:bg-amber-500">Promoted</Badge>
+            )}
             <Badge variant="secondary" className="backdrop-blur">
               {property.listingType === "RENT" ? "Rent" : "Sale"}
             </Badge>

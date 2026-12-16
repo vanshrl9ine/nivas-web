@@ -168,7 +168,7 @@ function Trending() {
   );
 }
 
-/** One tile per city with listings, each opening that city's search. */
+/** One tile per city, each opening that city's home page (where city placements show). */
 function Cities() {
   const { data } = useAsync(() => localityApi.cities(), []);
   if (!data || data.length === 0) return null;
@@ -180,7 +180,7 @@ function Cities() {
         {data.map((city) => (
           <li key={city}>
             <Link
-              href={`/search?city=${encodeURIComponent(city)}`}
+              href={`/city/${city.toLowerCase()}`}
               className="flex items-center gap-2 rounded-lg border p-4 font-medium hover:bg-accent"
             >
               <MapPin className="size-4 text-muted-foreground" aria-hidden />

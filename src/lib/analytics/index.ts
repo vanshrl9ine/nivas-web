@@ -16,7 +16,14 @@
 
 import type { SearchCriteria, UserResponse } from "@/lib/api/types";
 
-import type { AnalyticsEvents, EventName, ListingParams, PlanItem, SignInMethod } from "./events";
+import type {
+  AnalyticsEvents,
+  EventName,
+  ListingParams,
+  PlanItem,
+  PromotionParams,
+  SignInMethod,
+} from "./events";
 import { isValidName, MAX_EVENT_NAME_LENGTH, sanitizeParams } from "./limits";
 
 type Gtag = (...args: unknown[]) => void;
@@ -177,6 +184,38 @@ export function searchParams(
   };
 }
 
+/** The slot a home-page section was sold as, named like the backend's inventory. */
+const SLOT_BY_SECTION: Record<string, string> = {
+  takeover: "city_home_hero",
+  hero: "city_home_hero",
+  featured: "city_home_featured",
+};
+
+interface PromotedSectionLike {
+  id: string;
+  title: string;
+  listings: { id: string; title: string; propertyType?: string | null; price?: number | null }[];
+}
+
+/** GA4 promotion params for a paid home-page section on a city's page. */
+export function promotionParams(section: PromotedSectionLike, city: string): PromotionParams {
+  const slot = SLOT_BY_SECTION[section.id] ?? section.id;
+  return {
+    promotion_id: slot,
+    promotion_name: section.title,
+    creative_slot: section.id,
+    location_id: city.toLowerCase(),
+    items: section.listings.map((listing, index) => ({
+      item_id: listing.id,
+      item_name: listing.title,
+      item_category: listing.propertyType?.toLowerCase() ?? undefined,
+      location_id: city.toLowerCase(),
+      price: listing.price ?? undefined,
+      index,
+    })),
+  };
+}
+
 // ------------------------------------------------------- purchase handoff
 
 const PENDING_KEY = "nivas.analytics.pending-orders";
@@ -218,4 +257,4 @@ function write(ids: string[]) {
   }
 }
 
-export type { AnalyticsEvents, EventName, ListingParams, PlanItem } from "./events";
+export type { AnalyticsEvents, EventName, ListingParams, PlanItem, PromotionParams } from "./events";

@@ -371,7 +371,7 @@ export default async function ListingPage({ params }: { params: Params }) {
         </article>
 
         <aside className="lg:sticky lg:top-20 lg:self-start">
-          <div id="contact" className="scroll-mt-20">
+          <div>
             <ListingContactCard
               listing={contactListing}
               seller={sellerProps(listing.seller)}

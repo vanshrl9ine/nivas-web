@@ -6,6 +6,7 @@
 //   POST /__reset                   back to the fixtures
 //   GET  /__tokens                  mint signed tokens (promo, unsub, leadverify, smscb) for tests
 //   PATCH /__listings/{ref}         change a listing's fields (e.g. close a promoted listing)
+//   PATCH /__users/{key or id}      change an account's profile fields without the API's checks (hostile seller names)
 //   GET  /__img/…                   listing photos (small JPEGs)
 //   GET  /__checkout.js             a stand-in for the payment gateway's checkout script
 //   POST /__checkout/sign|fail|capture   what that script calls
@@ -191,12 +192,27 @@ export function register(router, { startedAt }) {
   router.add("PATCH", "/__listings/:ref", ({ state, params, body }) => {
     const listing = state.listingByRef(params.ref);
     if (!listing) return problem(404, "listing_not_found", "No such listing");
-    const allowed = ["status", "title", "price", "viewCount", "contactPreference", "conquestOptOut", "addressVisibility", "expiresAt", "closedAt"];
+    // Free-text fields take values a backend without the contact-in-text check (BE1-18) keeps: the
+    // mock's own POST refuses a number in the title or description (W2-GATE-1…3, 7 runtime checks).
+    const allowed = ["status", "title", "description", "reraId", "addressLine", "price", "viewCount", "contactPreference", "conquestOptOut",
+      "addressVisibility", "expiresAt", "closedAt"];
     for (const key of allowed) if (body && key in body) listing[key] = body[key];
+    if (body && Array.isArray(body.captions)) {
+      body.captions.forEach((caption, i) => { if (listing.images[i]) listing.images[i].caption = caption; });
+    }
     if (body?.status && ["SOLD", "RENTED", "ARCHIVED", "EXPIRED"].includes(body.status)) listing.closedAt = listing.closedAt ?? isoNow();
     listing.updatedAt = isoNow();
     listing.version += 1;
     return ok({ ref: listing.ref, status: listing.status });
+  });
+
+  // A seller's name, agency and RERA number as identity stores them: free text with only a length limit
+  // (W2-GATE-1). The API's profile route checks the RERA number's shape, so tests seed hostile values here.
+  router.add("PATCH", "/__users/:who", ({ state, params, body }) => {
+    const user = state.userByKey(params.who) ?? state.userById(params.who);
+    if (!user) return problem(404, "user_not_found", "No such account");
+    for (const key of ["fullName", "sellerType", "agencyName", "agentReraNumber", "agentReraState"]) if (body && key in body) user[key] = body[key];
+    return ok({ id: user.id, fullName: user.fullName, agencyName: user.agencyName ?? null, agentReraNumber: user.agentReraNumber ?? null });
   });
 
   router.add("GET", "/__img/*", ({ path }) => {

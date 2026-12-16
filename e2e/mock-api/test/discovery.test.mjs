@@ -221,6 +221,21 @@ describe("control endpoints and scenarios", () => {
     assert.equal((await mock.api("/api/v1/seo/listings/b1r2k0a1")).status, 410);
   });
 
+  it("PATCH /__listings and /__users seed hostile free text the API's own checks refuse (W2-GATE runtime checks)", async () => {
+    await mock.api("/__listings/b1r2k0a3", { method: "PATCH", body: { reraId: "Call 98765 43210 x@y.in", description: "ring 98765-43210", captions: [null, "98765 / 43210"] } });
+    const detail = (await mock.api("/api/v1/seo/listings/b1r2k0a3")).json;
+    assert.equal(detail.reraId, "Call 98765 43210 x@y.in");
+    assert.equal(detail.description, "ring 98765-43210");
+    assert.equal(detail.images[1].caption, "98765 / 43210");
+    const agent = await mock.api("/__users/agent", { method: "PATCH", body: { fullName: "9876543210", agencyName: "Sharma Realty seller.leak@example.com", agentReraNumber: "call 9876543210" } });
+    assert.equal(agent.status, 200);
+    const seller = (await mock.api("/api/v1/seo/listings/b1r2k0a3")).json.seller;
+    assert.equal(seller.displayName, "9876543210");
+    assert.equal(seller.agencyName, "Sharma Realty seller.leak@example.com");
+    assert.equal(seller.reraNumber, "call 9876543210");
+    assert.equal((await mock.api("/__users/nobody-here", { method: "PATCH", body: { fullName: "x" } })).status, 404);
+  });
+
   it("serves images and the stand-in checkout script", async () => {
     const img = await fetch(`${mock.url}/__img/k7m2x9qa/2.jpg`);
     assert.equal(img.headers.get("content-type"), "image/jpeg");

@@ -147,6 +147,12 @@ export class MockControl {
     await this.requireMock();
     await this.api.json("PATCH", `/__listings/${ref}`, { data: patch });
   }
+
+  /** Sets an account's profile free text with no checks (`PATCH /__users/<key or id>`): a hostile seller name. */
+  async patchUser(who: string, patch: Record<string, unknown>): Promise<void> {
+    await this.requireMock();
+    await this.api.json("PATCH", `/__users/${who}`, { data: patch });
+  }
 }
 
 /** The parts of `GET /__fixtures` the suites read. */

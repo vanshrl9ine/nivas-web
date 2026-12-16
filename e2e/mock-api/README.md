@@ -69,7 +69,8 @@ shows Pay / Decline / Close buttons (`data-testid="test-gateway-pay"`, `-decline
 | `POST /__reset` | Fixtures and scenarios back to the start state. |
 | `GET /__recorded?kind=…&since=…` | Recorded events: `request` (edge key as trusted/wrong/absent, never its value), `promotion-event`, `promotion-click`, `view`, `lead`, `reveal`, `otp`, `password-reset` and `email-verify` (with the token), `checkout`, `upload-put`, `unsubscribe`, `saved-search`, `preferences`, `job`, … `kind=counts` gives the per-placement daily counters. `DELETE` clears. |
 | `GET /__tokens?purpose=promo|unsub|smscb` | Signed tokens for tests (`listing`, `surface`, `channel`, `savedSearchId`, `category`, `user` as an account key or id, `expired=1`). |
-| `PATCH /__listings/<ref>` | Change a fixture (status, price, viewCount, contactPreference, …). |
+| `PATCH /__listings/<ref>` | Change a fixture (status, price, viewCount, contactPreference, …). Also the free text a backend without the contact-in-text check keeps: title, description, reraId, addressLine, and `captions` (one per photo). |
+| `PATCH /__users/<key or id>` | Set an account's fullName, sellerType, agencyName, agentReraNumber or agentReraState with no checks (a hostile seller name; W2-GATE-1). 404 when unknown. |
 | `POST /__checkout/sign|fail|capture` | What the stub checkout calls: a valid signature, a declined payment, a captured order. |
 
 Scenario switches. Any route group (listed at `GET /__fixtures`, e.g.

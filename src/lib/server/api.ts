@@ -6,6 +6,7 @@ import type { PropertySummary, SearchCriteria } from "@/lib/api/types";
 import type {
   NearbyLocality,
   PlaceCity,
+  Relaxations,
   PlaceResolve,
   SeoHomePage,
   SeoListingDetail,
@@ -278,3 +279,27 @@ export const getNearbyLocalities = cache(async (localitySlug: string): Promise<N
   });
   return result.ok && Array.isArray(result.data) ? result.data : [];
 });
+
+/** Landings and hubs ask for relaxations below this many results (FE1-16). */
+export const RELAX_BELOW = 5;
+
+/**
+ * Ways to widen a thin search (BE2-24, `max-age=60`): filters to drop, a 20 %
+ * wider budget, nearby localities, each with its count. Throws on failure;
+ * callers render without the help.
+ */
+export const getRelaxations = cache(
+  (query: string): Promise<Relaxations | null> =>
+    serverGet<Relaxations>(`/api/v1/search/relaxations?${query}`, {
+      revalidate: 60,
+      tags: ["search"],
+      timeoutMs: GUIDE_TIMEOUT_MS,
+    }).then((result) => (result.ok ? result.data : null)),
+);
+
+/** `getRelaxations` for criteria (paging and sort dropped, so equal searches share a request). */
+export function relaxationsFor(criteria: SearchCriteria): Promise<Relaxations | null> {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { page: _page, size: _size, sort: _sort, ...rest } = criteria;
+  return getRelaxations(searchQuery(rest).toString());
+}

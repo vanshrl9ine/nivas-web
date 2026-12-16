@@ -6,6 +6,7 @@ import {
   getListing,
   getNearbyLocalities,
   getSearchStats,
+  relaxationsFor,
   getSimilar,
   getSitemapBuckets,
   getPlace,
@@ -247,5 +248,17 @@ describe("searchQuery (FE1-13)", () => {
     expect(query.getAll("sellerType")).toEqual(["OWNER"]);
     expect(searchQuery({ city: "bengaluru" }).has("sellerType")).toBe(false);
     expect(searchPathFor({ city: "Pune", sellerType: "OWNER" })).toContain("sellerType=OWNER");
+  });
+});
+
+describe("relaxationsFor (FE1-16)", () => {
+  it("asks without paging or sort, keeping the owner filter", async () => {
+    fetchMock.mockResolvedValue(json(200, { total: 0, removeFilters: [], widenBudget: null, nearbyLocalities: [] }));
+    await relaxationsFor({ city: "pune", listingType: "RENT", sellerType: "OWNER", page: 3, size: 20, sort: "NEWEST" });
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.pathname).toBe("/api/v1/search/relaxations");
+    expect(url.searchParams.get("sellerType")).toBe("OWNER");
+    expect(url.searchParams.has("page")).toBe(false);
+    expect(url.searchParams.has("sort")).toBe(false);
   });
 });

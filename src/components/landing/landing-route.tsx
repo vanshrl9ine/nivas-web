@@ -5,7 +5,7 @@ import { cache } from "react";
 import type { PromotedParams, SearchCriteria, ServableSurface } from "@/lib/api/types";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
 import { getPromoted } from "@/lib/placements/serve";
-import { getCities, getPlace, searchListings } from "@/lib/server/api";
+import { getCities, getPlace, RELAX_BELOW, relaxationsFor, searchListings } from "@/lib/server/api";
 import { landingSearchCriteria, parseFacet, type LandingCriteria, type LandingSection } from "@/lib/seo/facets";
 import { isListIndexable } from "@/lib/seo/indexability";
 import {
@@ -24,6 +24,9 @@ import {
 } from "@/lib/seo/landing";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { canonicalUrl, cityPath, isSlug, landingPath, localityPath, searchPathFor } from "@/lib/seo/urls";
+
+import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
+import { NoResultsHelp } from "@/components/discovery/no-results-help";
 
 import { ListingsLanding, type LandingLink } from "./listings-landing";
 
@@ -177,7 +180,12 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
   const data = await loadLanding(section, facet, searchParams.page);
   const { criteria, city, locality } = data;
   // After the place and page resolved: a 404 or redirect never asks for promotion.
-  const promoted = await getPromoted(promotedParamsFor(data.search, data.page));
+  // A thin landing also asks how to widen it (FE1-16); both fail open.
+  const [promoted, relaxations] = await Promise.all([
+    getPromoted(promotedParamsFor(data.search, data.page)),
+    data.count < RELAX_BELOW ? relaxationsFor(data.search).catch(() => null) : Promise.resolve(null),
+  ]);
+  const heading = landingHeading(criteria, data.place);
 
   const linkTo = (target: LandingCriteria, label: string, note?: string): LandingLink | null => {
     const href = landingPath(target);
@@ -199,10 +207,23 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
         { name: "Home", href: "/" },
         { name: city.name, href: cityPath(city.slug) },
         ...(locality ? [{ name: locality.name, href: localityPath(city.slug, locality.urlSlug) }] : []),
-        { name: landingHeading(criteria, data.place) },
+        { name: heading },
       ]}
-      heading={landingHeading(criteria, data.place)}
+      heading={heading}
       share={{ url: canonicalUrl(data.path), contentType: "landing", itemId: data.path }}
+      actions={<GetAlertsButton criteria={data.search} source="landing" name={heading} />}
+      help={
+        relaxations ? (
+          // `/search` filters on the city's display name, like `refinements`.
+          <NoResultsHelp
+            relaxations={relaxations}
+            criteria={{ ...data.search, city: city.name }}
+            mode="landing"
+            alertName={heading}
+            showAlert={false}
+          />
+        ) : null
+      }
       intro={landingIntro({
         criteria,
         place: data.place,
@@ -218,7 +239,7 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
       page={data.page}
       totalPages={data.totalPages}
       hrefFor={(n) => withPage(data.path, n)}
-      emptyText={`There are no ${landingHeading(criteria, data.place).toLowerCase()} right now. Try a nearby area or a different size.`}
+      emptyText={`There are no ${heading.toLowerCase()} right now. Try a nearby area or a different size.`}
       siblingLink={owners ?? undefined}
       filterLinks={refinements(data.search, city.name, owners !== null)}
       linkGroups={[

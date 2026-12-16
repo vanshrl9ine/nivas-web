@@ -49,6 +49,10 @@ export interface ListingsLandingProps {
   emptyText?: string;
   /** Sections after the results and before the link groups, e.g. the locality guide (FE1-14). */
   guide?: ReactNode;
+  /** Right under the results, e.g. `NoResultsHelp` on a thin page (FE1-16). */
+  help?: ReactNode;
+  /** Next to the Share button, e.g. "Get alerts" (FE1-16). */
+  actions?: ReactNode;
   /** More nodes for the page's one JSON-LD graph, e.g. the guide's FAQPage. */
   jsonLd?: JsonLdNode[];
   /**
@@ -107,7 +111,10 @@ export function ListingsLanding(props: ListingsLandingProps) {
         <Breadcrumbs items={props.breadcrumbs} />
         <div className="flex flex-wrap items-start justify-between gap-3">
           <h1 className="text-3xl font-bold tracking-tight">{props.heading}</h1>
-          {props.share && <ShareButton {...props.share} title={props.heading} />}
+          <div className="flex flex-wrap items-start gap-2">
+            {props.actions}
+            {props.share && <ShareButton {...props.share} title={props.heading} />}
+          </div>
         </div>
         <p className="max-w-3xl text-muted-foreground">{props.intro}</p>
         {props.siblingLink && (
@@ -170,6 +177,7 @@ export function ListingsLanding(props: ListingsLandingProps) {
               {props.emptyText ?? "Nothing is listed here right now."}
             </p>
           )}
+          {props.help}
         </div>
 
         {spotlight && (

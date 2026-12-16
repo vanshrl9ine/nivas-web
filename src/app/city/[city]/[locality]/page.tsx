@@ -6,10 +6,12 @@ import { AtAGlance } from "@/components/city/guide/at-a-glance";
 import { GuideFaq } from "@/components/city/guide/guide-faq";
 import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
 import { NearbyLocalities } from "@/components/city/guide/nearby-localities";
+import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
+import { NoResultsHelp } from "@/components/discovery/no-results-help";
 import { ListingsLanding, type LandingLink } from "@/components/landing/listings-landing";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
 import { getPromoted } from "@/lib/placements/serve";
-import { getNearbyLocalities, getPlace, getSearchStats, searchListings } from "@/lib/server/api";
+import { getNearbyLocalities, getPlace, getSearchStats, RELAX_BELOW, relaxationsFor, searchListings } from "@/lib/server/api";
 import type { LandingCriteria } from "@/lib/seo/facets";
 import { landingLinkLabel } from "@/lib/seo/hub-text";
 import { isListIndexable } from "@/lib/seo/indexability";
@@ -118,8 +120,13 @@ export default async function LocalityHubPage({ params }: { params: Params }) {
   // No FAQ on a thin hub: it stays noindex and says nothing it can't back with numbers.
   const faq = stats && isListIndexable(count) ? guideFaq(guidePlace, stats, nearbyLocalities) : [];
   const hasNearby = nearbyLocalities.some((l) => l.liveListings > 0);
-  // FE1-10: at most two LOCALITY_TOP cards on the hub; fails open (empty).
-  const promoted = await getPromoted({ city: city.slug, localitySlugs: [locality.slug], surfaces: ["LOCALITY_TOP"] });
+  const criteria = { city: city.slug, localitySlugs: [locality.slug] };
+  // FE1-10: at most two LOCALITY_TOP cards on the hub; FE1-16: a thin hub asks how to widen. Both fail open.
+  const [promoted, relaxations] = await Promise.all([
+    getPromoted({ ...criteria, surfaces: ["LOCALITY_TOP"] }),
+    count < RELAX_BELOW ? relaxationsFor(criteria).catch(() => null) : Promise.resolve(null),
+  ]);
+  const heading = localityHubTitle(locality.name, city.name);
 
   const intro = localityHubIntro({ place, count, rentCount, saleCount, minRent, minSalePrice });
 
@@ -141,7 +148,19 @@ export default async function LocalityHubPage({ params }: { params: Params }) {
         { name: city.name, href: cityPath(city.slug) },
         { name: locality.name },
       ]}
-      heading={localityHubTitle(locality.name, city.name)}
+      heading={heading}
+      actions={<GetAlertsButton criteria={criteria} source="locality_hub" name={heading} />}
+      help={
+        relaxations ? (
+          <NoResultsHelp
+            relaxations={relaxations}
+            criteria={{ ...criteria, city: city.name }}
+            mode="landing"
+            alertName={heading}
+            showAlert={false}
+          />
+        ) : null
+      }
       share={{ url: canonicalUrl(hubPath), contentType: "locality", itemId: hubPath }}
       intro={intro}
       cards={cards}

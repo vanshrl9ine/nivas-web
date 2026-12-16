@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { ArrowRight } from "lucide-react";
 
+import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
 import { AtAGlance } from "@/components/city/guide/at-a-glance";
 import { GuideFaq } from "@/components/city/guide/guide-faq";
 import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
@@ -14,10 +15,10 @@ import { ShareButton } from "@/components/share/share-button";
 import { Button } from "@/components/ui/button";
 import type { ListingType } from "@/lib/api/types";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
-import { getCities, getCityHome, getPlace, getSearchStats, searchListings } from "@/lib/server/api";
+import { getCities, getCityHome, getPlace, getSearchStats, getSitemapBuckets, searchListings } from "@/lib/server/api";
 import type { FacetGroup } from "@/lib/seo/facets";
 import { cityHubDescription, cityHubTitle, landingLinkLabel } from "@/lib/seo/hub-text";
-import { isCityIndexable } from "@/lib/seo/indexability";
+import { cityCounts, isCityIndexable } from "@/lib/seo/indexability";
 import { breadcrumbs, faqPage, graph, itemList } from "@/lib/seo/jsonld";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { canonicalUrl, cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
@@ -98,6 +99,16 @@ export default async function CityHubPage({ params }: { params: Params }) {
   const { city: segment } = await params;
   const { city, home, activeCount, localities, cities, stats } = await loadCity(segment);
   const guidePlace: GuidePlace = { name: city.name, fullName: city.name, kind: "city" };
+  // An empty city links to the cities that have homes (the bucket roll-up is cached; fails to none).
+  const launched =
+    activeCount === 0
+      ? await getSitemapBuckets()
+          .then((buckets) => {
+            const counts = cityCounts(buckets);
+            return cities.filter((c) => c.slug !== city.slug && (counts.get(c.slug) ?? 0) > 0);
+          })
+          .catch(() => [])
+      : [];
   const faq = stats ? guideFaq(guidePlace, stats) : [];
   const hasHomes = home.sections.some((section) => section.listings.length > 0);
   // ItemList: organic rails only; promoted homes never reach structured data.
@@ -143,6 +154,8 @@ export default async function CityHubPage({ params }: { params: Params }) {
 
       {hasHomes ? (
         <HomeSections sections={home.sections} listName="city_hub" />
+      ) : activeCount === 0 ? (
+        <NotInCityYet cityName={city.name} citySlug={city.slug} launched={launched} />
       ) : (
         <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
           No homes are listed in {city.name} yet.
@@ -193,5 +206,59 @@ export default async function CityHubPage({ params }: { params: Params }) {
 
       <GuideFaq name={city.name} pageType="city" entries={faq} />
     </div>
+  );
+}
+
+/**
+ * A city in the places registry with nothing listed yet (F-22): no empty
+ * grid, but a city-only daily alert ("Get notified", `city_waitlist`) and the
+ * cities we are live in. The page is `noindex, follow` and out of the sitemap
+ * until its first listing.
+ */
+function NotInCityYet({
+  cityName,
+  citySlug,
+  launched,
+}: {
+  cityName: string;
+  citySlug: string;
+  launched: { slug: string; name: string }[];
+}) {
+  return (
+    <section aria-labelledby="not-yet" className="space-y-4 rounded-lg border border-dashed p-8 text-center">
+      <h2 id="not-yet" className="text-xl font-semibold">
+        We&apos;re not in {cityName} yet
+      </h2>
+      <p className="mx-auto max-w-xl text-muted-foreground">
+        No homes are listed in {cityName} so far. Get one email a day when the first ones are, or post your
+        property free.
+      </p>
+      <div className="flex flex-wrap justify-center gap-2">
+        <GetAlertsButton
+          criteria={{ city: citySlug }}
+          source="city_waitlist"
+          frequency="DAILY"
+          label="Get notified"
+          name={`New homes in ${cityName}`}
+        />
+        <Button asChild variant="outline" size="sm">
+          <Link href="/dashboard/listings/new">Post your property free</Link>
+        </Button>
+      </div>
+      {launched.length > 0 && (
+        <nav aria-label="Cities on Nivas" className="space-y-2 pt-2">
+          <p className="text-sm text-muted-foreground">Homes are listed in:</p>
+          <ul className="flex flex-wrap justify-center gap-2">
+            {launched.map((c) => (
+              <li key={c.slug}>
+                <Link href={cityPath(c.slug)} className="inline-flex rounded-md border px-3 py-1.5 text-sm hover:bg-accent">
+                  {c.name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+    </section>
   );
 }

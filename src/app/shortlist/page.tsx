@@ -9,7 +9,7 @@ import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { shortlistApi } from "@/lib/api/endpoints";
 import { formatRelative } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
@@ -31,9 +31,7 @@ function ShortlistView() {
       toast.success("Removed from your shortlist");
       reload();
     } catch (caught) {
-      toast.error(
-        caught instanceof ApiError ? caught.userMessage : "Could not remove that listing",
-      );
+      toastApiError(caught, "Could not remove that listing");
     }
   }
 

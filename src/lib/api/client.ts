@@ -35,16 +35,59 @@ export class ApiError extends Error {
     return this.status === 429;
   }
 
+  /**
+   * The stored session is dead and the user has already been told so, once,
+   * by the auth context. Callers should not toast this error again.
+   */
+  get isSessionExpired() {
+    return this.code === SESSION_EXPIRED;
+  }
+
   /** A single sentence suitable for a toast. */
   get userMessage() {
     if (this.isRateLimited && this.retryAfterSeconds) {
-      return `Too many requests. Try again in ${this.retryAfterSeconds}s.`;
+      return `Too many requests. Try again in ${formatRetryAfter(this.retryAfterSeconds)}.`;
     }
     if (this.fieldErrors.length > 0) {
-      return this.fieldErrors.map((e) => `${e.field}: ${e.message}`).join("; ");
+      return formatFieldErrors(this.fieldErrors);
     }
     return this.message;
   }
+}
+
+export const SESSION_EXPIRED = "session_expired";
+export const SESSION_EXPIRED_MESSAGE = "Your session expired. Please sign in again.";
+
+/** "45 seconds", "23 minutes", "2 hours" — never "1371s". Rounded up. */
+export function formatRetryAfter(seconds: number): string {
+  const plural = (count: number, unit: string) => `${count} ${unit}${count === 1 ? "" : "s"}`;
+  if (seconds < 60) return plural(Math.max(1, Math.ceil(seconds)), "second");
+  if (seconds < 3600) return plural(Math.ceil(seconds / 60), "minute");
+  return plural(Math.ceil(seconds / 3600), "hour");
+}
+
+/**
+ * Validation errors as one readable line: each field once, under a readable
+ * name ("Title: …; Price: …"), rather than raw keys with a field repeated per
+ * violated constraint.
+ */
+export function formatFieldErrors(errors: { field: string; message: string }[]): string {
+  const byField = new Map<string, string>();
+  for (const { field, message } of errors) {
+    if (!byField.has(field)) byField.set(field, message);
+  }
+  return Array.from(byField, ([field, message]) => `${fieldLabel(field)}: ${message}`).join("; ");
+}
+
+function fieldLabel(field: string): string {
+  // "images[0].url" -> "images url"; "carpetAreaSqft" -> "Carpet area sqft"
+  const words = field
+    .replace(/\[\d+\]/g, "")
+    .replace(/\./g, " ")
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 // -- token storage -----------------------------------------------------------
@@ -90,7 +133,11 @@ let refreshInFlight: Promise<string | null> | null = null;
 
 async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = tokenStore.getRefreshToken();
-  if (!refreshToken) return null;
+  if (!refreshToken) {
+    tokenStore.clear();
+    onSessionExpired();
+    return null;
+  }
 
   const response = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
     method: "POST",
@@ -100,6 +147,10 @@ async function refreshAccessToken(): Promise<string | null> {
 
   if (!response.ok) {
     tokenStore.clear();
+    // Here, not in each waiting caller: every request that hit the 401 shares
+    // this one refresh, and the user should hear about it once, not once per
+    // request.
+    onSessionExpired();
     return null;
   }
 
@@ -129,6 +180,12 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   /** Skip the Authorization header even when a token is present. */
   anonymous?: boolean;
+  /**
+   * Public, but personalised when signed in (a listing view feeds "recently
+   * viewed"). If the stored session turns out to be dead, the request is
+   * replayed without a token instead of failing a page anyone may see.
+   */
+  optionalAuth?: boolean;
   /** Internal: prevents a refresh loop. */
   isRetry?: boolean;
 }
@@ -160,7 +217,7 @@ async function toApiError(response: Response): Promise<ApiError> {
  * body — almost always JSON, but the lead export is a file.
  */
 async function send(path: string, options: RequestOptions = {}): Promise<Response> {
-  const { body, anonymous, isRetry, headers, ...rest } = options;
+  const { body, anonymous, optionalAuth, isRetry, headers, ...rest } = options;
 
   const requestHeaders = new Headers(headers);
   if (body !== undefined) {
@@ -190,12 +247,20 @@ async function send(path: string, options: RequestOptions = {}): Promise<Respons
 
   // Access tokens live 15 minutes, so a 401 mid-session is routine rather than
   // exceptional. Refresh once and replay; only give up if that also fails.
-  if (response.status === 401 && !anonymous && !isRetry && tokenStore.getRefreshToken()) {
+  if (response.status === 401 && accessToken && !isRetry) {
     const refreshed = await refreshOnce();
     if (refreshed) {
       return send(path, { ...options, isRetry: true });
     }
-    onSessionExpired();
+    if (optionalAuth) {
+      return send(path, { ...options, anonymous: true });
+    }
+    throw new ApiError({
+      status: 401,
+      title: "Session expired",
+      detail: SESSION_EXPIRED_MESSAGE,
+      code: SESSION_EXPIRED,
+    });
   }
 
   if (!response.ok) {

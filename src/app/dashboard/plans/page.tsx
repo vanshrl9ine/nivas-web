@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BadgeCheck, Info } from "lucide-react";
-import { toast } from "sonner";
 
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,7 +34,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { billingApi, propertyApi } from "@/lib/api/endpoints";
 import type { CheckoutResponse, PackageResponse } from "@/lib/api/types";
 import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
@@ -274,7 +273,7 @@ function CheckoutForm({
     } catch (caught) {
       // Sold-out inventory, a used-up coupon or a listing that is not live all
       // come back as readable refusals.
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not start checkout");
+      toastApiError(caught, "Could not start checkout");
     } finally {
       setSubmitting(false);
     }

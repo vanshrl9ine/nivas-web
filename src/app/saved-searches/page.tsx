@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { savedSearchApi } from "@/lib/api/endpoints";
 import type { AlertFrequency, SavedSearchResponse } from "@/lib/api/types";
 import { ALERT_FREQUENCIES } from "@/lib/api/types";
@@ -46,7 +46,7 @@ function SavedSearchesView() {
       toast.success(frequency === "NONE" ? "Alerts turned off" : "Alert preference saved");
       reload();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not update that search");
+      toastApiError(caught, "Could not update that search");
     }
   }
 
@@ -56,7 +56,7 @@ function SavedSearchesView() {
       toast.success(`Deleted "${saved.name}"`);
       reload();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not delete that search");
+      toastApiError(caught, "Could not delete that search");
     }
   }
 

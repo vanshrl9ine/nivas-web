@@ -1,12 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { leadApi } from "@/lib/api/endpoints";
 import { formatDateTime } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
@@ -35,7 +34,7 @@ export function LeadNotes({ leadId, onAdded }: { leadId: string; onAdded: () => 
       reload();
       onAdded();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not save that note");
+      toastApiError(caught, "Could not save that note");
     } finally {
       setSaving(false);
     }

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { leadApi } from "@/lib/api/endpoints";
 import type { LeadResponse } from "@/lib/api/types";
 import { formatDateTime, fromDateTimeLocal, toDateTimeLocal } from "@/lib/format";
@@ -48,7 +48,7 @@ export function FollowUpPopover({
       onChanged();
     } catch (caught) {
       // A date more than a year out is refused; the message says so.
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not set that follow-up");
+      toastApiError(caught, "Could not set that follow-up");
     } finally {
       setSaving(false);
     }

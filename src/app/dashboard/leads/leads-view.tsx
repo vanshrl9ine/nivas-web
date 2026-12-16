@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { leadApi } from "@/lib/api/endpoints";
 import type { LeadResponse, LeadStatus } from "@/lib/api/types";
 import { LEAD_STATUSES } from "@/lib/api/types";
@@ -71,9 +71,7 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
       track("lead_status_changed", { lead_id: leadId, to_status: status.toLowerCase() });
       changed();
     } catch (caught) {
-      toast.error(
-        caught instanceof ApiError ? caught.userMessage : "Could not update that enquiry",
-      );
+      toastApiError(caught, "Could not update that enquiry");
     }
   }
 
@@ -87,9 +85,7 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
       );
       track("leads_exported", {});
     } catch (caught) {
-      toast.error(
-        caught instanceof ApiError ? caught.userMessage : "Could not export your enquiries",
-      );
+      toastApiError(caught, "Could not export your enquiries");
     } finally {
       setExporting(false);
     }

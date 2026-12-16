@@ -5,7 +5,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import { identify, resetIdentity, track } from "@/lib/analytics";
-import { setSessionExpiredHandler, tokenStore } from "@/lib/api/client";
+import {
+  SESSION_EXPIRED,
+  SESSION_EXPIRED_MESSAGE,
+  setSessionExpiredHandler,
+  tokenStore,
+} from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
 import type { OtpVerifyRequest, RegisterRequest, UserResponse } from "@/lib/api/types";
 
@@ -82,7 +87,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       resetIdentity();
       tokenStore.clear();
-      toast.error("Your session expired. Please sign in again.");
+      // One toast however many requests found the session dead.
+      toast.error(SESSION_EXPIRED_MESSAGE, { id: SESSION_EXPIRED });
     });
   }, []);
 

@@ -5,7 +5,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { notificationApi } from "@/lib/api/endpoints";
 import type { NotificationItem } from "@/lib/api/types";
 import { formatRelative } from "@/lib/format";
@@ -37,7 +37,7 @@ export function NotificationList({
       await notificationApi.markRead(item.id);
       onChanged();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not mark that read");
+      toastApiError(caught, "Could not mark that read");
     }
   }
 
@@ -125,6 +125,6 @@ export async function markAllNotificationsRead(onChanged: () => void) {
     if (updated > 0) toast.success(`Marked ${updated} as read`);
     onChanged();
   } catch (caught) {
-    toast.error(caught instanceof ApiError ? caught.userMessage : "Could not mark them read");
+    toastApiError(caught, "Could not mark them read");
   }
 }

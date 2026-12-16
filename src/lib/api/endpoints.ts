@@ -84,8 +84,10 @@ export const searchApi = {
 export const propertyApi = {
   // Not anonymous, unlike search: the view this records feeds "recently
   // viewed", which is keyed by the signed-in user when there is one. Sent
-  // without the token, a signed-in buyer's trail would stay empty.
-  get: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`),
+  // without the token, a signed-in buyer's trail would stay empty. A dead
+  // session must not hide a public page, though, so it falls back to none.
+  get: (id: string) =>
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`, { optionalAuth: true }),
 
   getForOwner: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/manage`),
 
@@ -147,6 +149,8 @@ export const leadApi = {
       method: "POST",
       body,
       headers: { "Idempotency-Key": idempotencyKey },
+      // Enquiring needs no account; a stale session must not block it.
+      optionalAuth: true,
     }),
 
   inbox: (page = 0, size = 20) =>
@@ -252,5 +256,6 @@ export const shortlistApi = {
    * Works signed out too — the backend falls back to a fingerprint of the
    * client — so the token is sent when there is one, not required.
    */
-  recentlyViewed: () => apiFetch<ListingCard[]>("/api/v1/me/recently-viewed"),
+  recentlyViewed: () =>
+    apiFetch<ListingCard[]>("/api/v1/me/recently-viewed", { optionalAuth: true }),
 };

@@ -23,6 +23,7 @@ import type {
   PortfolioOverview,
   PropertyDetailResponse,
   PropertyStatus,
+  PropertySummary,
   RegisterRequest,
   SavedListing,
   SavedSearchResponse,
@@ -75,6 +76,12 @@ export const authApi = {
 };
 
 export const searchApi = {
+  /** Listings most viewed today, for the home page. */
+  trending: (limit = 6) =>
+    apiFetch<PropertySummary[]>(`/api/v1/search/trending?${toQueryString({ limit })}`, {
+      anonymous: true,
+    }),
+
   search: (criteria: SearchCriteria) =>
     apiFetch<SearchResponse>(`/api/v1/search?${toQueryString({ ...criteria })}`, {
       // Search is public. Sending a token anyway would mean a stale one triggers

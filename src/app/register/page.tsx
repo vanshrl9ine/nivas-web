@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -16,14 +16,26 @@ import { useAuth } from "@/lib/auth-context";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordProblem } from "@/lib/validation";
 
 export default function RegisterPage() {
+  // useSearchParams needs a Suspense boundary on a prerendered page.
+  return (
+    <Suspense>
+      <RegisterView />
+    </Suspense>
+  );
+}
+
+function RegisterView() {
   const { register } = useAuth();
   const router = useRouter();
+  // "Post property — free" links here with ?role=OWNER, so an owner does not
+  // sign up as a seeker by mistake (PM-17).
+  const initialRole: Role = useSearchParams().get("role") === "OWNER" ? "OWNER" : "SEEKER";
   const [form, setForm] = useState({
     fullName: "",
     email: "",
     phone: "",
     password: "",
-    role: "SEEKER" as Role,
+    role: initialRole,
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,6 +98,7 @@ export default function RegisterPage() {
                     key={option.value}
                     type="button"
                     variant={form.role === option.value ? "default" : "outline"}
+                    aria-pressed={form.role === option.value}
                     onClick={() => setForm({ ...form, role: option.value })}
                   >
                     {option.label}

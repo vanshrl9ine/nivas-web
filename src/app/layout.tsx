@@ -40,7 +40,7 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <footer className="border-t py-6">
             <div className="mx-auto max-w-7xl px-4 text-sm text-muted-foreground">
-              Nivas — Spring Boot · Postgres · Elasticsearch · Redis · Kafka
+              © Nivas. Homes to rent and buy across India.
             </div>
           </footer>
           <Toaster richColors position="top-center" />

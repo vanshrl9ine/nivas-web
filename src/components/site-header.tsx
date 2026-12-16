@@ -187,7 +187,10 @@ export function SiteHeader() {
               <Link href="/login">Sign in</Link>
             </Button>
             <Button asChild size="sm">
-              <Link href="/register">Get started</Link>
+              <Link href="/register?role=OWNER">
+                <span className="sm:hidden">Post free</span>
+                <span className="hidden sm:inline">Post property — free</span>
+              </Link>
             </Button>
           </div>
         )}

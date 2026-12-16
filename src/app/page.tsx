@@ -3,14 +3,13 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Database, Gauge, Layers, Search, ShieldCheck, Zap } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
 
 import { ListingCardTile } from "@/components/listing-card-tile";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { searchApi, shortlistApi } from "@/lib/api/endpoints";
+import { localityApi, searchApi, shortlistApi } from "@/lib/api/endpoints";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/use-async";
 
@@ -19,39 +18,6 @@ const QUICK_SEARCHES = [
   { label: "Villas for sale", href: "/search?listingType=SALE&propertyTypes=VILLA" },
   { label: "Verified rentals in Pune", href: "/search?city=Pune&listingType=RENT&verifiedOnly=true" },
   { label: "Near me", href: "/search?lat=12.9352&lon=77.6245&radiusKm=5&sort=DISTANCE" },
-];
-
-const CAPABILITIES = [
-  {
-    icon: Search,
-    title: "Faceted, geo-aware search",
-    body: "Elasticsearch with edge-ngram autocomplete, search-time synonyms and geo filters. Facet counts come back with every query.",
-  },
-  {
-    icon: Database,
-    title: "Postgres is the truth",
-    body: "Listings live in Postgres. Search is a derived index that can be rebuilt from it at any time.",
-  },
-  {
-    icon: Layers,
-    title: "Transactional outbox",
-    body: "Listing changes and their events commit together, then flow through Kafka into the index. No dual writes.",
-  },
-  {
-    icon: Zap,
-    title: "Redis where it counts",
-    body: "Cache-aside on detail pages, an atomic Lua rate limiter, and view counting that keeps reads from becoming writes.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Rotating refresh tokens",
-    body: "Short-lived stateless access tokens; long-lived refresh tokens tracked in Redis so sign-out-everywhere works.",
-  },
-  {
-    icon: Gauge,
-    title: "Watermarked alerts",
-    body: "Saved searches remember what they already told you, so an alert never re-sends the same listing.",
-  },
 ];
 
 export default function HomePage() {
@@ -68,15 +34,12 @@ export default function HomePage() {
     <div>
       <section className="border-b bg-gradient-to-b from-muted/50 to-background">
         <div className="mx-auto max-w-4xl px-4 py-20 text-center">
-          <Badge variant="outline" className="mb-4">
-            Spring Boot · Postgres · Elasticsearch · Redis · Kafka
-          </Badge>
           <h1 className="text-balance text-4xl font-bold tracking-tight sm:text-5xl">
             Find your next home
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-balance text-lg text-muted-foreground">
-            A property search platform built backend-first — faceted search, geo filters and
-            saved-search alerts over a real indexing pipeline.
+            Flats, houses and villas to rent or buy, from owners and agents. Save a search and
+            we will tell you when something new matches.
           </p>
 
           <form
@@ -88,6 +51,7 @@ export default function HomePage() {
           >
             <Input
               className="h-11"
+              aria-label="Search listings"
               placeholder="Try: 2 bhk koramangala with parking"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -124,15 +88,8 @@ export default function HomePage() {
           </div>
         ) : error ? (
           <div className="rounded-lg border border-dashed py-12 text-center">
-            <p className="font-medium">Could not reach the API</p>
+            <p className="font-medium">Listings could not be loaded</p>
             <p className="mt-1 text-sm text-muted-foreground">{error.userMessage}</p>
-            <p className="mt-3 text-xs text-muted-foreground">
-              Start the backend and its gateway on :8080 — for everything in containers,{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5">
-                docker compose -f infra/docker-compose.yml --profile apps up -d --build
-              </code>{" "}
-              in the nivas repo.
-            </p>
           </div>
         ) : data && data.results.content.length > 0 ? (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -144,32 +101,21 @@ export default function HomePage() {
           <div className="rounded-lg border border-dashed py-12 text-center">
             <p className="font-medium">No listings yet</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Create an owner account and publish one — it will appear here once the outbox relay
-              indexes it.
+              Be the first: listing a property is free.
             </p>
             <Button asChild size="sm" className="mt-4">
-              <Link href="/register">Get started</Link>
+              <Link href="/register?role=OWNER">Post property — free</Link>
             </Button>
           </div>
         )}
       </section>
 
+      <Trending />
+
+      <Cities />
+
       <RecentlyViewed />
 
-      <section className="border-t bg-muted/30">
-        <div className="mx-auto max-w-7xl px-4 py-12">
-          <h2 className="mb-8 text-center text-xl font-semibold">What&apos;s under the hood</h2>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {CAPABILITIES.map((capability) => (
-              <div key={capability.title} className="space-y-2">
-                <capability.icon className="size-5 text-muted-foreground" />
-                <h3 className="font-medium">{capability.title}</h3>
-                <p className="text-sm leading-relaxed text-muted-foreground">{capability.body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
     </div>
   );
 }
@@ -198,6 +144,51 @@ function RecentlyViewed() {
           <ListingCardTile key={listing.id} listing={listing} />
         ))}
       </div>
+    </section>
+  );
+}
+
+/**
+ * What other visitors are looking at today. Hidden when empty or failing,
+ * like the trail below: the page is still useful without it.
+ */
+function Trending() {
+  const { data } = useAsync(() => searchApi.trending(4), []);
+  if (!data || data.length === 0) return null;
+
+  return (
+    <section className="mx-auto max-w-7xl px-4 pb-12">
+      <h2 className="mb-6 text-xl font-semibold">Trending today</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {data.map((property) => (
+          <PropertyCard key={property.id} property={property} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** One tile per city with listings, each opening that city's search. */
+function Cities() {
+  const { data } = useAsync(() => localityApi.cities(), []);
+  if (!data || data.length === 0) return null;
+
+  return (
+    <section className="mx-auto max-w-7xl px-4 pb-12">
+      <h2 className="mb-6 text-xl font-semibold">Browse by city</h2>
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {data.map((city) => (
+          <li key={city}>
+            <Link
+              href={`/search?city=${encodeURIComponent(city)}`}
+              className="flex items-center gap-2 rounded-lg border p-4 font-medium hover:bg-accent"
+            >
+              <MapPin className="size-4 text-muted-foreground" aria-hidden />
+              {city}
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

@@ -1002,6 +1002,7 @@ export interface MyEnquiry {
   type: EnquiryType;
   createdAt: string;
   message: string | null;
+  /** Null if the listing is gone altogether (the mock sends that); shown as "No longer listed". */
   listing: {
     id: string;
     ref: string;
@@ -1013,7 +1014,7 @@ export interface MyEnquiry {
     localityName: string | null;
     price: number;
     coverImageUrl: string | null;
-  };
+  } | null;
   /** Only from this user's own reveals. */
   revealedPhone: string | null;
 }

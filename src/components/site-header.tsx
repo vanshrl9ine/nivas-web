@@ -171,6 +171,9 @@ export function SiteHeader() {
                   </>
                 )}
                 <DropdownMenuItem asChild>
+                  <Link href="/enquiries">My enquiries</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link href="/notifications">Notifications</Link>
                 </DropdownMenuItem>
                 {user.role === "ADMIN" && (

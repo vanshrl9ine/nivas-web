@@ -111,6 +111,27 @@ describe("contact reveal and enquiries (§3.5, §3.6)", () => {
     assert.equal(legacy.content[0].propertyTitle, mine[0].listing.title);
   });
 
+  it("DEC-64: an unverified seller's number is never revealed until they verify; enquiries still work", async () => {
+    const detail = (await mock.api("/api/v1/properties/h2gcb008")).json;
+    assert.equal(detail.seller.phoneVerified, false);
+    const leadsBefore = (await mock.recorded("reveal")).length;
+    const refused = await reveal("h2gcb008", "seeker");
+    assert.equal(refused.status, 403);
+    assert.equal(refused.json.code, "seller_enquiries_only");
+    assert.equal(refused.json.phone, undefined);
+    assert.equal((await mock.recorded("reveal")).length, leadsBefore, "no reveal record, no lead");
+    assert.ok(!(await mock.api("/api/v1/me/enquiries", { as: "seeker" })).json.some((e) => e.listing?.ref === "h2gcb008"));
+    const enquiry = await mock.api("/api/v1/properties/h2gcb008/leads", { method: "POST", as: "seeker",
+      body: { name: "Sana Seeker", email: "seeker@nivas.demo", phone: "9800000101", message: "Is it available?" } });
+    assert.equal(enquiry.status, 201);
+    // The seller verifies their number; reveal works at once.
+    await mock.api("/api/v1/auth/me/phone/request", { method: "POST", as: "owner-unverified", body: { phone: "9800000204" } });
+    assert.equal((await mock.api("/api/v1/auth/me/phone/verify", { method: "POST", as: "owner-unverified", body: { phone: "9800000204", code: "123456" } })).status, 200);
+    const shown = await reveal("h2gcb008", "seeker");
+    assert.equal(shown.status, 200);
+    assert.equal(shown.json.phone, "+919800000204");
+  });
+
   it("reveal scenarios: unavailable and rate-limited", async () => {
     await mock.scenario({ reveal: "unavailable" });
     assert.equal((await reveal("b1r2k0a1", "seeker")).status, 503);

@@ -8,7 +8,8 @@
 //
 // Options (all optional):
 //   --port <n>                 default 9110 (or MOCK_API_PORT); 0 picks a free port
-//   --host <addr>              default: all interfaces, IPv4 and IPv6
+//   --host <addr>              default 127.0.0.1 (loopback only: the /__ controls reset state and hand out
+//                              tokens); --host 0.0.0.0 for a CI container that serves other containers
 //   --edge-key <key>           the expected X-Nivas-Edge-Key (default NIVAS_INTERNAL_API_KEY); recorded as trusted/wrong/absent, never logged
 //   --fixtures <file.json>     canned responses that win over the routes: {"GET /api/v1/x?y=1": {"status":200,"headers":{},"body":{}}}
 //   --contract <dir|file>      contract mode: answer every API request from qa1's shared fixtures
@@ -44,7 +45,7 @@ import * as control from "./routes/control.mjs";
 
 export const DEFAULT_OPTIONS = {
   port: 9110,
-  host: undefined,
+  host: "127.0.0.1",
   edgeKey: undefined,
   publicOrigin: undefined,
   fixtures: undefined,

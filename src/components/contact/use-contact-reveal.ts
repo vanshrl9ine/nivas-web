@@ -1,31 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 
-import { track } from "@/lib/analytics";
 import type { CtaLocation } from "@/lib/analytics/events";
 import { contactApi } from "@/lib/api/endpoints";
-import type { ContactRevealResponse, UserResponse } from "@/lib/api/types";
+import type { UserResponse } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
-import {
-  markPendingReveal,
-  revealBlock,
-  signInHref,
-  takePendingReveal,
-  type RevealBlock,
-} from "@/lib/contact-reveal";
-import { takePromotionToken } from "@/lib/placements/attribution";
+import { markPendingReveal, signInHref, takePendingReveal } from "@/lib/contact-reveal";
 
-export type RevealState =
-  | { status: "idle" }
-  | { status: "loading" }
-  | { status: "verify" }
-  | { status: "revealed"; result: ContactRevealResponse }
-  | { status: "blocked"; block: RevealBlock };
+import {
+  publish,
+  runReveal,
+  sharedReveal,
+  subscribe,
+  surfaceState,
+  type RevealState,
+} from "./reveal-store";
+
+export type { RevealState } from "./reveal-store";
 
 export interface ContactReveal {
+  /** What this surface shows: the shared reveal, plus its own verify step. */
   state: RevealState;
+  /** The surface whose button started the current reveal, if any. */
+  origin: CtaLocation | null;
   /** "Show phone number": sign in, verify, or reveal, whichever is next. */
   start: () => void;
   /** The inline verification succeeded: store the account and reveal. */
@@ -39,34 +38,29 @@ export interface ContactReveal {
  * - anonymous: remember the intent, sign in, come back and continue;
  * - signed in without a verified phone: verify inline (`/auth/me/phone/*`);
  * - then `POST /contact-reveal` with the promoted-click token when there is one.
- * The number lives only in this state: never logged, never sent to analytics.
+ * The number lives only in this shared state: never logged, never sent to
+ * analytics, and dropped when the listing's surfaces unmount.
  */
 export function useContactReveal(listingId: string, ctaLocation: CtaLocation): ContactReveal {
   const { user, loading, updateUser } = useAuth();
   const router = useRouter();
-  const [state, setState] = useState<RevealState>({ status: "idle" });
-  const inFlight = useRef(false);
+  const userId = user?.id ?? null;
+  const entry = useSyncExternalStore(
+    useCallback((listener) => subscribe(listingId, listener), [listingId]),
+    () => sharedReveal(listingId),
+    () => undefined,
+  );
+  const state = surfaceState(entry, ctaLocation, userId);
 
-  const reveal = useCallback(async () => {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setState({ status: "loading" });
-    const promotionToken = takePromotionToken(listingId);
-    try {
-      const result = await contactApi.reveal(listingId, promotionToken ? { promotionToken } : {});
-      setState({ status: "revealed", result });
-      track("contact_reveal", {
-        listing_id: listingId,
-        cta_location: ctaLocation,
-        promotion: Boolean(promotionToken),
-      });
-    } catch (error) {
-      const block = revealBlock(error);
-      setState(block === "verify_phone" ? { status: "verify" } : { status: "blocked", block });
-    } finally {
-      inFlight.current = false;
-    }
-  }, [listingId, ctaLocation]);
+  const set = useCallback(
+    (next: RevealState) => publish(listingId, { state: next, origin: ctaLocation, userId }),
+    [listingId, ctaLocation, userId],
+  );
+
+  const reveal = useCallback(
+    () => runReveal(listingId, ctaLocation, userId),
+    [listingId, ctaLocation, userId],
+  );
 
   const toSignIn = useCallback(() => {
     markPendingReveal(listingId, ctaLocation);
@@ -77,17 +71,16 @@ export function useContactReveal(listingId: string, ctaLocation: CtaLocation): C
   const start = useCallback(() => {
     if (loading) return;
     if (!user) return toSignIn();
-    if (!user.phoneVerified) return setState({ status: "verify" });
+    if (!user.phoneVerified) return set({ status: "verify" });
     void reveal();
-  }, [loading, user, toSignIn, reveal]);
+  }, [loading, user, toSignIn, reveal, set]);
 
   // Back from sign-in with "Show phone" pressed before: carry on.
   useEffect(() => {
     if (loading || !user || !takePendingReveal(listingId, ctaLocation)) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- continuing a flow the visitor started
-    if (!user.phoneVerified) setState({ status: "verify" });
+    if (!user.phoneVerified) set({ status: "verify" });
     else void reveal();
-  }, [loading, user, listingId, ctaLocation, reveal]);
+  }, [loading, user, listingId, ctaLocation, reveal, set]);
 
   // A session that expired mid-flow sends the visitor to sign in.
   useEffect(() => {
@@ -102,9 +95,10 @@ export function useContactReveal(listingId: string, ctaLocation: CtaLocation): C
     [updateUser, reveal],
   );
 
-  const cancel = useCallback(() => setState({ status: "idle" }), []);
+  const cancel = useCallback(() => set({ status: "idle" }), [set]);
 
-  return { state, start, verified, cancel };
+  const origin = entry && entry.userId === userId ? entry.origin : null;
+  return { state, origin, start, verified, cancel };
 }
 
 /** Whether the signed-in viewer is this listing's seller (`GET /viewer`); false when unknown. */

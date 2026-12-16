@@ -41,13 +41,44 @@ export function revealBlock(error: unknown): RevealBlock {
 export const REVEAL_MESSAGES: Record<RevealBlock, string> = {
   sign_in: "Sign in to see the phone number.",
   verify_phone: "Verify your mobile number to see the seller's number.",
-  enquiries_only: "This seller prefers enquiries. Send a message and they'll get back to you.",
+  // Neutral (DEC-64): a 403 the page did not expect, e.g. a number unverified since it loaded.
+  enquiries_only:
+    "This {noun}'s number isn't available. Send a message below and they'll get back to you.",
   gone: "This home is no longer available.",
   own_listing: "This is your listing.",
   rate_limited: "You've seen a lot of numbers today. Try again later.",
   unavailable: "We couldn't show the number right now. Try again in a few minutes.",
   error: "Something went wrong. Please try again.",
 };
+
+/** A block's copy for a seller who is an "owner" or an "agent". */
+export function revealMessage(block: RevealBlock, noun: "owner" | "agent"): string {
+  return REVEAL_MESSAGES[block].replace("{noun}", noun);
+}
+
+/**
+ * Why there is no "Show phone number" up front (DEC-64, F-46): the seller
+ * takes enquiries only, or their number is not OTP-verified, which the API
+ * would refuse to show. Null when the button is offered.
+ */
+export function phoneHiddenReason(
+  listing: { contactPreference?: string | null },
+  seller: { phoneVerified: boolean },
+): "enquiries_only" | "unverified" | null {
+  if (listing.contactPreference === "ENQUIRY_ONLY") return "enquiries_only";
+  if (!seller.phoneVerified) return "unverified";
+  return null;
+}
+
+/** The copy that replaces the button, by reason. */
+export function phoneHiddenMessage(
+  reason: "enquiries_only" | "unverified",
+  noun: "owner" | "agent",
+): string {
+  return reason === "enquiries_only"
+    ? `This ${noun} takes enquiries only, so their number isn't shown. Send a message below and they'll get back to you.`
+    : `This ${noun} hasn't verified their number yet, so it isn't shown. Send a message below and they'll get back to you.`;
+}
 
 /** When no code could be sent (`503 sms_unavailable`). */
 export const SMS_UNAVAILABLE_MESSAGE =

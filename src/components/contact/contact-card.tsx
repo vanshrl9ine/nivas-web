@@ -9,9 +9,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SeoSeller } from "@/lib/api/types-seo";
 import { useAuth } from "@/lib/auth-context";
-import { REVEAL_MESSAGES, SAFETY_TIP } from "@/lib/contact-reveal";
+import {
+  phoneHiddenMessage,
+  phoneHiddenReason,
+  REVEAL_MESSAGES,
+  revealMessage,
+  SAFETY_TIP,
+} from "@/lib/contact-reveal";
 
-import { contactListingParams, type ContactListing } from "./contact-listing";
+import { CONTACT_CARD_ID, contactListingParams, type ContactListing } from "./contact-listing";
 import { LeadForm } from "./lead-form";
 import { RevealResult } from "./reveal-result";
 import { useContactReveal, useOwnListing } from "./use-contact-reveal";
@@ -45,7 +51,8 @@ export function agentLine(
 /**
  * The contact panel on a listing page (FE2-03): who is selling (Owner or
  * Agent, "Phone verified"), "Show phone number" through the verified reveal
- * (DEC-01), and the enquiry form. It never renders a phone number it did not
+ * (DEC-01) when the seller's number is verified and shown (DEC-64, F-46), and
+ * the enquiry form, which is the primary action otherwise. It never renders a phone number it did not
  * get from a reveal, so the server HTML has none. On the viewer's own listing
  * it offers management instead.
  */
@@ -54,11 +61,13 @@ export function ContactCard({ listing, seller }: ContactCardProps) {
   const own = useOwnListing(listing.id);
   const { user } = useAuth();
   const reveal = useContactReveal(listing.id, "contact_card");
-  const enquiriesOnly = listing.contactPreference === "ENQUIRY_ONLY";
+  // No "Show phone number" for a seller who takes enquiries only (F-46) or
+  // whose number isn't verified, which the API would refuse (DEC-64).
+  const phoneHidden = phoneHiddenReason(listing, seller);
   const live = listing.status === "ACTIVE";
 
   return (
-    <Card id="contact">
+    <Card id={CONTACT_CARD_ID} className="scroll-mt-20">
       <CardHeader>
         <CardTitle className="text-base">{own ? "Your listing" : `Contact the ${noun}`}</CardTitle>
       </CardHeader>
@@ -94,10 +103,13 @@ export function ContactCard({ listing, seller }: ContactCardProps) {
           <p className="text-sm text-muted-foreground">{REVEAL_MESSAGES.gone}</p>
         ) : (
           <>
-            {enquiriesOnly ? (
-              <p className="text-sm text-muted-foreground" data-enquiries-only>
-                This {noun} takes enquiries only, so their number isn&apos;t shown. Send a message
-                below and they&apos;ll get back to you.
+            {phoneHidden ? (
+              <p
+                className="text-sm text-muted-foreground"
+                data-enquiries-only={phoneHidden === "enquiries_only" ? "" : undefined}
+                data-unverified-seller={phoneHidden === "unverified" ? "" : undefined}
+              >
+                {phoneHiddenMessage(phoneHidden, noun)}
               </p>
             ) : (
               <RevealArea
@@ -167,7 +179,7 @@ export function RevealArea({
       )}
       {blocked && (
         <p role="status" className="text-sm text-muted-foreground">
-          {blocked === "own_listing" ? `${REVEAL_MESSAGES.own_listing}` : REVEAL_MESSAGES[blocked]}
+          {revealMessage(blocked, noun)}
         </p>
       )}
       {!blocked && state.status === "idle" && (

@@ -42,6 +42,19 @@ declare global {
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "";
 export const ANALYTICS_DEBUG = process.env.NEXT_PUBLIC_ANALYTICS_DEBUG === "true";
 
+/** Where the cookie banner keeps the visitor's answer: "granted" or "denied". */
+export const ANALYTICS_CONSENT_KEY = "nivas.analytics.consent";
+
+/** True only once the visitor has allowed analytics cookies on this browser. */
+export function analyticsConsentGranted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ANALYTICS_CONSENT_KEY) === "granted";
+  } catch {
+    return false;
+  }
+}
+
 function gtag(): Gtag | null {
   if (typeof window === "undefined") return null;
   return window.gtag ?? null;
@@ -198,7 +211,6 @@ export function listingParams(listing: ListingLike): ListingParams {
     locality: listing.localityName ?? listing.locality?.name ?? undefined,
     bedrooms: listing.bedrooms ?? undefined,
     price: listing.price ?? undefined,
-    is_verified: listing.verified ?? undefined,
   };
 }
 
@@ -254,7 +266,8 @@ const SLOT_BY_SECTION: Record<string, string> = {
 interface PromotedSectionLike {
   id: string;
   title: string;
-  listings: { id: string; title: string; propertyType?: string | null; price?: number | null }[];
+  /** The seller's title, if present, is never sent (review W1-FE2-1). */
+  listings: { id: string; propertyType?: string | null; price?: number | null }[];
 }
 
 /** GA4 promotion params for a paid home-page section on a city's page. */
@@ -267,7 +280,6 @@ export function promotionParams(section: PromotedSectionLike, city: string): Pro
     location_id: city.toLowerCase(),
     items: section.listings.map((listing, index) => ({
       item_id: listing.id,
-      item_name: listing.title,
       item_category: listing.propertyType?.toLowerCase() ?? undefined,
       location_id: city.toLowerCase(),
       price: listing.price ?? undefined,

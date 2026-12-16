@@ -10,6 +10,7 @@ import {
 } from "@/components/listing/close-listing-dialog";
 import { PerformanceCard } from "@/components/dashboard/performance-card";
 import { SellerZeroState } from "@/components/dashboard/seller-zero-state";
+import { VerifyNumberNudge } from "@/components/dashboard/verify-number-nudge";
 import { ExpiryNote } from "@/components/listing/expiry-note";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { Pager } from "@/components/pager";
@@ -91,6 +92,7 @@ function DashboardView() {
         </Button>
       </div>
 
+      <VerifyNumberNudge />
       <PlanSummary />
       <PerformanceCard />
 

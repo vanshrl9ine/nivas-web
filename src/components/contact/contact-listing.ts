@@ -33,3 +33,6 @@ export function contactListingParams(listing: ContactListing): ListingParams {
     price: listing.price,
   };
 }
+
+/** The contact card's element id: the mobile bar gives way while it is on screen. */
+export const CONTACT_CARD_ID = "contact";

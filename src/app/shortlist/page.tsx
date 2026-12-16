@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Trash2 } from "lucide-react";
+import { Columns3, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ListingCardTile } from "@/components/listing-card-tile";
@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastApiError } from "@/lib/api/toast-error";
 import { shortlistApi } from "@/lib/api/endpoints";
+import type { ListingCard } from "@/lib/api/types";
+import { MAX_COMPARE, MIN_COMPARE, compareHref } from "@/lib/compare";
 import { formatRelative } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 
@@ -60,25 +62,28 @@ function ShortlistView() {
           ))}
         </div>
       ) : data && data.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {data.map((entry) => (
-            <ListingCardTile key={entry.listing.id} listing={entry.listing}>
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  {entry.note ? `“${entry.note}” · ` : ""}saved {formatRelative(entry.savedAt)}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() => void remove(entry.listing.id)}
-                  aria-label="Remove from shortlist"
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            </ListingCardTile>
-          ))}
-        </div>
+        <>
+          <CompareLink homes={data.map((entry) => entry.listing)} />
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {data.map((entry) => (
+              <ListingCardTile key={entry.listing.id} listing={entry.listing}>
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                  <span className="min-w-0 truncate">
+                    {entry.note ? `“${entry.note}” · ` : ""}saved {formatRelative(entry.savedAt)}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => void remove(entry.listing.id)}
+                    aria-label="Remove from shortlist"
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </ListingCardTile>
+            ))}
+          </div>
+        </>
       ) : (
         <EmptyState
           title="Nothing saved yet"
@@ -90,6 +95,22 @@ function ShortlistView() {
       )}
 
       <SentEnquiries />
+    </div>
+  );
+}
+
+/** Compare homes (F-38): offered once two shortlisted homes are still on the market. */
+function CompareLink({ homes }: { homes: ListingCard[] }) {
+  const available = homes.filter((home) => home.available).map((home) => home.id);
+  if (available.length < MIN_COMPARE) return null;
+  return (
+    <div className="mb-4 flex justify-end">
+      <Button asChild variant="outline" size="sm">
+        <Link href={compareHref(available)}>
+          <Columns3 className="size-4" />
+          Compare {Math.min(available.length, MAX_COMPARE)} homes
+        </Link>
+      </Button>
     </div>
   );
 }

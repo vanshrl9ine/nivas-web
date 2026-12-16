@@ -7,6 +7,7 @@ import { SiteHeader } from "@/components/site-header";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/auth-context";
 import { ROOT_METADATA } from "@/lib/seo/metadata";
+import { WebVitals } from "@/lib/vitals/web-vitals";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -43,6 +44,7 @@ export default function RootLayout({
           <SiteFooter />
           <Toaster richColors position="top-center" />
           <Analytics />
+          <WebVitals />
         </AuthProvider>
       </body>
     </html>

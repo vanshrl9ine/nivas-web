@@ -5,6 +5,9 @@ vi.mock("@/lib/api/endpoints", () => ({
   promotionApi: { sendEvents: (body: unknown) => sendEvents(body) },
 }));
 
+// qa2's shared PII scanner, the one the e2e suite runs over every page.
+import { findPersonalData } from "../../../e2e/pii.mjs";
+
 import { takePromotionToken } from "./attribution";
 import { promotedItem } from "./fixtures.test-helpers";
 import {
@@ -50,7 +53,6 @@ describe("promotedGaParams (PL-8)", () => {
       items: [
         {
           item_id: "19574e64-c30e-413e-8464-0b9e785fc5af",
-          item_name: "Bright 2 BHK near Forum Mall",
           item_category: "apartment",
           location_id: "bengaluru",
           price: 42000,
@@ -67,6 +69,15 @@ describe("promotedGaParams (PL-8)", () => {
     );
     expect(params.location_id).toBe("bengaluru-koramangala");
     expect(params.items[0].index).toBe(1);
+  });
+
+  it("never sends the seller's title, even one with a phone number in it (W1-FE2-1)", () => {
+    const item = promotedItem();
+    item.listing.title = "Call 98765 43210 for this flat";
+    const params = promotedGaParams(item, 1);
+    expect(params.items[0]).not.toHaveProperty("item_name");
+    expect(JSON.stringify(params)).not.toMatch(/Call|98765|43210/);
+    expect(findPersonalData(JSON.stringify(params))).toEqual([]);
   });
 
   it("never carries the token or seller data", () => {

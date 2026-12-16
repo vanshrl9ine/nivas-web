@@ -17,6 +17,7 @@ export const PRIVATE_ROUTE_ROOTS = [
   "account",
   "admin",
   "alerts",
+  "compare",
 ] as const;
 
 export type PrivateRouteRoot = (typeof PRIVATE_ROUTE_ROOTS)[number];

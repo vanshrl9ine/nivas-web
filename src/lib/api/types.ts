@@ -912,6 +912,23 @@ export interface ListingCard {
   publishedAt: string | null;
 }
 
+/** `GET /api/v1/compare?ids=a,b[,c,d]` (F-38): 2 to 4 homes side by side, no seller contact data. */
+export interface CompareRow {
+  label: string;
+  values: string[];
+  differs: boolean;
+}
+
+export interface CompareResponse {
+  listings: (ListingCard & {
+    ref?: string | null;
+    slug?: string | null;
+    carpetAreaSqft?: number | null;
+  })[];
+  rows: CompareRow[];
+  differingCount: number;
+}
+
 export interface SavedListing {
   listing: ListingCard;
   note: string | null;

@@ -121,6 +121,32 @@ describe("ContactCard (FE2-03)", () => {
     expect(markup).toMatch(/takes enquiries only, so their number isn(&#x27;|')t shown/);
   });
 
+  it("hides Show phone number up front for a seller whose number isn't verified (DEC-64)", () => {
+    const markup = render({ seller: { ...owner, phoneVerified: false } });
+    expect(markup).not.toContain("Show phone number");
+    expect(markup).toContain("data-unverified-seller");
+    expect(markup).toMatch(
+      /This owner hasn(&#x27;|')t verified their number yet, so it isn(&#x27;|')t shown\. Send a message below and they(&#x27;|')ll get back to you\./,
+    );
+    // Enquiring is what is left, and nothing asks for sign-in or a code first.
+    expect(markup).toContain("Send the owner a message");
+    expect(markup).not.toContain("Free for signed-in users");
+    // No warning badge: only the absence of "Phone verified".
+    expect(visibleText(markup)).not.toMatch(/unverified/i);
+    expect(render({ seller: { ...agent, phoneVerified: false } })).toMatch(
+      /This agent hasn(&#x27;|')t verified their number yet/,
+    );
+  });
+
+  it("keeps the enquiries-only wording when the seller chose it, verified or not", () => {
+    const markup = render({
+      listing: { contactPreference: "ENQUIRY_ONLY" },
+      seller: { ...owner, phoneVerified: false },
+    });
+    expect(markup).toContain("data-enquiries-only");
+    expect(markup).not.toContain("data-unverified-seller");
+  });
+
   it("offers no contact on a listing that is not live", () => {
     const markup = render({ listing: { status: "RENTED_OUT" as ContactListing["status"] } });
     expect(markup).toContain("This home is no longer available.");

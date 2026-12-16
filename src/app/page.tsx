@@ -5,9 +5,11 @@ import { CityTiles } from "@/components/city/city-tiles";
 import { HomeSearchForm } from "@/components/city/home-search-form";
 import { HomeSections } from "@/components/city/home-sections";
 import { RecentlyViewed } from "@/components/city/recently-viewed";
+import { JsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
 import { getCities, getHome, getSitemapBuckets } from "@/lib/server/api";
 import { cityCounts } from "@/lib/seo/indexability";
+import { graph, organization, webSite } from "@/lib/seo/jsonld";
 import { pageMetadata, SITE_DESCRIPTION } from "@/lib/seo/metadata";
 import { isBuildPhase } from "@/lib/seo/site-env";
 import { landingPath, searchPathFor } from "@/lib/seo/urls";
@@ -30,7 +32,10 @@ const QUICK_LINKS: { label: string; href: string }[] = [
       "/search",
   },
   { label: "Villas for sale", href: searchPathFor({ listingType: "SALE", propertyTypes: ["VILLA"] }) },
-  { label: "Verified rentals in Pune", href: searchPathFor({ city: "Pune", listingType: "RENT", verifiedOnly: true }) },
+  {
+    label: "Homes for rent in Pune",
+    href: landingPath({ listingType: "RENT", group: "properties", citySlug: "pune" }) ?? "/search",
+  },
 ];
 
 /**
@@ -56,6 +61,7 @@ export default async function HomePage() {
 
   return (
     <div>
+      <JsonLd data={graph(organization(), webSite())} />
       <section className="border-b bg-gradient-to-b from-muted/50 to-background">
         <div className="mx-auto max-w-4xl px-4 py-20 text-center">
           <h1 className="text-balance text-4xl font-bold tracking-tight sm:text-5xl">Find your next home</h1>

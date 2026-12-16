@@ -123,7 +123,7 @@ function refinements(search: SearchCriteria, cityName: string): LandingLink[] {
   return [
     { label: "Furnished", href: searchPathFor({ ...base, furnishing: ["FULLY_FURNISHED"] }) },
     { label: "Semi-furnished", href: searchPathFor({ ...base, furnishing: ["SEMI_FURNISHED"] }) },
-    { label: "Verified only", href: searchPathFor({ ...base, verifiedOnly: true }) },
+    ...(search.sellerType ? [] : [{ label: "Owner only", href: searchPathFor({ ...base, sellerType: "OWNER" as const }) }]),
     { label: "Lowest price first", href: searchPathFor({ ...base, sort: "PRICE_ASC" }) },
     { label: "Newest first", href: searchPathFor({ ...base, sort: "NEWEST" }) },
   ];

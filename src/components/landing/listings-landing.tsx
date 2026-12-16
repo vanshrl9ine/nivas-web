@@ -1,11 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Breadcrumbs, type Crumb } from "@/components/listing/breadcrumbs";
+import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { Pager } from "@/components/pager";
 import { PropertyCard } from "@/components/property-card";
+import { JsonLd } from "@/components/seo/json-ld";
 import type { SeoPropertySummary } from "@/lib/api/types-seo";
+import { breadcrumbs, graph, itemList } from "@/lib/seo/jsonld";
 import { LANDING_PAGE_SIZE } from "@/lib/seo/landing";
+import { organicListingPaths } from "@/lib/seo/urls";
 
 export interface LandingLink {
   label: string;
@@ -48,6 +51,7 @@ export function ListingsLanding(props: ListingsLandingProps) {
   const { cards, page } = props;
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8">
+      <JsonLd data={graph(breadcrumbs(crumbsForJsonLd(props.breadcrumbs)), itemList(organicListingPaths(cards)))} />
       <header className="space-y-3">
         <Breadcrumbs items={props.breadcrumbs} />
         <h1 className="text-3xl font-bold tracking-tight">{props.heading}</h1>

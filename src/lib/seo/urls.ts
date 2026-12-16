@@ -128,3 +128,17 @@ export function canonicalPath(path: string, page?: number | null): string {
   if (clean === "") clean = "/";
   return page != null && Number.isInteger(page) && page >= 2 ? `${clean}?page=${page}` : clean;
 }
+
+/**
+ * Canonical paths of organic result cards, for `itemList()`; a card without a
+ * usable ref or id is skipped rather than breaking the page.
+ */
+export function organicListingPaths(cards: readonly ListingPathInput[]): string[] {
+  return cards.flatMap((card) => {
+    try {
+      return [listingPath(card)];
+    } catch {
+      return [];
+    }
+  });
+}

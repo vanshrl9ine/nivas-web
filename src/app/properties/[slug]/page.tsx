@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { MapPin } from "lucide-react";
 
-import { Breadcrumbs, type Crumb } from "@/components/listing/breadcrumbs";
+import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { Gallery, type GalleryImage } from "@/components/listing/gallery";
 import { contactListingProps, detailParams, sellerProps } from "@/components/listing/island-props";
 import {
@@ -13,12 +13,14 @@ import {
 } from "@/components/listing/listing-contact-islands";
 import { ListingViewBeacon } from "@/components/listing/listing-view-beacon";
 import { Specs } from "@/components/listing/specs";
+import { JsonLd } from "@/components/seo/json-ld";
 import { ShortlistButton } from "@/components/shortlist-button";
 import { Badge } from "@/components/ui/badge";
 import type { ListingResolve, SeoListingDetail } from "@/lib/api/types-seo";
 import { formatDate, formatNumber, formatPriceFor, humanise } from "@/lib/format";
 import { bhkFor, facetPurpose, facetSubject, type FacetGroup } from "@/lib/seo/facets";
 import { isOptimisableImage } from "@/lib/seo/images";
+import { graph, listingGraph } from "@/lib/seo/jsonld";
 import {
   COMMERCIAL_TYPES,
   listingDescription,
@@ -171,6 +173,7 @@ export default async function ListingPage({ params }: { params: Params }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 pb-28 lg:pb-6">
+      <JsonLd data={graph(listingGraph(listing, listingPath(listing), crumbsForJsonLd(crumbs)))} />
       <Breadcrumbs items={crumbs} />
 
       <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_360px]">

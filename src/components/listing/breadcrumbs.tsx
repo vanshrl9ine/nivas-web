@@ -30,3 +30,8 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
     </nav>
   );
 }
+
+/** The same trail for `breadcrumbs()` in JSON-LD: one source for the visible and structured crumbs. */
+export function crumbsForJsonLd(items: Crumb[]): { name: string; path?: string }[] {
+  return items.map((item) => (item.href ? { name: item.name, path: item.href } : { name: item.name }));
+}

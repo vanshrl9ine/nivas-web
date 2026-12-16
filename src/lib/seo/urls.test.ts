@@ -7,6 +7,7 @@ import {
   landingPath,
   listingPath,
   localityPath,
+  organicListingPaths,
   parseListingSegment,
   searchPathFor,
   siteUrl,
@@ -147,5 +148,16 @@ describe("canonicalPath", () => {
   it("keeps page 2 and later only", () => {
     expect(canonicalPath("/rent/flats-in-bengaluru", 1)).toBe("/rent/flats-in-bengaluru");
     expect(canonicalPath("/rent/flats-in-bengaluru", 2)).toBe("/rent/flats-in-bengaluru?page=2");
+  });
+});
+
+describe("organicListingPaths", () => {
+  it("keeps cards with a usable ref or id and skips the rest", () => {
+    expect(
+      organicListingPaths([
+        { ref: "k7m2x9qa", slug: "2-bhk-flat", id: "x" },
+        { ref: null, slug: null, id: "not-a-uuid" },
+      ] as never),
+    ).toEqual(["/properties/2-bhk-flat-k7m2x9qa"]);
   });
 });

@@ -1,0 +1,30 @@
+{
+  "$id": "https://nivas.example/schemas/product-offer.json",
+  "title": "Product with Offer (Google product snippet required fields)",
+  "type": "object",
+  "required": ["@type", "@id", "name", "offers"],
+  "properties": {
+    "@type": { "type": "array", "contains": { "const": "Product" }, "minItems": 2 },
+    "@id": { "type": "string", "pattern": "^https://[^\\s]+#home$" },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "maxLength": 300 },
+    "image": { "type": "array", "items": { "type": "string", "pattern": "^https?://" }, "maxItems": 6 },
+    "geo": {
+      "type": "object",
+      "required": ["latitude", "longitude"],
+      "properties": { "latitude": { "type": "number" }, "longitude": { "type": "number" } }
+    },
+    "offers": {
+      "type": "object",
+      "required": ["@type", "url", "price", "priceCurrency", "availability"],
+      "properties": {
+        "@type": { "const": "Offer" },
+        "url": { "type": "string", "pattern": "^https://" },
+        "price": { "type": "string", "pattern": "^\\d+(\\.\\d{1,2})?$" },
+        "priceCurrency": { "const": "INR" },
+        "availability": { "const": "https://schema.org/InStock" }
+      }
+    }
+  },
+  "not": { "anyOf": [{ "required": ["seller"] }, { "required": ["telephone"] }, { "required": ["email"] }] }
+}

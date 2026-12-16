@@ -62,6 +62,13 @@ const eslintConfig = defineConfig([
     plugins: { "nivas-server": serverBoundary },
     rules: { "nivas-server/no-browser-api": "error" },
   },
+  // FE1-07: <JsonLd> is the one place allowed to set inner HTML; its
+  // serialiser escapes "<", so nothing else may (tech-design §4.1).
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/components/seo/json-ld.tsx"],
+    rules: { "react/no-danger": "error" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

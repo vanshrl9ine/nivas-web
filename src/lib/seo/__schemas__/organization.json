@@ -1,0 +1,16 @@
+{
+  "$id": "https://nivas.example/schemas/organization.json",
+  "title": "Organization (logo and url)",
+  "type": "object",
+  "required": ["@type", "@id", "name", "url", "logo"],
+  "properties": {
+    "@type": { "const": "Organization" },
+    "url": { "type": "string", "pattern": "^https://" },
+    "logo": {
+      "type": "object",
+      "required": ["url"],
+      "properties": { "url": { "type": "string", "pattern": "^https://[^\\s]+\\.png$" } }
+    },
+    "sameAs": { "type": "array", "items": { "type": "string", "pattern": "^https://" } }
+  }
+}

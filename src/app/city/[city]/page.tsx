@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 
 import { CitySwitcher } from "@/components/city/city-switcher";
 import { HomeSections } from "@/components/city/home-sections";
+import { JsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
 import type { ListingType } from "@/lib/api/types";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
@@ -13,8 +14,9 @@ import { getCities, getCityHome, getPlace, searchListings } from "@/lib/server/a
 import type { FacetGroup } from "@/lib/seo/facets";
 import { cityHubDescription, cityHubTitle, landingLinkLabel } from "@/lib/seo/hub-text";
 import { isCityIndexable } from "@/lib/seo/indexability";
+import { breadcrumbs, graph, itemList } from "@/lib/seo/jsonld";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
-import { cityPath, isSlug, landingPath, localityPath, searchPathFor } from "@/lib/seo/urls";
+import { cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
 
 export const revalidate = 300;
 
@@ -88,9 +90,17 @@ export default async function CityHubPage({ params }: { params: Params }) {
   const { city: segment } = await params;
   const { city, home, activeCount, localities, cities } = await loadCity(segment);
   const hasHomes = home.sections.some((section) => section.listings.length > 0);
+  // ItemList: organic rails only; promoted homes never reach structured data.
+  const organic = home.sections.filter((section) => section.kind === "ORGANIC").flatMap((section) => section.listings);
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-8">
+      <JsonLd
+        data={graph(
+          breadcrumbs([{ name: "Home", path: "/" }, { name: city.name }]),
+          itemList([...new Set(organicListingPaths(organic))]),
+        )}
+      />
       <header className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

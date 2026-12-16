@@ -649,7 +649,8 @@ export interface SavedSearchResponse {
   id: string;
   name: string;
   criteria: SearchCriteria;
-  alertFrequency: AlertFrequency;
+  /** `OFF` from BE3-10 on; older APIs say `NONE`, which means the same. */
+  alertFrequency: AlertFrequency | SavedSearchFrequency;
   lastAlertedAt: string | null;
   createdAt: string;
   newMatchCount: number;

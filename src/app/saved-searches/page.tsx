@@ -9,6 +9,8 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
@@ -19,19 +21,17 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastApiError } from "@/lib/api/toast-error";
 import { savedSearchApi } from "@/lib/api/endpoints";
-import type { AlertFrequency, SavedSearchResponse } from "@/lib/api/types";
-import { ALERT_FREQUENCIES } from "@/lib/api/types";
+import type { AlertChannels, SavedSearchFrequency, SavedSearchResponse } from "@/lib/api/types";
+import {
+  channelsOf,
+  describeAlerts,
+  FREQUENCY_LABELS,
+  frequencyOf,
+  SAVED_SEARCH_FREQUENCIES,
+} from "@/lib/alerts";
 import { formatPrice, formatRelative, humanise } from "@/lib/format";
 import { criteriaToSearchParams } from "@/lib/search-params";
 import { useAsync } from "@/lib/use-async";
-
-/** Alerts in words: "Daily alerts" rather than a bare "Daily" or "None". */
-const ALERT_LABELS: Record<AlertFrequency, string> = {
-  NONE: "No alerts",
-  INSTANT: "Instant alerts",
-  DAILY: "Daily alerts",
-  WEEKLY: "Weekly alerts",
-};
 
 export default function SavedSearchesPage() {
   return (
@@ -44,14 +44,21 @@ export default function SavedSearchesPage() {
 function SavedSearchesView() {
   const { data, error, loading, reload } = useAsync(() => savedSearchApi.list(), []);
 
-  async function setFrequency(saved: SavedSearchResponse, frequency: AlertFrequency) {
+  /** Frequency and channels are saved together, so one change never resets the other. */
+  async function saveAlerts(
+    saved: SavedSearchResponse,
+    changes: { frequency?: SavedSearchFrequency; channels?: AlertChannels },
+  ) {
+    const frequency = changes.frequency ?? frequencyOf(saved.alertFrequency);
+    const channels = changes.channels ?? channelsOf(saved);
     try {
       await savedSearchApi.update(saved.id, {
         name: saved.name,
         criteria: saved.criteria,
         alertFrequency: frequency,
+        channels,
       });
-      toast.success(frequency === "NONE" ? "Alerts turned off" : "Alert preference saved");
+      toast.success(describeAlerts(frequency, channels));
       reload();
     } catch (caught) {
       toastApiError(caught, "Could not update that search");
@@ -111,7 +118,7 @@ function SavedSearchesView() {
                       {/* The backend's watermark moves whenever matches are
                           checked, whether or not an alert went out, so it is
                           called what it is. */}
-                      {saved.alertFrequency !== "NONE" &&
+                      {frequencyOf(saved.alertFrequency) !== "OFF" &&
                         saved.lastAlertedAt &&
                         ` · checked for new homes ${formatRelative(saved.lastAlertedAt)}`}
                     </p>
@@ -119,26 +126,28 @@ function SavedSearchesView() {
 
                   <div className="flex items-center gap-2">
                     <Select
-                      value={saved.alertFrequency}
-                      onValueChange={(value) => void setFrequency(saved, value as AlertFrequency)}
+                      value={frequencyOf(saved.alertFrequency)}
+                      onValueChange={(value) =>
+                        void saveAlerts(saved, { frequency: value as SavedSearchFrequency })
+                      }
                     >
                       <SelectTrigger
                         size="sm"
-                        className="w-[150px]"
-                        aria-label={`Alerts for ${saved.name}`}
+                        className="w-[130px]"
+                        aria-label={`How often to alert you about ${saved.name}`}
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {ALERT_FREQUENCIES.map((frequency) => (
+                        {SAVED_SEARCH_FREQUENCIES.map((frequency) => (
                           <SelectItem key={frequency} value={frequency}>
                             <span className="flex items-center gap-1.5">
-                              {frequency === "NONE" ? (
-                                <BellOff className="size-3" />
+                              {frequency === "OFF" ? (
+                                <BellOff className="size-3" aria-hidden />
                               ) : (
-                                <Bell className="size-3" />
+                                <Bell className="size-3" aria-hidden />
                               )}
-                              {ALERT_LABELS[frequency]}
+                              {FREQUENCY_LABELS[frequency]}
                             </span>
                           </SelectItem>
                         ))}
@@ -162,6 +171,11 @@ function SavedSearchesView() {
                     </Button>
                   </div>
                 </div>
+
+                <AlertChannelsRow
+                  saved={saved}
+                  onChange={(channels) => void saveAlerts(saved, { channels })}
+                />
               </CardContent>
             </Card>
           ))}
@@ -194,4 +208,49 @@ function describe(saved: SavedSearchResponse): string {
   if (criteria.amenities?.length) parts.push(`${criteria.amenities.length} amenities`);
 
   return parts.length > 0 ? parts.join(" · ") : "no filters";
+}
+
+/** Email and in-app switches for one search; greyed out while its alerts are off. */
+function AlertChannelsRow({
+  saved,
+  onChange,
+}: {
+  saved: SavedSearchResponse;
+  onChange: (channels: AlertChannels) => void;
+}) {
+  const channels = channelsOf(saved);
+  const off = frequencyOf(saved.alertFrequency) === "OFF";
+  return (
+    <fieldset
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm"
+      disabled={off}
+      aria-describedby={off ? `${saved.id}-off` : undefined}
+    >
+      <legend className="sr-only">Where to send alerts for {saved.name}</legend>
+      <span className="text-muted-foreground">Send alerts</span>
+      {(
+        [
+          ["email", "By email"],
+          ["inApp", "In the app"],
+        ] as const
+      ).map(([key, label]) => (
+        <div key={key} className="flex items-center gap-2">
+          <Checkbox
+            id={`${saved.id}-${key}`}
+            checked={channels[key]}
+            disabled={off}
+            onCheckedChange={(checked) => onChange({ ...channels, [key]: checked === true })}
+          />
+          <Label htmlFor={`${saved.id}-${key}`} className="font-normal">
+            {label}
+          </Label>
+        </div>
+      ))}
+      {off && (
+        <span id={`${saved.id}-off`} className="text-xs text-muted-foreground">
+          Alerts are off for this search.
+        </span>
+      )}
+    </fieldset>
+  );
 }

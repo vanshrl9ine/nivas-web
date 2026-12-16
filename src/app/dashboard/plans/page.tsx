@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Info } from "lucide-react";
 
@@ -34,7 +35,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, randomUuid } from "@/lib/api/client";
 import { billingApi, propertyApi } from "@/lib/api/endpoints";
 import type { CheckoutResponse, EntitlementsResponse, PackageResponse } from "@/lib/api/types";
 import {
@@ -51,6 +52,8 @@ import {
 } from "@/lib/paid-plans";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
+import { opensPaymentWindow, pendingCheckouts, storedCheckout } from "@/lib/payments/checkout";
+import { orderPath, usePayOrder } from "@/lib/payments/use-pay-order";
 
 export default function PlansPage() {
   return (
@@ -241,13 +244,11 @@ function PackageCard({
 }
 
 /**
- * Starts a checkout and shows the order it created.
- *
- * Deliberately stops there. Creating an order takes no money and grants
- * nothing: the order becomes PAID only when the gateway confirms the payment
- * to the backend. A "success" screen at this point would be a
- * lie, so the dialog says what is pending and links to the order, which
- * reports the real status.
+ * Creates the order and opens the payment window for it (F-12). The order
+ * page then says where the payment stands; nothing here claims success, since
+ * an order is PAID only once the bank's confirmation reaches the server.
+ * Where the gateway has no window (the local one), the dialog stops at the
+ * created order and links to it.
  */
 function CheckoutDialog({
   salesPackage,
@@ -300,6 +301,10 @@ function CheckoutForm({
   const [couponCode, setCouponCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<CheckoutResponse | null>(null);
+  // One key per dialog: a double click or a retried request gets the same order.
+  const [attemptKey] = useState(randomUuid);
+  const { pay, opening } = usePayOrder();
+  const router = useRouter();
   // A refusal (a pack too small for what is live, a sold-out slot, a bad
   // coupon) is shown in the dialog, where the buyer is deciding, not as a
   // toast that is gone before it is read.
@@ -309,17 +314,21 @@ function CheckoutForm({
     setSubmitting(true);
     setRefusal(null);
     try {
-      const created = await billingApi.checkout({
-        packageCode: salesPackage.code,
-        propertyId: needsListing ? propertyId : null,
-        couponCode: couponCode.trim() || null,
-      });
-      setOrder(created);
+      const created = await billingApi.checkout(
+        {
+          packageCode: salesPackage.code,
+          propertyId: needsListing ? propertyId : null,
+          listingId: needsListing ? propertyId : null,
+          couponCode: couponCode.trim() || null,
+        },
+        attemptKey,
+      );
       pendingOrders.remember(created.orderId);
       track("begin_checkout", {
         currency: created.currency,
         value: created.amountPaise / 100,
         coupon: created.couponCode ?? undefined,
+        item_category: salesPackage.packageType.toLowerCase(),
         items: [
           planItem(
             { ...created, packageType: salesPackage.packageType },
@@ -327,6 +336,18 @@ function CheckoutForm({
           ),
         ],
       });
+      const checkout = storedCheckout(created, salesPackage.name);
+      if (checkout) pendingCheckouts.save(checkout);
+      if (checkout && opensPaymentWindow(checkout.gateway)) {
+        // Close the dialog first: its focus trap would keep the keyboard and
+        // pointer away from the payment window. The window takes the buyer to
+        // the order page however it ends; if it cannot open, go there now
+        // ("Pay now" is offered on it).
+        onClose();
+        if (!(await pay(checkout))) router.push(orderPath(created.orderId));
+        return;
+      }
+      setOrder(created);
     } catch (caught) {
       // Sold-out inventory, a used-up coupon, a listing that is not live, or a
       // listing pack smaller than what is live (409) all come back as
@@ -463,12 +484,13 @@ function CheckoutForm({
           onClick={() => void checkout()}
           disabled={
             submitting ||
+            opening ||
             (needsListing && !propertyId) ||
             notice?.kind === "too-small" ||
             slots?.kind === "sold-out"
           }
         >
-          {submitting ? "Creating order…" : "Create order"}
+          {submitting || opening ? "Opening payment…" : "Continue to payment"}
         </Button>
       </DialogFooter>
     </DialogContent>

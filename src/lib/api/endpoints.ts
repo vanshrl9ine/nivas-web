@@ -492,8 +492,14 @@ export const billingApi = {
    * take payment: the order is PAID only once the provider's signed webhook
    * reaches the backend.
    */
-  checkout: (body: CheckoutRequest) =>
-    apiFetch<CheckoutResponse>("/api/v1/checkout", { method: "POST", body }),
+  checkout: (body: CheckoutRequest, idempotencyKey?: string) =>
+    apiFetch<CheckoutResponse>("/api/v1/checkout", {
+      method: "POST",
+      body,
+      // One key per checkout attempt: a double click or a retried request
+      // returns the same order instead of creating a second one (BE2-08).
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    }),
 
   orders: (page = 0, size = 20) =>
     apiFetch<PageResponse<OrderResponse>>(`/api/v1/orders?${toQueryString({ page, size })}`),

@@ -120,9 +120,20 @@ export function landingPath(criteria: LandingCriteria): string | null {
   return facet === null ? null : `/${sectionFor(criteria.listingType)}/${facet}`;
 }
 
+/**
+ * The `/search` query for criteria. `sellerType` is set here when the shared
+ * serialiser leaves it out (fe2 added it there after wave 1; until that merges
+ * a by-owner landing would otherwise list agents too). A no-op once it does.
+ */
+export function searchQuery(criteria: SearchCriteria): URLSearchParams {
+  const params = criteriaToSearchParams(criteria);
+  if (criteria.sellerType && !params.has("sellerType")) params.set("sellerType", criteria.sellerType);
+  return params;
+}
+
 /** `/search?…` for criteria (noindex, disallowed): for filters a landing can't express. */
 export function searchPathFor(criteria: SearchCriteria): string {
-  const query = criteriaToSearchParams(criteria).toString();
+  const query = searchQuery(criteria).toString();
   return query ? `/search?${query}` : "/search";
 }
 

@@ -17,10 +17,9 @@ import type {
   SeoPropertySummary,
   SearchStats,
 } from "@/lib/api/types-seo";
-import { criteriaToSearchParams } from "@/lib/search-params";
 
 import { apiBaseUrl, edgeHeaders, SLUG_PATTERN, UpstreamError } from "./upstream";
-import { REF_PATTERN } from "@/lib/seo/urls";
+import { REF_PATTERN, searchQuery } from "@/lib/seo/urls";
 
 /**
  * The server's way to the API (tech-design §1.1). Every server page, route
@@ -190,7 +189,7 @@ const searchByQuery = cache(
  * Calls with equal criteria share one request per render.
  */
 export function searchListings(criteria: SearchCriteria): Promise<Fetched<SeoSearchResponse>> {
-  return searchByQuery(criteriaToSearchParams(criteria).toString());
+  return searchByQuery(searchQuery(criteria).toString());
 }
 
 /** At most 50 pages of 1,000 buckets; past that the roll-up is a partial count. */

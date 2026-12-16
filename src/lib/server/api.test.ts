@@ -15,6 +15,8 @@ import {
   serverGet,
   UpstreamError,
 } from "./api";
+import { searchPathFor, searchQuery } from "@/lib/seo/urls";
+
 import { assertServerEnv } from "./upstream";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -236,5 +238,14 @@ describe("guide data (FE1-14)", () => {
     expect(String(fetchMock.mock.calls[0][0])).toBe(
       "http://api.test/api/v1/search/nearby-localities?localitySlug=bengaluru-koramangala&size=6",
     );
+  });
+});
+
+describe("searchQuery (FE1-13)", () => {
+  it("always carries the owner filter of a by-owner landing", () => {
+    const query = searchQuery({ city: "bengaluru", listingType: "RENT", sellerType: "OWNER" });
+    expect(query.getAll("sellerType")).toEqual(["OWNER"]);
+    expect(searchQuery({ city: "bengaluru" }).has("sellerType")).toBe(false);
+    expect(searchPathFor({ city: "Pune", sellerType: "OWNER" })).toContain("sellerType=OWNER");
   });
 });

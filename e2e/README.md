@@ -30,20 +30,29 @@ E2E_START_SERVERS=1 npm run e2e   # start the mock and `next start` (on an exist
 | `E2E_STRICT` | unset | `1` (release candidate): pending checks fail like any other |
 | `E2E_PAID_PLANS` | unset | `true` when the build has `NEXT_PUBLIC_PAID_PLANS` on |
 | `E2E_WORKERS` | `2` | parallel workers (the shared stack rate-limits per IP) |
-| `E2E_GONE_REF`, `E2E_RENAMED_PATH`, `E2E_THIN_LOCALITY` | from the mock | fixture data when the API is not the mock (see `seo/manifest.ts`) |
+| `E2E_SEO_MIN_LISTINGS` | `3` | the build's `NIVAS_SEO_MIN_LISTINGS` (DEC-09): below it a locality or landing page is `noindex` |
+| `E2E_GONE_REFS` | from the mock | comma list of closed listing refs (expect 410) when the API is not the mock |
+| `E2E_NOT_FOUND_REFS` | from the mock | comma list of draft or pending refs (expect 404) when the API is not the mock |
+| `E2E_CITY_ALIAS` | mock: `bangalore=bengaluru` | `old=new` city slug pair that must 301/308 |
+| `E2E_RENAMED_LOCALITY` | mock: `bengaluru/koramangala-6th-block=koramangala` | `city/old=new` locality slug pair that must 301/308 |
+| `E2E_DEMO_PASSWORD` | `demo-password-1234` | password of the demo accounts when the API is a real gateway |
+| `E2E_RUN_ID` | generated | tags the run's test data (`e2e+<run id>-…@nivas.test`, `E2E <run id> …`); set one to rerun the teardown of a crashed run |
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `playwright.config.ts` | projects `seo` (JavaScript off, no retries), `desktop` (1280×800), `mobile` (390×664 touch, T-14; runs tests tagged `@mobile` or `@mobile-only`) |
-| `fixtures/test.ts` | the suites' `test` and `check()`; fixtures `api`, `mock`, `scenario`, `dataLayer`, `pageErrors`, `runId` |
+| `fixtures/test.ts` | the suites' `test` and `check()`; fixtures `api`, `mock`, `scenario`, `dataLayer`, `pageErrors`, `runId`, `crawler`, `manifest` |
 | `fixtures/api.ts` | API helpers (sign-in as a fixture account, JSON calls) and the mock's controls |
 | `fixtures/datalayer.ts` | records every `gtag()` call from the first script on, for analytics assertions |
 | `fixtures/run.ts` | run id, run-tagged emails and titles, the cleanup registry the global teardown replays |
 | `pii.mjs` | the one phone/email rule for every privacy check (anchored so ids never match) |
 | `pending.json` | checks waiting on an unmerged ticket |
-| `seo/` | the SEO suite (QA2-C) |
+| `seo/*.spec.ts` | the SEO suite (QA2-C): raw HTML with JavaScript off, status codes, redirects, sitemaps, JSON-LD |
+| `seo/lib/crawler.ts` | fetches without following redirects and parses each page once in a JavaScript-off Chromium |
+| `seo/lib/manifest.ts` | the URLs to crawl, built from the API (cities, localities, landings, one listing of each kind, gone refs) |
+| `seo/lib/rules.ts` | the shared expectations: canonical form, robots, JSON-LD schemas, price spellings, personal data |
 | `mock-api/` | the mock API (QA2-B, QA2-H; its own README) |
 
 ## Writing a check

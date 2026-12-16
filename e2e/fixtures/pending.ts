@@ -61,7 +61,15 @@ export const ANNOTATION = {
 export function summarizeError(error: unknown, lines = 6): string {
   const text = error instanceof Error ? (error.message || String(error)) : String(error);
   const plain = text.replace(/\u001b\[[0-9;]*m/g, "");
-  return plain.split("\n").filter((l) => l.trim()).slice(0, lines).join("\n");
+  // A check's message is "expect(received).toEqual(expected)" plus a diff of
+  // the problems list: keep the problems, drop the diff furniture.
+  const problems = plain
+    .split("\n")
+    .map((l) => /^\+\s+"(.*)",?$/.exec(l.trim())?.[1])
+    .filter((l): l is string => Boolean(l))
+    .map((l) => l.replace(/\\"/g, '"'));
+  const kept = problems.length ? problems : plain.split("\n").filter((l) => l.trim());
+  return kept.slice(0, lines).join("\n");
 }
 
 export { STRICT };

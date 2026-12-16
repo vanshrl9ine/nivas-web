@@ -91,7 +91,7 @@ export default defineConfig({
       name: "seo",
       testMatch: "seo/**/*.spec.ts",
       retries: 0,
-      use: { ...devices["Desktop Chrome"], javaScriptEnabled: false },
+      use: { ...devices["Desktop Chrome"], javaScriptEnabled: false, screenshot: "off" },
     },
     {
       name: "desktop",

@@ -33,22 +33,32 @@ export function emailPattern() {
  * Every phone number and email address in `text`.
  * `allowEmailDomains`: domains whose addresses are the company's own
  * (grievance officer, support), e.g. ["nivas.example"]; subdomains count too.
+ *
+ * @param {unknown} text
+ * @param {{ allowEmailDomains?: string[] }} [options]
+ * @returns {Array<{ kind: "phone" | "email"; value: string; index: number }>}
  */
 export function findPersonalData(text, { allowEmailDomains = [] } = {}) {
+  /** @type {Array<{ kind: "phone" | "email"; value: string; index: number }>} */
   const found = [];
   const source = String(text ?? "");
   for (const match of source.matchAll(phonePattern())) {
-    found.push({ kind: "phone", value: match[0], index: match.index });
+    found.push({ kind: "phone", value: match[0], index: match.index ?? 0 });
   }
   for (const match of source.matchAll(emailPattern())) {
     const domain = match[0].split("@")[1].toLowerCase();
     const allowed = allowEmailDomains.some((d) => domain === d.toLowerCase() || domain.endsWith(`.${d.toLowerCase()}`));
-    if (!allowed) found.push({ kind: "email", value: match[0], index: match.index });
+    if (!allowed) found.push({ kind: "email", value: match[0], index: match.index ?? 0 });
   }
   return found;
 }
 
-/** A short excerpt around a finding, for failure messages. */
+/**
+ * A short excerpt around a finding, for failure messages.
+ * @param {unknown} text
+ * @param {number} index
+ * @param {number} [radius]
+ */
 export function excerpt(text, index, radius = 40) {
   const source = String(text ?? "");
   return source.slice(Math.max(0, index - radius), index + radius).replace(/\s+/g, " ");

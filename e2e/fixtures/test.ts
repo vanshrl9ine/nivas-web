@@ -11,6 +11,8 @@ import {
 } from "@playwright/test";
 
 import { BLOCKED_HOSTS } from "../env";
+import { Crawler } from "../seo/lib/crawler";
+import { buildManifest, type Manifest } from "../seo/lib/manifest";
 import { Api, MockControl } from "./api";
 import { DataLayer } from "./datalayer";
 import { ANNOTATION, pendingFor, STRICT, summarizeError } from "./pending";
@@ -23,7 +25,9 @@ import { runId } from "./run";
  * - `scenario` (test): mock scenario switches, cleared again after the test;
  * - `dataLayer` (test): GA calls recorded from the first script on (fixtures/datalayer.ts);
  * - `pageErrors` (test): uncaught page errors, for "renders without errors" checks;
- * - `runId` (worker): this run's tag (fixtures/run.ts).
+ * - `runId` (worker): this run's tag (fixtures/run.ts);
+ * - `crawler` (worker): raw responses and their JavaScript-off DOM, cached (seo/lib/crawler.ts);
+ * - `manifest` (worker): the SEO URL manifest built from the API (seo/lib/manifest.ts).
  * Every browser context blocks the analytics hosts, so no test traffic reaches GA.
  */
 
@@ -38,6 +42,8 @@ export interface E2EWorkerFixtures {
   api: Api;
   mock: MockControl;
   runId: string;
+  crawler: Crawler;
+  manifest: Manifest;
 }
 
 export const test = base.extend<E2EFixtures, E2EWorkerFixtures>({
@@ -51,6 +57,15 @@ export const test = base.extend<E2EFixtures, E2EWorkerFixtures>({
   ],
   mock: [async ({ api }, provide) => provide(new MockControl(api)), { scope: "worker" }],
   runId: [async ({}, provide) => provide(runId()), { scope: "worker" }],
+  crawler: [
+    async ({ api, browser }, provide) => {
+      const crawler = new Crawler(api.request, browser);
+      await provide(crawler);
+      await crawler.close();
+    },
+    { scope: "worker" },
+  ],
+  manifest: [async ({ api }, provide) => provide(await buildManifest(api)), { scope: "worker", timeout: 60_000 }],
 
   blockExternal: [
     async ({ context }, provide) => {

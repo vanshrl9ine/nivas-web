@@ -46,7 +46,9 @@ export function register(router, { tokens }) {
     const user = state.users.find((u) => u.email && u.email.toLowerCase() === email);
     const failures = state.seen;
     const failKey = `login-fail:${email}`;
-    const count = [...failures].filter((k) => k.startsWith(`${failKey}#`)).length;
+    // Ten failures within 15 minutes lock the address for the rest of that window (Retry-After 900).
+    const windowStart = Date.now() - 15 * 60 * 1000;
+    const count = [...failures].filter((k) => k.startsWith(`${failKey}#`) && Number(k.split("#")[1]) > windowStart).length;
     if (count >= 10) return problem(429, "rate_limited", "Too many attempts", {}, { "Retry-After": "900" });
     if (!user || !user.enabled || passwordOf(user) !== body?.password) {
       failures.add(`${failKey}#${Date.now()}#${Math.random()}`);

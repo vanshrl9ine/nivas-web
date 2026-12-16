@@ -6,7 +6,7 @@ import { cityBySlug, localityBySlug } from "../data/places.mjs";
 import { requireUser } from "../lib/auth.mjs";
 import { PRIVATE, PUBLIC, empty, fieldErrors, json, ok, problem } from "../lib/http.mjs";
 import { listingCard, page, summary } from "../lib/project.mjs";
-import { facetsAndStats, parseCriteria, runSearch } from "../lib/search.mjs";
+import { facetsAndStats, matches, parseCriteria, runSearch } from "../lib/search.mjs";
 import { isoNow, newId, verifyToken } from "../lib/util.mjs";
 
 const FREQUENCIES = new Set(["INSTANT", "DAILY", "WEEKLY", "OFF"]);
@@ -50,6 +50,36 @@ function upsertSearch(ctx, existing) {
   if (!existing) ctx.state.savedSearches.push(search);
   ctx.state.record("saved-search", { id: search.id, frequency, created: !existing });
   return json(existing ? 200 : 201, view(search), PRIVATE);
+}
+
+/**
+ * Instant alerts (UAT-024): a listing that goes live notifies, in-app, the
+ * owner of every INSTANT saved search it matches (not the seller's own). The
+ * notification links to the search's results. Recorded as kind `alert`.
+ */
+export function alertInstantMatches(state, listing) {
+  for (const search of state.savedSearches) {
+    if (search.alertFrequency !== "INSTANT" || search.channels?.inApp === false || search.ownerKey === listing.ownerKey) continue;
+    if (state.userByKey(search.ownerKey)?.enabled === false) continue; // a deleted account gets nothing
+    const query = criteriaQuery(search.criteria);
+    const { criteria } = parseCriteria(query);
+    if (!criteria || !matches(state, listing, criteria)) continue;
+    query.delete("page");
+    state.notifications.push({
+      id: newId("notification"),
+      userKey: search.ownerKey,
+      template: "saved_search.alert",
+      title: `New home matches "${search.name}"`,
+      body: listing.title,
+      link: `/search?${query.toString()}`,
+      createdAt: isoNow(),
+      readAt: null,
+      promotion: null,
+    });
+    search.lastAlertedAt = isoNow();
+    search.newMatchCount = (search.newMatchCount ?? 0) + 1;
+    state.record("alert", { savedSearchId: search.id, listingId: listing.id, channel: "IN_APP" });
+  }
 }
 
 export function register(router) {

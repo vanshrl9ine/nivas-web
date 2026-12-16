@@ -34,7 +34,7 @@ export function ShortlistButton({
   if (!user) {
     return (
       <Button asChild variant="outline" size="sm">
-        <Link href={`/login?next=${encodeURIComponent(pathname)}`}>
+        <Link href={`/login?next=${encodeURIComponent(pathname)}`} rel="nofollow">
           <Heart className="size-4" />
           Sign in to save
         </Link>

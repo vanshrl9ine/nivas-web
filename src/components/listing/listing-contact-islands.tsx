@@ -10,7 +10,13 @@ import type { SeoSeller } from "@/lib/api/types-seo";
  * field (`contactListingProps`, `sellerProps` in ./island-props), so only those
  * fields reach the RSC payload; none of them is personal data (DEC-01).
  */
-export function ListingContactCard({ listing, seller }: { listing: ContactListing; seller: SeoSeller }) {
+export function ListingContactCard({
+  listing,
+  seller,
+}: {
+  listing: ContactListing;
+  seller: SeoSeller;
+}) {
   return <ContactCard listing={listing} seller={seller} />;
 }
 
@@ -18,6 +24,14 @@ export function ListingReportButton({ listingId }: { listingId: string }) {
   return <ReportListingButton listingId={listingId} />;
 }
 
-export function ListingStickyContactBar({ listing }: { listing: ContactListing }) {
-  return <StickyContactBar listing={listing} />;
+export function ListingStickyContactBar({
+  listing,
+  seller,
+  slug,
+}: {
+  listing: ContactListing;
+  seller: SeoSeller;
+  slug: string;
+}) {
+  return <StickyContactBar listing={{ ...listing, seller, slug }} />;
 }

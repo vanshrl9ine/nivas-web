@@ -5,13 +5,14 @@ import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { ListingCardTile } from "@/components/listing-card-tile";
+import { EmptyState } from "@/components/empty-state";
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toastApiError } from "@/lib/api/toast-error";
-import { leadApi, shortlistApi } from "@/lib/api/endpoints";
-import { formatDate, formatRelative } from "@/lib/format";
+import { shortlistApi } from "@/lib/api/endpoints";
+import { formatRelative } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 
 export default function ShortlistPage() {
@@ -79,15 +80,13 @@ function ShortlistView() {
           ))}
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed py-16 text-center">
-          <p className="font-medium">Nothing saved yet</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Use &ldquo;Save&rdquo; on a listing to keep it here.
-          </p>
-          <Button asChild className="mt-4">
-            <Link href="/search">Start searching</Link>
-          </Button>
-        </div>
+        <EmptyState
+          title="Nothing saved yet"
+          action={{ href: "/search", label: "Find homes to shortlist", name: "shortlist_search" }}
+        >
+          Tap the heart on any home to keep it here. We&apos;ll mark it if the price drops or it is
+          rented or sold, so you&apos;re never chasing a home that has gone.
+        </EmptyState>
       )}
 
       <SentEnquiries />
@@ -95,40 +94,14 @@ function ShortlistView() {
   );
 }
 
-/**
- * What the seeker has asked about, so a reload or a new device does not make
- * an enquiry look unsent. Quiet when empty or when it fails to load.
- */
+/** Enquiries moved to their own page (F-16); a pointer keeps them findable from here. */
 function SentEnquiries() {
-  const { data } = useAsync(() => leadApi.sent(0, 10), []);
-  if (!data || data.content.length === 0) return null;
-
   return (
-    <section className="mt-10" aria-labelledby="sent-enquiries">
-      <h2 id="sent-enquiries" className="mb-3 text-lg font-semibold">
-        Enquiries you have sent
-      </h2>
-      <ul className="divide-y rounded-lg border">
-        {data.content.map((enquiry) => (
-          <li key={enquiry.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3 text-sm">
-            <Link
-              href={`/properties/${enquiry.propertyId}`}
-              className="min-w-0 flex-1 truncate font-medium underline-offset-4 hover:underline"
-            >
-              {enquiry.propertyTitle}
-            </Link>
-            <span className="text-xs text-muted-foreground">{formatDate(enquiry.createdAt)}</span>
-            {enquiry.message && (
-              <p className="w-full truncate text-muted-foreground">{enquiry.message}</p>
-            )}
-          </li>
-        ))}
-      </ul>
-      {data.totalElements > data.content.length && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Showing your {data.content.length} most recent of {data.totalElements}.
-        </p>
-      )}
-    </section>
+    <p className="mt-10 text-sm text-muted-foreground">
+      Looking for homes you asked about?{" "}
+      <Link href="/enquiries" className="font-medium text-foreground underline underline-offset-4">
+        See my enquiries
+      </Link>
+    </p>
   );
 }

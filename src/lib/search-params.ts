@@ -4,6 +4,7 @@ import type {
   ListingType,
   PropertyType,
   SearchCriteria,
+  SellerType,
   SortOption,
 } from "@/lib/api/types";
 import {
@@ -11,6 +12,7 @@ import {
   FURNISHINGS,
   LISTING_TYPES,
   PROPERTY_TYPES,
+  SELLER_TYPES,
   SORT_OPTIONS,
 } from "@/lib/api/types";
 
@@ -58,6 +60,29 @@ function singleEnum<T extends string>(
     : undefined;
 }
 
+/** The most vertices a map-drawn area may have (§3.4, F-37). */
+export const MAX_POLYGON_VERTICES = 20;
+
+/**
+ * A polygon as the API takes it, `lat,lon;lat,lon;…`, normalised; or undefined
+ * when it is not 3 to 20 valid coordinates (a tampered URL must not 400).
+ */
+export function parsePolygon(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const vertices = raw.split(";").filter(Boolean);
+  if (vertices.length < 3 || vertices.length > MAX_POLYGON_VERTICES) return undefined;
+  const points: string[] = [];
+  for (const vertex of vertices) {
+    const parts = vertex.split(",");
+    if (parts.length !== 2 || parts.some((part) => part.trim() === "")) return undefined;
+    const [lat, lon] = parts.map(Number);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
+    points.push(`${lat},${lon}`);
+  }
+  return points.join(";");
+}
+
 export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteria {
   const bedrooms = params
     .getAll("bedrooms")
@@ -72,6 +97,7 @@ export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteri
     localitySlugs: localitySlugs.length > 0 ? localitySlugs : undefined,
     listingType: singleEnum<ListingType>(params, "listingType", LISTING_TYPES),
     propertyTypes: enums<PropertyType>(params, "propertyTypes", PROPERTY_TYPES),
+    sellerType: singleEnum<SellerType>(params, "sellerType", SELLER_TYPES),
     minPrice: num(params, "minPrice"),
     maxPrice: num(params, "maxPrice"),
     bedrooms: bedrooms.length > 0 ? bedrooms : undefined,
@@ -79,10 +105,10 @@ export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteri
     maxAreaSqft: num(params, "maxAreaSqft"),
     furnishing: enums<Furnishing>(params, "furnishing", FURNISHINGS),
     amenities: enums<Amenity>(params, "amenities", AMENITIES),
-    verifiedOnly: one(params, "verifiedOnly") === "true" ? true : undefined,
     lat: num(params, "lat"),
     lon: num(params, "lon"),
     radiusKm: num(params, "radiusKm"),
+    polygon: parsePolygon(one(params, "polygon")),
     sort: singleEnum<SortOption>(params, "sort", SORT_OPTIONS),
     page: num(params, "page"),
     size: num(params, "size"),
@@ -102,6 +128,7 @@ const KEY_ORDER: (keyof SearchCriteria)[] = [
   "localitySlugs",
   "listingType",
   "propertyTypes",
+  "sellerType",
   "minPrice",
   "maxPrice",
   "bedrooms",
@@ -109,10 +136,10 @@ const KEY_ORDER: (keyof SearchCriteria)[] = [
   "maxAreaSqft",
   "furnishing",
   "amenities",
-  "verifiedOnly",
   "lat",
   "lon",
   "radiusKm",
+  "polygon",
   "sort",
   "page",
   "size",
@@ -222,7 +249,6 @@ export function describeSearch(
   } else if (criteria.minPrice !== undefined) {
     parts.push(`from ${formatPrice(criteria.minPrice)}`);
   }
-  if (criteria.verifiedOnly) parts.push("(verified)");
 
   return parts.join(" ");
 }

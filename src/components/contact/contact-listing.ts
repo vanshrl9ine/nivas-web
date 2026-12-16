@@ -1,3 +1,4 @@
+import type { ListingParams } from "@/lib/analytics";
 import type { SeoListingDetail } from "@/lib/api/types-seo";
 
 /**
@@ -19,3 +20,16 @@ export type ContactListing = Pick<
   | "locality"
   | "contactPreference"
 >;
+
+/** The GA listing parameters for an enquiry from a contact surface: no personal data. */
+export function contactListingParams(listing: ContactListing): ListingParams {
+  return {
+    listing_id: listing.id,
+    listing_type: listing.listingType,
+    property_type: listing.propertyType,
+    city: listing.city?.name,
+    locality: listing.locality?.name,
+    bedrooms: listing.bedrooms ?? undefined,
+    price: listing.price,
+  };
+}

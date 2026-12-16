@@ -143,12 +143,55 @@ Google Analytics 4, off unless `NEXT_PUBLIC_GA_MEASUREMENT_ID` is set (see
 
 | Area | Events |
 | --- | --- |
-| Identity | `login`, `sign_up` (method: email or phone_otp), `otp_requested`, `otp_failed`, `logout` |
-| Finding a home | `search`, `select_item`, `view_item`, `add_to_wishlist`, `remove_from_wishlist`, `generate_lead`, `saved_search_created` |
-| Selling | `post_listing_start`, `post_listing_submitted`, `listing_status_changed`, `listing_refreshed`, `lead_status_changed`, `leads_exported` |
-| Paying | `view_item_list`, `begin_checkout`, `purchase` |
-| Paid placements | `view_promotion`, `select_promotion` (promotion_id is the slot sold: `city_home_hero` or `city_home_featured`) |
-| Notifications | `notification_opened` |
+| Identity and account | `login`, `sign_up` (method: email or phone_otp), `otp_requested`, `otp_failed`, `otp_verified` (purpose), `logout`, `profile_updated` (section), `password_changed`, `account_deleted` |
+| Finding a home | `search` (`has_search_term`, never the words typed), `filter_applied` (filter_name, filter_value), `select_item`, `view_item`, `view_item_list`, `add_to_wishlist`, `remove_from_wishlist`, `saved_search_created`, `alert_unsubscribed`, `empty_state_action`, `not_found_view` |
+| Contacting | `generate_lead` (cta_location, phone_verified), `contact_reveal`, `report_listing` (reason code only), `safety_link_clicked` |
+| Selling | `post_listing_start` (source: dashboard_zero, header, post_property_page), `post_listing_submitted`, `photo_upload_completed`, `photo_upload_failed`, `publish_check_blocked`, `publish_check_warned`, `listing_status_changed`, `listing_refreshed`, `lead_status_changed`, `leads_exported` |
+| Paying | `begin_checkout`, `purchase`, `payment_failed`, `payment_retry`, `billing_details_saved`, `boost_moved`, `placement_report_viewed`, `placement_report_exported` |
+| Paid placements | `view_promotion`, `select_promotion` (promotion_id is the slot sold) |
+| Pages | `page_view` (page_type, landing_template), `web_vitals`, `share`, `faq_expanded`, `notification_opened` |
+
+### Launch analytics
+
+What the team watches in the first weeks (F-35, F-36). The GA configuration
+below is done by hand in the GA property; this repository only sends the events.
+
+**Conversions.** Mark these as key events in GA (the list is
+`CONVERSION_EVENTS` in `src/lib/analytics/events.ts`): `generate_lead`,
+`contact_reveal`, `sign_up`, `listing_published` and `purchase`.
+`listing_published` is sent by the listing service, never by the web, and the
+monetization service also sends `purchase` through the Measurement Protocol
+(when `NIVAS_GA_MP_ENABLED` is on), de-duplicated with the browser's on the
+order id.
+
+**Launch dashboard**, weekly, filtered by city. The north star is **verified
+leads per launch city per week**: `generate_lead` plus `contact_reveal`. The
+cards:
+
+| Card | Built from |
+| --- | --- |
+| Verified leads per city per week (north star) | `generate_lead` + `contact_reveal`, by `city` |
+| Organic sessions by template | sessions with medium `organic`, by `page_type` |
+| Search → listing click-through | `select_item` ÷ `view_item_list` and `search`, by `item_list_name` |
+| Listing → lead or reveal rate | (`generate_lead` + `contact_reveal`) ÷ `view_item`, by `page_type` and `city` |
+| Supply funnel | `post_listing_start` (by `source`) → `post_listing_submitted` → `listing_published` |
+| Seller response time | from the leads service (lead status timestamps); not a GA event |
+| Revenue | `purchase` value, by `item_category` |
+| Placement click-through | `select_promotion` ÷ `view_promotion`, by `promotion_id` and `creative_slot` |
+
+**Web Vitals.** `web_vitals` carries `metric_name` (LCP, INP, CLS, FCP,
+TTFB), `value`, `rating`, `page_type`, `metric_id` and `navigation_type`, and
+only path templates, never query strings. Build an exploration of the 75th
+percentile of `value` per `metric_name` and `page_type`, and a custom insight
+(alert) for any template whose p75 over the last 7 days is above **LCP 2.5 s,
+INP 200 ms or CLS 0.1**.
+
+**What never goes to GA.** No phone number, email, name, street address or
+anything a person typed, in any param. `src/lib/analytics/pii.ts` drops params
+named for personal data and values that look like a phone number or an email
+before a hit leaves the browser, and `catalogue.test.ts` fails the build if the
+catalogue declares a personal or free-text param or if any `track()` call
+names an event the catalogue doesn't have.
 
 ## Known limitations
 

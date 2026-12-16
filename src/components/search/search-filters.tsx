@@ -29,6 +29,8 @@ import type {
 import { AMENITIES, FURNISHINGS, PROPERTY_TYPES } from "@/lib/api/types";
 import { humanise } from "@/lib/format";
 import { canonicalCity, parseBound } from "@/lib/search-params";
+import { track } from "@/lib/analytics";
+import { filterAppliedEvents } from "@/lib/filter-events";
 
 interface Props {
   criteria: SearchCriteria;
@@ -42,7 +44,18 @@ interface Props {
 /** 0 is a studio (1RK); 4 means "4 or more", matching the backend's bucketing. */
 const BEDROOM_OPTIONS = [0, 1, 2, 3, 4] as const;
 
-export function SearchFilters({ criteria, facets, onChange, onClear, idPrefix = "filters" }: Props) {
+export function SearchFilters({
+  criteria,
+  facets,
+  onChange: applyChange,
+  onClear,
+  idPrefix = "filters",
+}: Props) {
+  // Every change made here is one filter_applied per filter it touches (F-36).
+  const onChange = (patch: Partial<SearchCriteria>) => {
+    applyChange(patch);
+    for (const event of filterAppliedEvents(patch)) track("filter_applied", event);
+  };
   const [cities, setCities] = useState<string[]>([]);
   const [localities, setLocalities] = useState<{ city: string; list: LocalityResponse[] }>({
     city: "",
@@ -114,6 +127,27 @@ export function SearchFilters({ criteria, facets, onChange, onClear, idPrefix = 
           ))}
         </div>
       </fieldset>
+
+      {/* The most asked-for rental filter: no broker, no brokerage (F-19). */}
+      <div className="flex items-start gap-2 rounded-md border p-2.5 text-sm">
+        <Checkbox
+          id={id("owner-only")}
+          className="mt-0.5"
+          aria-describedby={id("owner-only-hint")}
+          checked={criteria.sellerType === "OWNER"}
+          onCheckedChange={(value) =>
+            onChange({ sellerType: value === true ? "OWNER" : undefined })
+          }
+        />
+        <div>
+          <Label htmlFor={id("owner-only")} className="cursor-pointer font-medium">
+            Owner only (no brokerage)
+          </Label>
+          <p id={id("owner-only-hint")} className="text-xs text-muted-foreground">
+            Homes listed by their owners, not agents.
+          </p>
+        </div>
+      </div>
 
       <Separator />
 
@@ -304,17 +338,6 @@ export function SearchFilters({ criteria, facets, onChange, onClear, idPrefix = 
           })}
         </div>
       </fieldset>
-
-      <Separator />
-
-      {/* Verified */}
-      <CheckRow
-        id={id("verified-only")}
-        checked={criteria.verifiedOnly ?? false}
-        label="Verified listings only"
-        count={countFor("verified", "true")}
-        onToggle={(checked) => onChange({ verifiedOnly: checked ? true : undefined })}
-      />
     </div>
   );
 }
@@ -379,9 +402,12 @@ function RangeFilter({
   const shown = draft ?? { min: min?.toString() ?? "", max: max?.toString() ?? "" };
 
   // A pending apply must not fire after the panel has gone (the mobile sheet).
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
 
   function apply(next: { min: string; max: string }) {
     if (timer.current) clearTimeout(timer.current);

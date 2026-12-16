@@ -12,7 +12,10 @@ NEXT_PUBLIC_API_BASE_URL=http://localhost:9110 npx next build && npx next start 
 node --test "e2e/mock-api/test/*.test.mjs"        # the mock's own tests (each file starts a private mock)
 ```
 
-Options: `--port` (0 = free port), `--host`, `--edge-key` (expected
+Options: `--port` (0 = free port), `--host` (default `127.0.0.1`: the `/__`
+controls can reset the shared state and read reset tokens, so the mock is not
+reachable from other hosts unless you pass `--host 0.0.0.0`, e.g. in a CI
+container that serves other containers), `--edge-key` (expected
 `X-Nivas-Edge-Key`, default `NIVAS_INTERNAL_API_KEY`), `--fixtures file.json`, `--contract <dir|bundle>`,
 `--public-origin`, `--scenario key=value` (repeatable), `--production`,
 `--order-ttl-seconds`, `--quiet`. From a test, `startMockApi({ port: 0 })` in

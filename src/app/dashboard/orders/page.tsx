@@ -38,8 +38,8 @@ function OrdersView() {
         <div>
           <h1 className="text-2xl font-semibold">Orders and invoices</h1>
           <p className="text-sm text-muted-foreground">
-            A paid order has a GST invoice. An order stays &ldquo;awaiting payment&rdquo; until the
-            payment provider confirms it.
+            A paid order has a GST invoice. An order stays &ldquo;awaiting payment&rdquo; until
+            the payment is confirmed.
           </p>
         </div>
         <Button asChild variant="outline" size="sm">

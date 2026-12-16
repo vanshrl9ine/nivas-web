@@ -4,7 +4,16 @@
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The listing page renders these under the app router and the root layout's
+// AuthProvider; the test gives them the same surroundings.
+vi.mock("next/navigation", () => ({
+  usePathname: () =>
+    "/properties/3-bhk-independent-house-for-sale-in-koramangala-bengaluru-k7m2x9qa",
+  useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 import { ContactCard } from "@/components/contact/contact-card";
 import { StickyContactBar } from "@/components/contact/sticky-contact-bar";
@@ -13,6 +22,7 @@ import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { ReportListingButton } from "@/components/report/report-listing-button";
 import { SiteFooter } from "@/components/site-footer";
 import type { PromotedServeItem, SeoListingDetail, SeoSeller } from "@/lib/api/types-seo";
+import { AuthProvider } from "@/lib/auth-context";
 import { securityHeaders, type Header } from "@/lib/security/headers";
 
 const seller: SeoSeller = {
@@ -110,6 +120,9 @@ const item: PromotedServeItem = {
 
 const html = (element: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(element);
 const PHONE = /\d(?:[\s().-]{0,2}\d){9,}/;
+/** The text a visitor reads: icons (SVG path data is all digits) and attributes removed. */
+const visibleText = (markup: string) =>
+  markup.replace(/<svg[\s\S]*?<\/svg>/g, "").replace(/<[^>]+>/g, " ");
 
 describe("shared contracts other lanes mount", () => {
   it("renders the footer with no props", () => {
@@ -124,16 +137,25 @@ describe("shared contracts other lanes mount", () => {
 
   it("takes the detail page's listing and seller, and never prints a phone number", () => {
     const markup =
-      html(createElement(ContactCard, { listing: detail, seller: detail.seller })) +
-      html(createElement(StickyContactBar, { listing: detail })) +
-      html(createElement(ReportListingButton, { listingId: detail.id }));
-    expect(markup).not.toMatch(PHONE);
+      html(
+        createElement(
+          AuthProvider,
+          null,
+          createElement(ContactCard, { listing: detail, seller: detail.seller }),
+          createElement(StickyContactBar, { listing: detail }),
+        ),
+      ) + html(createElement(ReportListingButton, { listingId: detail.id }));
+    expect(visibleText(markup)).not.toMatch(PHONE);
+    expect(markup).not.toContain("tel:");
+    expect(markup).not.toContain("wa.me");
   });
 
   it("takes a serve item for a promoted slot", () => {
     for (const variant of ["card", "spotlight", "rail"] as const) {
       expect(() =>
-        html(createElement(PromotedSlot, { item, position: 1, listName: "search_results", variant })),
+        html(
+          createElement(PromotedSlot, { item, position: 1, listName: "search_results", variant }),
+        ),
       ).not.toThrow();
     }
   });

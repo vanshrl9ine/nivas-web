@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ListingCard } from "@/lib/api/types";
 import { formatBedrooms, formatPrice, formatPriceFor, humanise } from "@/lib/format";
+import { listingPath, type ListingPathInput } from "@/lib/seo/urls";
 import { cn } from "@/lib/utils";
 
 /**
@@ -19,7 +20,8 @@ export function ListingCardTile({
   listing,
   children,
 }: {
-  listing: ListingCard;
+  /** A card; with `ref`/`slug` (once the API sends them) the link is the canonical URL. */
+  listing: ListingCard & ListingPathInput;
   /** Actions shown under the card, e.g. remove. */
   children?: React.ReactNode;
 }) {
@@ -86,7 +88,7 @@ export function ListingCardTile({
       {/* Only a live listing has a public page to go to; the rest would 404. */}
       {listing.available ? (
         <Link
-          href={`/properties/${listing.id}`}
+          href={listingPath(listing)}
           className="block transition-shadow hover:shadow-md"
         >
           {body}

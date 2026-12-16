@@ -529,6 +529,7 @@ export interface SearchCriteria {
   maxAreaSqft?: number;
   furnishing?: Furnishing[];
   amenities?: Amenity[];
+  /** @deprecated Retired (DEC-05, DEC-31 d): no listing is "verified"; the web never sends it. */
   verifiedOnly?: boolean;
   /** OWNER: "Owner only (no brokerage)" (F-19). */
   sellerType?: SellerType;
@@ -648,7 +649,8 @@ export interface SavedSearchResponse {
   id: string;
   name: string;
   criteria: SearchCriteria;
-  alertFrequency: AlertFrequency;
+  /** `OFF` from BE3-10 on; older APIs say `NONE`, which means the same. */
+  alertFrequency: AlertFrequency | SavedSearchFrequency;
   lastAlertedAt: string | null;
   createdAt: string;
   newMatchCount: number;
@@ -696,7 +698,9 @@ export interface NotificationPromotion {
   surface: "ALERT_EMAIL";
   /** "alert_inapp_1". */
   creativeSlot: string;
+  /** The in-app token (`inAppToken`), counted by the beacon like any impression token. */
   impressionToken: string;
+  placementId?: string;
   listing: {
     id: string;
     ref: string;
@@ -859,6 +863,8 @@ export interface InvoiceResponse {
   supplyType: string;
   sellerState: string;
   placeOfSupply: string;
+  /** The buyer's GSTIN when one was on file at payment (B2B invoice). */
+  buyerGstin?: string | null;
 }
 
 export interface EntitlementsResponse {
@@ -998,6 +1004,7 @@ export interface MyEnquiry {
   type: EnquiryType;
   createdAt: string;
   message: string | null;
+  /** Null if the listing is gone altogether (the mock sends that); shown as "No longer listed". */
   listing: {
     id: string;
     ref: string;
@@ -1009,7 +1016,7 @@ export interface MyEnquiry {
     localityName: string | null;
     price: number;
     coverImageUrl: string | null;
-  };
+  } | null;
   /** Only from this user's own reveals. */
   revealedPhone: string | null;
 }
@@ -1164,7 +1171,21 @@ export interface ModerationQueueItem {
   acknowledgedAt: string | null;
   overdue: boolean;
   flags: { code: string; detail: string | null }[];
-  dueBy: { ack24h: string | null; resolve15d: string | null };
+  /** Null when there is no open report (new-seller and auto-flag items). */
+  dueBy: { ack24h: string | null; resolve15d: string | null } | null;
+  /**
+   * Requested from be1 (fe2-to-be1 #4) for relabel and deactivate, and for the
+   * new-sellers queue; the console offers seller actions only when present.
+   */
+  seller?: ModerationSeller | null;
+}
+
+export interface ModerationSeller {
+  userId: string;
+  displayName: string;
+  sellerType: SellerType | null;
+  /** When the account was created, for the new-sellers queue. */
+  joinedAt?: string | null;
 }
 
 export const TAKEDOWN_REASONS = [
@@ -1245,6 +1266,8 @@ export interface DeliveryDay {
 }
 
 export interface PlacementDelivery extends OrderPlacement {
+  /** The listing the boost is on (`/placements/mine`; requested from be2, the mock sends it). */
+  listingId?: string | null;
   surfaceName: string;
   impressions: number;
   clicks: number;

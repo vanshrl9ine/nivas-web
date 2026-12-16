@@ -14,9 +14,6 @@ import { formatDate } from "@/lib/format";
 import type { ListingParams } from "@/lib/analytics";
 import { useAsync } from "@/lib/use-async";
 
-/** How many sent enquiries are read to find one for this listing. */
-const SENT_LOOKBACK = 100;
-
 /**
  * The contact panel on today's client-rendered listing page: the seller, then
  * the enquiry form.
@@ -72,9 +69,12 @@ export function LegacyContactCard({
 
 function SignedInContact({ propertyId, listing }: { propertyId: string; listing?: ListingParams }) {
   // Quiet on failure: the form below still works without this.
-  const { data } = useAsync(() => leadApi.sent(0, SENT_LOOKBACK), [propertyId]);
+  const { data } = useAsync(() => leadApi.myEnquiries(), [propertyId]);
   const [writeAgain, setWriteAgain] = useState(false);
-  const previous = data?.content.find((enquiry) => enquiry.propertyId === propertyId);
+  // The §3 list is a plain array of enquiries and reveals; only an enquiry counts here.
+  const previous = data?.find(
+    (enquiry) => enquiry.type === "ENQUIRY" && enquiry.listing?.id === propertyId,
+  );
 
   if (previous && !writeAgain) {
     return (

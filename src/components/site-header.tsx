@@ -30,6 +30,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth-context";
 import { activeNavHref } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { newListingHref } from "@/lib/post-listing-source";
 
 const NAV_LINKS = [
   { href: "/search", label: "Search", icon: Search },
@@ -160,7 +161,7 @@ export function SiteHeader() {
                 {isOwner && (
                   <>
                     <DropdownMenuItem asChild>
-                      <Link href="/dashboard/listings/new">List a property</Link>
+                      <Link href={newListingHref("header")}>List a property</Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                       <Link href="/dashboard/plans">Plans</Link>
@@ -171,8 +172,19 @@ export function SiteHeader() {
                   </>
                 )}
                 <DropdownMenuItem asChild>
+                  <Link href="/account">Account</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/enquiries">My enquiries</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link href="/notifications">Notifications</Link>
                 </DropdownMenuItem>
+                {user.role === "ADMIN" && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/admin">Moderation</Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => void logout()}>
                   <LogOut className="size-4" />

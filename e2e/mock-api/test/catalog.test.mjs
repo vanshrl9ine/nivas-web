@@ -303,10 +303,22 @@ describe("sitemap feed (§3.3) and buckets (§3.4)", () => {
     assert.equal(total, index.shards.reduce((n, s) => n + s.count, 0));
   });
 
-  it("buckets include sellerType, commercial types and city-level rows, and page with a cursor", async () => {
+  it("buckets put each live listing in exactly one bucket (null locality = no locality), with sellerType and commercial types", async () => {
     const all = (await mock.api("/api/v1/seo/sitemap/buckets")).json;
     assert.equal(all.after, null);
-    assert.ok(all.buckets.some((b) => b.propertyType === "OFFICE" && b.citySlug === "pune" && b.localitySlug === null && b.count === 2));
+    assert.ok(all.buckets.some((b) => b.propertyType === "OFFICE" && b.citySlug === "pune" && b.count >= 1));
+    // §3.4: a city's buckets add up to its live listings, as GET /search counts them (fe1-to-qa2 wave 1).
+    const cities = (await mock.api("/api/v1/places/cities")).json;
+    for (const city of cities.filter((c) => c.active !== false)) {
+      const inBuckets = all.buckets.filter((b) => b.citySlug === city.slug).reduce((n, b) => n + b.count, 0);
+      const live = (await mock.api(`/api/v1/search?city=${city.slug}&size=1`)).json.results.totalElements;
+      assert.equal(inBuckets, live, `${city.slug}: buckets ${inBuckets}, search ${live}`);
+    }
+    // The null-locality rows hold only listings without a locality: in the fixtures, one Bengaluru rental.
+    const nullRows = all.buckets.filter((b) => b.localitySlug === null);
+    assert.ok(nullRows.every((b) => b.localityUrlSlug === null));
+    const fixtures = (await mock.api("/__fixtures")).json.listings.filter((l) => l.status === "ACTIVE" && !l.localitySlug);
+    assert.equal(nullRows.reduce((n, b) => n + b.count, 0), fixtures.length);
     const kora = all.buckets.find((b) => b.listingType === "RENT" && b.propertyType === "APARTMENT" && b.bedrooms === 2 && b.sellerType === "OWNER" && b.localitySlug === "bengaluru-koramangala");
     assert.equal(kora.count, 4);
     assert.equal(kora.localityUrlSlug, "koramangala");

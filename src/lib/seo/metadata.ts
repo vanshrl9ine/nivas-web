@@ -75,6 +75,12 @@ export interface PageMetadataInput {
   robots?: NonNullable<Metadata["robots"]>;
   /** Absolute or site-relative; default: the root layout's OG image. */
   image?: { url: string; width?: number; height?: number; alt: string } | null;
+  /**
+   * The route has its own `opengraph-image` (FE1-15): set no image here, so
+   * `og:image` is the generated one and `twitter:image` is left out (X falls
+   * back to `og:image`) instead of pointing at the default.
+   */
+  generatedImage?: boolean;
   /** Open Graph type. Default "website". */
   ogType?: "website" | "article";
 }
@@ -97,9 +103,11 @@ export function alternatesFor(path: string, page?: number | null): NonNullable<M
 export function pageMetadata(input: PageMetadataInput): Metadata {
   const alternates = alternatesFor(input.path, input.page);
   const canonical = alternates.canonical as string;
-  const image = input.image
-    ? { ...input.image, url: input.image.url.startsWith("/") ? absoluteUrl(input.image.url) : input.image.url }
-    : defaultImage();
+  const image = input.generatedImage
+    ? null
+    : input.image
+      ? { ...input.image, url: input.image.url.startsWith("/") ? absoluteUrl(input.image.url) : input.image.url }
+      : defaultImage();
   return {
     title: input.absoluteTitle ? { absolute: input.title } : input.title,
     description: input.description,
@@ -112,13 +120,13 @@ export function pageMetadata(input: PageMetadataInput): Metadata {
       type: input.ogType ?? "website",
       siteName: SITE_NAME,
       locale: "en_IN",
-      images: [image],
+      ...(image ? { images: [image] } : {}),
     },
     twitter: {
       card: "summary_large_image",
       title: input.title,
       description: input.description,
-      images: [{ url: image.url, alt: image.alt }],
+      ...(image ? { images: [{ url: image.url, alt: image.alt }] } : {}),
     },
   };
 }

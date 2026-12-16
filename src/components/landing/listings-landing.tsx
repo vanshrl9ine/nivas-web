@@ -6,6 +6,7 @@ import { Pager } from "@/components/pager";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import { JsonLd } from "@/components/seo/json-ld";
+import { ShareButton, type ShareButtonProps } from "@/components/share/share-button";
 import type { PromotedServeItem, SeoPropertySummary } from "@/lib/api/types-seo";
 import { breadcrumbs, graph, itemList, type JsonLdNode } from "@/lib/seo/jsonld";
 import { LANDING_PAGE_SIZE } from "@/lib/seo/landing";
@@ -26,6 +27,8 @@ export interface LandingLinkGroup {
 export interface ListingsLandingProps {
   breadcrumbs: Crumb[];
   heading: string;
+  /** The Share button next to the heading (FE1-15); its title is the heading. */
+  share?: Omit<ShareButtonProps, "title">;
   intro: string;
   /** Organic results only: promoted cards never reach the heading, counts or intro. */
   cards: SeoPropertySummary[];
@@ -102,7 +105,10 @@ export function ListingsLanding(props: ListingsLandingProps) {
       />
       <header className="space-y-3">
         <Breadcrumbs items={props.breadcrumbs} />
-        <h1 className="text-3xl font-bold tracking-tight">{props.heading}</h1>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <h1 className="text-3xl font-bold tracking-tight">{props.heading}</h1>
+          {props.share && <ShareButton {...props.share} title={props.heading} />}
+        </div>
         <p className="max-w-3xl text-muted-foreground">{props.intro}</p>
         {props.siblingLink && (
           <p>

@@ -16,6 +16,7 @@ import { ListingViewBeacon } from "@/components/listing/listing-view-beacon";
 import { SimilarRail } from "@/components/listing/similar-rail";
 import { Specs } from "@/components/listing/specs";
 import { JsonLd } from "@/components/seo/json-ld";
+import { ShareButton } from "@/components/share/share-button";
 import { ShortlistButton } from "@/components/shortlist-button";
 import { Badge } from "@/components/ui/badge";
 import type { ListingResolve, SeoListingDetail } from "@/lib/api/types-seo";
@@ -31,7 +32,7 @@ import {
 } from "@/lib/seo/listing-text";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { redactContactDetails } from "@/lib/seo/redact";
-import { cityPath, landingPath, listingPath, localityPath, parseListingSegment } from "@/lib/seo/urls";
+import { canonicalUrl, cityPath, landingPath, listingPath, localityPath, parseListingSegment } from "@/lib/seo/urls";
 import { getListing, serverGet, UpstreamError } from "@/lib/server/api";
 
 /**
@@ -81,9 +82,6 @@ async function loadListing(segment: string): Promise<SeoListingDetail> {
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const listing = await loadListing((await params).slug);
-  const headline = listingHeadline(listing);
-  const cover = listing.images[0];
-  const image = cover ? (cover.og ?? cover.url) : null;
   return pageMetadata({
     title: listingTitle(listing),
     absoluteTitle: true,
@@ -91,13 +89,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     path: listingPath(listing),
     // Commercial detail pages stay out of the index (PD-D7, F-44).
     robots: COMMERCIAL_TYPES.has(listing.propertyType) ? ROBOTS_NOINDEX_FOLLOW : ROBOTS_INDEX,
-    image: image
-      ? {
-          url: image,
-          alt: headline,
-          ...(cover?.og ? { width: 1200, height: 630 } : cover?.width && cover.height ? { width: cover.width, height: cover.height } : {}),
-        }
-      : null,
+    // opengraph-image.tsx: photo, price, type and place (FE1-15).
+    generatedImage: true,
   });
 }
 
@@ -187,7 +180,8 @@ export default async function ListingPage({ params }: { params: Params }) {
               <Badge variant="secondary">{listing.listingType === "RENT" ? "For rent" : "For sale"}</Badge>
               <Badge variant="outline">{humanise(listing.propertyType)}</Badge>
               {listing.seller.phoneVerified && <Badge variant="outline">Phone verified</Badge>}
-              <div className="ml-auto">
+              <div className="ml-auto flex items-center gap-2">
+                <ShareButton url={canonicalUrl(listingPath(listing))} title={headline} contentType="listing" itemId={listing.id} />
                 <ShortlistButton propertyId={listing.id} listing={analytics} />
               </div>
             </div>

@@ -56,6 +56,13 @@ describe("pageMetadata", () => {
     expect(meta.twitter).toMatchObject({ card: "summary_large_image" });
   });
 
+  it("leaves the image to the route's opengraph-image when it has one (FE1-15)", () => {
+    const meta = pageMetadata({ title: "Homes in Pune", description: "d", path: "/city/pune", generatedImage: true });
+    expect(meta.openGraph).not.toHaveProperty("images");
+    expect(meta.twitter).not.toHaveProperty("images");
+    expect(meta.twitter).toMatchObject({ card: "summary_large_image" });
+  });
+
   it("indexes by default", () => {
     const meta = pageMetadata({ title: "t", description: "d", path: "/" });
     expect(meta.robots).toEqual({ index: true, follow: true });

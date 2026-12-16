@@ -22,7 +22,7 @@ import {
   localityHubTitle,
 } from "@/lib/seo/landing";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
-import { cityPath, isSlug, landingPath, localityPath } from "@/lib/seo/urls";
+import { canonicalUrl, cityPath, isSlug, landingPath, localityPath } from "@/lib/seo/urls";
 
 export const revalidate = 600;
 
@@ -103,6 +103,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     }),
     path: data.path,
     robots: isListIndexable(data.count) ? ROBOTS_INDEX : ROBOTS_NOINDEX_FOLLOW,
+    generatedImage: true,
   });
 }
 
@@ -112,6 +113,7 @@ export default async function LocalityHubPage({ params }: { params: Params }) {
   const { city, locality, count, cards, rentCount, saleCount, minRent, minSalePrice, nearby, stats, nearbyLocalities } =
     await loadLocality(citySegment, localitySegment);
   const place = `${locality.name}, ${city.name}`;
+  const hubPath = localityPath(city.slug, locality.urlSlug);
   const guidePlace: GuidePlace = { name: locality.name, fullName: place, kind: "locality" };
   // No FAQ on a thin hub: it stays noindex and says nothing it can't back with numbers.
   const faq = stats && isListIndexable(count) ? guideFaq(guidePlace, stats, nearbyLocalities) : [];
@@ -140,6 +142,7 @@ export default async function LocalityHubPage({ params }: { params: Params }) {
         { name: locality.name },
       ]}
       heading={localityHubTitle(locality.name, city.name)}
+      share={{ url: canonicalUrl(hubPath), contentType: "locality", itemId: hubPath }}
       intro={intro}
       cards={cards}
       promoted={{ top: promoted.top.slice(0, LOCALITY_TOP_MAX), sidebar: [] }}

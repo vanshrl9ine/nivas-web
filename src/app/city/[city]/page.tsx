@@ -10,6 +10,7 @@ import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
 import { CitySwitcher } from "@/components/city/city-switcher";
 import { HomeSections } from "@/components/city/home-sections";
 import { JsonLd } from "@/components/seo/json-ld";
+import { ShareButton } from "@/components/share/share-button";
 import { Button } from "@/components/ui/button";
 import type { ListingType } from "@/lib/api/types";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
@@ -19,7 +20,7 @@ import { cityHubDescription, cityHubTitle, landingLinkLabel } from "@/lib/seo/hu
 import { isCityIndexable } from "@/lib/seo/indexability";
 import { breadcrumbs, faqPage, graph, itemList } from "@/lib/seo/jsonld";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
-import { cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
+import { canonicalUrl, cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
 
 export const revalidate = 300;
 
@@ -84,6 +85,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     ),
     path: cityPath(city.slug),
     robots: isCityIndexable(activeCount) ? ROBOTS_INDEX : ROBOTS_NOINDEX_FOLLOW,
+    generatedImage: true,
   });
 }
 
@@ -121,12 +123,20 @@ export default async function CityHubPage({ params }: { params: Params }) {
               </p>
             )}
           </div>
-          <Button asChild variant="outline">
-            <Link href={searchPathFor({ city: city.name })}>
-              See all homes in {city.name}
-              <ArrowRight className="size-4" aria-hidden />
-            </Link>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <ShareButton
+              url={canonicalUrl(cityPath(city.slug))}
+              title={cityHubTitle(city.name)}
+              contentType="city"
+              itemId={cityPath(city.slug)}
+            />
+            <Button asChild variant="outline">
+              <Link href={searchPathFor({ city: city.name })}>
+                See all homes in {city.name}
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </Button>
+          </div>
         </div>
         <CitySwitcher cities={cities} current={city.slug} />
       </header>

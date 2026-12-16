@@ -23,7 +23,7 @@ import {
   type SearchParamsRecord,
 } from "@/lib/seo/landing";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
-import { cityPath, isSlug, landingPath, localityPath, searchPathFor } from "@/lib/seo/urls";
+import { canonicalUrl, cityPath, isSlug, landingPath, localityPath, searchPathFor } from "@/lib/seo/urls";
 
 import { ListingsLanding, type LandingLink } from "./listings-landing";
 
@@ -167,6 +167,8 @@ export async function landingMetadata(section: LandingSection, props: LandingRou
     path: data.path,
     page: data.page,
     robots: indexable ? ROBOTS_INDEX : ROBOTS_NOINDEX_FOLLOW,
+    // `/{section}/[facet]/opengraph-image.tsx` (FE1-15).
+    generatedImage: true,
   });
 }
 
@@ -200,6 +202,7 @@ export async function LandingRoute({ section, ...props }: LandingRouteProps & { 
         { name: landingHeading(criteria, data.place) },
       ]}
       heading={landingHeading(criteria, data.place)}
+      share={{ url: canonicalUrl(data.path), contentType: "landing", itemId: data.path }}
       intro={landingIntro({
         criteria,
         place: data.place,

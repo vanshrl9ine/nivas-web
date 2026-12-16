@@ -27,6 +27,7 @@ import type {
   ListingQuality,
   ListingReport,
   LocalityResponse,
+  LocalitySuggestion,
   MapQuery,
   MediaConfig,
   ModerationAuditEntry,
@@ -73,6 +74,7 @@ import type {
   UpsertPropertyRequest,
   UpsertSavedSearchRequest,
   UserResponse,
+  ViewerResponse,
 } from "./types";
 import type {
   MapResponse,
@@ -272,6 +274,13 @@ export const propertyApi = {
 
 export const contactApi = {
   /**
+   * Whether the signed-in viewer owns this listing (BE1-05), so the contact
+   * card can offer "Manage" instead of contact buttons. `401` anonymous.
+   */
+  viewer: (propertyId: string) =>
+    apiFetch<ViewerResponse>(`/api/v1/properties/${propertyId}/viewer`),
+
+  /**
    * The seller's number, for a signed-in user with a verified phone (DEC-01).
    * Recorded as a lead. Never log or track the response.
    */
@@ -298,8 +307,9 @@ export const localityApi = {
       anonymous: true,
     }),
 
+  /** Type-ahead (BE1-17): centroids, no ids; match on `slug` against `byCity`. */
   suggest: (q: string, city?: string) =>
-    apiFetch<LocalityResponse[]>(`/api/v1/localities/suggest?${toQueryString({ q, city })}`, {
+    apiFetch<LocalitySuggestion[]>(`/api/v1/localities/suggest?${toQueryString({ q, city })}`, {
       anonymous: true,
     }),
 };
@@ -484,8 +494,14 @@ export const billingApi = {
    * take payment: the order is PAID only once the provider's signed webhook
    * reaches the backend.
    */
-  checkout: (body: CheckoutRequest) =>
-    apiFetch<CheckoutResponse>("/api/v1/checkout", { method: "POST", body }),
+  checkout: (body: CheckoutRequest, idempotencyKey?: string) =>
+    apiFetch<CheckoutResponse>("/api/v1/checkout", {
+      method: "POST",
+      body,
+      // One key per checkout attempt: a double click or a retried request
+      // returns the same order instead of creating a second one (BE2-08).
+      headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : undefined,
+    }),
 
   orders: (page = 0, size = 20) =>
     apiFetch<PageResponse<OrderResponse>>(`/api/v1/orders?${toQueryString({ page, size })}`),

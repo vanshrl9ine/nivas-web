@@ -74,7 +74,9 @@ export function sanitizeParams(input: Record<string, unknown>): {
     if (key === "items" && Array.isArray(raw)) {
       params.items = raw
         .slice(0, MAX_ITEMS)
-        .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+        .filter(
+          (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+        )
         .map(cleanObject);
       continue;
     }

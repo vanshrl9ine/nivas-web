@@ -7,12 +7,15 @@ import { toast } from "sonner";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConsentLine, roleFromQuery } from "@/components/auth/consent-line";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
+import { indianMobileE164 } from "@/lib/contact-reveal";
+import { safeInternalHref } from "@/lib/links";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordProblem } from "@/lib/validation";
 
 export default function RegisterPage() {
@@ -27,9 +30,12 @@ export default function RegisterPage() {
 function RegisterView() {
   const { register } = useAuth();
   const router = useRouter();
-  // "Post property — free" links here with ?role=OWNER, so an owner does not
-  // sign up as a seeker by mistake (PM-17).
-  const initialRole: Role = useSearchParams().get("role") === "OWNER" ? "OWNER" : "SEEKER";
+  const searchParams = useSearchParams();
+  // "Post property free" links here with ?role=OWNER or ?role=AGENT, so a
+  // seller does not sign up as a seeker by mistake (PM-17, FE1-19).
+  const initialRole: Role = roleFromQuery(searchParams.get("role"));
+  // Same-site paths only, as on the login page.
+  const next = safeInternalHref(searchParams.get("next"));
   const [form, setForm] = useState({
     fullName: "",
     email: "",
@@ -50,17 +56,22 @@ function RegisterView() {
       setError(problem);
       return;
     }
+    const phone = form.phone.trim() ? indianMobileE164(form.phone) : undefined;
+    if (phone === null) {
+      setError("Enter a 10-digit mobile number, or leave it empty.");
+      return;
+    }
     setBusy(true);
     try {
       await register({
         email: form.email.trim(),
         password: form.password,
         fullName: form.fullName.trim(),
-        phone: form.phone.trim() || undefined,
+        phone,
         role: form.role,
       });
       toast.success("Account created");
-      router.push(form.role === "SEEKER" ? "/search" : "/dashboard");
+      router.push(next ?? (form.role === "SEEKER" ? "/search" : "/dashboard"));
     } catch (caught) {
       setError(caught instanceof ApiError ? caught.userMessage : "Could not create that account");
     } finally {
@@ -72,8 +83,8 @@ function RegisterView() {
     <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-16">
       <Card>
         <CardHeader>
-          <CardTitle>Create an account</CardTitle>
-          <CardDescription>Save searches, get alerts, and list your own property.</CardDescription>
+          <h1 className="font-heading text-lg leading-snug font-medium">Create an account</h1>
+          <CardDescription>Save searches, get alerts, and list a home for free.</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} className="space-y-4">
@@ -83,20 +94,22 @@ function RegisterView() {
               </Alert>
             )}
 
-            {/* Two roles only. ADMIN is not offered because the backend
-                downgrades any such request to SEEKER — showing it would be a lie. */}
-            <div className="space-y-2">
-              <Label>I want to</Label>
-              <div className="grid grid-cols-2 gap-2">
+            {/* ADMIN is not offered: the backend downgrades any such request to
+                SEEKER, so showing it would be a lie. */}
+            <fieldset className="space-y-2">
+              <legend className="text-sm leading-none font-medium">I am</legend>
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    { value: "SEEKER", label: "Find a home" },
-                    { value: "OWNER", label: "List a property" },
+                    { value: "SEEKER", label: "Looking for a home" },
+                    { value: "OWNER", label: "An owner" },
+                    { value: "AGENT", label: "An agent / broker" },
                   ] as const
                 ).map((option) => (
                   <Button
                     key={option.value}
                     type="button"
+                    className="h-auto min-h-9 py-2 whitespace-normal"
                     variant={form.role === option.value ? "default" : "outline"}
                     aria-pressed={form.role === option.value}
                     onClick={() => setForm({ ...form, role: option.value })}
@@ -105,7 +118,13 @@ function RegisterView() {
                   </Button>
                 ))}
               </div>
-            </div>
+              {form.role === "AGENT" && (
+                <p className="text-xs text-muted-foreground">
+                  Your listings will say &ldquo;Agent&rdquo;. Add your RERA number to each listing
+                  where your state requires one.
+                </p>
+              )}
+            </fieldset>
 
             <div className="space-y-2">
               <Label htmlFor="fullName">Full name</Label>
@@ -131,15 +150,21 @@ function RegisterView() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="phone">Phone (optional)</Label>
-              <Input
-                id="phone"
-                pattern="\+?[0-9]{7,15}"
-                title="7 to 15 digits, optionally starting with +"
-                placeholder="+919876543210"
-                value={form.phone}
-                onChange={(event) => setForm({ ...form, phone: event.target.value })}
-              />
+              <Label htmlFor="phone">Mobile number (optional)</Label>
+              <div className="flex items-stretch">
+                <span className="inline-flex items-center rounded-l-md border border-r-0 bg-muted px-3 text-sm">
+                  +91
+                </span>
+                <Input
+                  id="phone"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="98765 43210"
+                  className="rounded-l-none"
+                  value={form.phone}
+                  onChange={(event) => setForm({ ...form, phone: event.target.value })}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -155,18 +180,23 @@ function RegisterView() {
                 onChange={(event) => setForm({ ...form, password: event.target.value })}
               />
               <p className="text-xs text-muted-foreground">
-                {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_BYTES} characters. Length beats complexity rules.
+                {PASSWORD_MIN_LENGTH} to {PASSWORD_MAX_BYTES} characters. Length beats complexity
+                rules.
               </p>
             </div>
 
             <Button type="submit" className="w-full" disabled={busy}>
               {busy ? "Creating…" : "Create account"}
             </Button>
+            <ConsentLine action="creating an account" />
           </form>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             Already have an account?{" "}
-            <Link href="/login" className="font-medium text-foreground underline-offset-4 hover:underline">
+            <Link
+              href={`/login${searchParams.toString() ? `?${searchParams.toString()}` : ""}`}
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
               Sign in
             </Link>
           </p>

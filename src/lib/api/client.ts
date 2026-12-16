@@ -149,7 +149,7 @@ export function viewerId(): string | null {
   }
 }
 
-function randomUuid(): string {
+export function randomUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }

@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 
+import { ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
+
 import { SearchView } from "./search-view";
 
-export const metadata: Metadata = { title: "Search homes" };
+export const metadata: Metadata = {
+  title: "Search homes",
+  // Search results are not indexed, but the homes they link to are (tech-design §3.3).
+  robots: ROBOTS_NOINDEX_FOLLOW,
+};
 
 /**
  * Rendered per request, never prerendered.

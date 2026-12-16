@@ -7,17 +7,19 @@ import { toast } from "sonner";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConsentLine, roleFromQuery } from "@/components/auth/consent-line";
+import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
-import type { OtpRequestedResponse, Role } from "@/lib/api/types";
+import type { OtpChannel, OtpRequestedResponse, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import { safeInternalHref } from "@/lib/links";
 import { signInErrorMessage } from "@/lib/sign-in-errors";
 import { track } from "@/lib/analytics";
+import { WHATSAPP_UNAVAILABLE, whatsappEnabled } from "@/lib/whatsapp";
 
 export default function LoginPage() {
   return (
@@ -45,7 +47,7 @@ function LoginView() {
     <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-16">
       <Card>
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
+          <h1 className="font-heading text-lg leading-snug font-medium">Sign in</h1>
           <CardDescription>Access your listings, enquiries and saved searches.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -58,14 +60,17 @@ function LoginView() {
               <PasswordForm onSignedIn={signedIn} />
             </TabsContent>
             <TabsContent value="phone">
-              <OtpForm onSignedIn={signedIn} />
+              <OtpForm
+                onSignedIn={signedIn}
+                initialRole={roleFromQuery(searchParams.get("role"))}
+              />
             </TabsContent>
           </Tabs>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             No account?{" "}
             <Link
-              href="/register"
+              href={`/register${searchParams.toString() ? `?${searchParams.toString()}` : ""}`}
               className="font-medium text-foreground underline-offset-4 hover:underline"
             >
               Create one
@@ -119,7 +124,15 @@ function PasswordForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void 
       </div>
 
       <div className="space-y-2">
-        <Label htmlFor="password">Password</Label>
+        <div className="flex items-center justify-between">
+          <Label htmlFor="password">Password</Label>
+          <Link
+            href="/forgot-password"
+            className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+          >
+            Forgot password?
+          </Link>
+        </div>
         <Input
           id="password"
           type="password"
@@ -145,28 +158,46 @@ function PasswordForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void 
  * says they are only used if the number is new. It cannot say whether the
  * number is new: the request step answers identically either way, on purpose.
  */
-function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
+function OtpForm({
+  onSignedIn,
+  initialRole,
+}: {
+  onSignedIn: (created?: boolean) => void;
+  initialRole: Role;
+}) {
   const { loginWithOtp } = useAuth();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
   const [fullName, setFullName] = useState("");
-  const [role, setRole] = useState<Role>("SEEKER");
+  const [role, setRole] = useState<Role>(initialRole);
   const [sent, setSent] = useState<OtpRequestedResponse | null>(null);
   const [resendAt, setResendAt] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // WhatsApp is offered only when it is switched on, and only when picked (F-41).
+  const [channel, setChannel] = useState<OtpChannel>("SMS");
+  const [whatsappOffered, setWhatsappOffered] = useState(whatsappEnabled);
 
-  async function requestCode() {
+  async function requestCode(via: OtpChannel = channel) {
     setError(null);
     setBusy(true);
     try {
-      const response = await authApi.requestOtp(phone.trim());
+      const response = await authApi.requestOtp(phone.trim(), via === "WHATSAPP" ? via : undefined);
       setSent(response);
-      track("otp_requested", {});
+      setChannel(via);
+      track("otp_requested", { purpose: "sign_in" });
       setResendAt(Date.now() + response.resendAfterSeconds * 1000);
       setCode("");
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.userMessage : "Could not send a code");
+      if (caught instanceof ApiError && caught.code === "channel_unavailable") {
+        // The backend has WhatsApp off: stop offering it and go back to SMS.
+        setWhatsappOffered(false);
+        setChannel("SMS");
+        setSent(null);
+        setError(WHATSAPP_UNAVAILABLE);
+      } else {
+        setError(caught instanceof ApiError ? caught.userMessage : "Could not send a code");
+      }
     } finally {
       setBusy(false);
     }
@@ -200,7 +231,7 @@ function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
         className="space-y-4"
         onSubmit={(event) => {
           event.preventDefault();
-          void requestCode();
+          void requestCode("SMS");
         }}
       >
         {error && (
@@ -224,8 +255,22 @@ function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
           />
         </div>
         <Button type="submit" className="w-full" disabled={busy}>
-          {busy ? "Sending…" : "Send code"}
+          {busy ? "Sending…" : whatsappOffered ? "Send code by SMS" : "Send code"}
         </Button>
+        {whatsappOffered && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={busy}
+            onClick={(event) => {
+              if (event.currentTarget.form?.reportValidity()) void requestCode("WHATSAPP");
+            }}
+          >
+            Send code on WhatsApp
+          </Button>
+        )}
+        <ConsentLine action="continuing with your mobile number" />
       </form>
     );
   }
@@ -239,8 +284,10 @@ function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
       )}
 
       <p className="text-sm text-muted-foreground">
-        If {sent.phone} can receive texts, a 6-digit code is on its way. It expires in{" "}
-        {Math.round(sent.expiresInSeconds / 60)} minutes.
+        {channel === "WHATSAPP"
+          ? `If ${sent.phone} is on WhatsApp, a 6-digit code is on its way there.`
+          : `If ${sent.phone} can receive texts, a 6-digit code is on its way.`}{" "}
+        It expires in {Math.round(sent.expiresInSeconds / 60)} minutes.
       </p>
 
       <div className="space-y-2">
@@ -272,18 +319,21 @@ function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
             onChange={(event) => setFullName(event.target.value)}
           />
         </div>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           {(
             [
               { value: "SEEKER", label: "Find a home" },
-              { value: "OWNER", label: "List a property" },
+              { value: "OWNER", label: "List my home" },
+              { value: "AGENT", label: "I'm an agent / broker" },
             ] as const
           ).map((option) => (
             <Button
               key={option.value}
               type="button"
               size="sm"
+              className="h-auto min-h-8 py-1.5 whitespace-normal"
               variant={role === option.value ? "default" : "outline"}
+              aria-pressed={role === option.value}
               onClick={() => setRole(option.value)}
             >
               {option.label}
@@ -295,6 +345,7 @@ function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
       <Button type="submit" className="w-full" disabled={busy}>
         {busy ? "Checking…" : "Sign in"}
       </Button>
+      <ConsentLine action="signing in with this code" />
 
       <div className="flex items-center justify-between text-sm">
         <Button

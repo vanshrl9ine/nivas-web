@@ -24,33 +24,31 @@ import {
 } from "@/components/ui/select";
 import { toastApiError } from "@/lib/api/toast-error";
 import { savedSearchApi } from "@/lib/api/endpoints";
-import type { AlertFrequency, SearchCriteria } from "@/lib/api/types";
+import type { SavedSearchFrequency, SearchCriteria } from "@/lib/api/types";
 import { track } from "@/lib/analytics";
+import type { SavedSearchSource } from "@/lib/analytics/events";
+import { FREQUENCY_CHOICES, SAVED_SEARCH_FREQUENCIES } from "@/lib/alerts";
 import { formatPrice } from "@/lib/format";
 import { countActiveFilters, describeSearch } from "@/lib/search-params";
 
 /** The backend's limit on a saved search's name. */
 const NAME_MAX = 120;
 
-const FREQUENCY_LABELS: Record<AlertFrequency, string> = {
-  NONE: "Don't alert me",
-  INSTANT: "As soon as something matches",
-  DAILY: "A daily digest",
-  WEEKLY: "A weekly digest",
-};
-
 export function SaveSearchDialog({
   criteria,
   children,
   onSaved,
+  source = "search",
 }: {
   criteria: SearchCriteria;
   children: React.ReactNode;
   onSaved?: () => void;
+  /** Where the visitor saved it from, for `saved_search_created.source`. */
+  source?: SavedSearchSource;
 }) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
-  const [frequency, setFrequency] = useState<AlertFrequency>("DAILY");
+  const [frequency, setFrequency] = useState<SavedSearchFrequency>("DAILY");
   const [saving, setSaving] = useState(false);
   // Synchronous guard: Enter pressed twice fires two keydowns before the
   // disabled button re-renders, and the second POST is refused as a duplicate.
@@ -87,6 +85,8 @@ export function SaveSearchDialog({
       track("saved_search_created", {
         has_search_term: Boolean(filters.q?.trim()),
         filter_count: countActiveFilters(filters),
+        frequency: frequency.toLowerCase(),
+        source,
       });
       setOpen(false);
       setName("");
@@ -134,15 +134,15 @@ export function SaveSearchDialog({
             <Label htmlFor="saved-search-frequency">Alert me</Label>
             <Select
               value={frequency}
-              onValueChange={(value) => setFrequency(value as AlertFrequency)}
+              onValueChange={(value) => setFrequency(value as SavedSearchFrequency)}
             >
               <SelectTrigger id="saved-search-frequency" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {(Object.keys(FREQUENCY_LABELS) as AlertFrequency[]).map((option) => (
+                {SAVED_SEARCH_FREQUENCIES.map((option) => (
                   <SelectItem key={option} value={option}>
-                    {FREQUENCY_LABELS[option]}
+                    {FREQUENCY_CHOICES[option]}
                   </SelectItem>
                 ))}
               </SelectContent>

@@ -11,6 +11,7 @@ import {
   resetIdentity,
   searchParams,
   track,
+  untrackedPath,
 } from "@/lib/analytics";
 import { CONVERSION_EVENTS, EVENT_NAMES, type EventName } from "@/lib/analytics/events";
 import {
@@ -249,13 +250,15 @@ describe("track", () => {
 
   it("never sends a phone number typed into a search, whatever the event", () => {
     const gtag = fakeWindow();
-    track("search", {
-      search_term: "9876543210",
-      near_me: false,
-      filter_count: 0,
-      result_count: 0,
-    });
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain("9876543210");
+    track("search", searchParams({ q: "9876543210 ravi@example.com" }, 0, 0));
+    const sent = JSON.stringify(gtag.mock.calls);
+    expect(sent).not.toContain("9876543210");
+    expect(sent).not.toContain("ravi");
+    expect(gtag).toHaveBeenCalledWith(
+      "event",
+      "search",
+      expect.objectContaining({ has_search_term: true }),
+    );
   });
 
   it("sends a contact reveal without the number", () => {
@@ -270,6 +273,64 @@ describe("track", () => {
 });
 
 describe("pageView", () => {
+  function sentPageView(gtag: ReturnType<typeof vi.fn>): Record<string, unknown> {
+    const call = gtag.mock.calls.find((args) => args[0] === "event" && args[1] === "page_view");
+    return call?.[2] as Record<string, unknown>;
+  }
+
+  it.each([
+    ["/alerts/unsubscribe?t=v1.abc.def", "/alerts/unsubscribe"],
+    ["/reset-password?token=x", "/reset-password"],
+    ["/search?q=9876543210&city=pune", "/search"],
+    ["/login?next=%2Fdashboard", "/login"],
+    ["/verify-email?token=v1.zzz#frag", "/verify-email"],
+    ["/r/v1.secret.token", "/r/:token"],
+  ])("sends %s to GA as %s", (input, expected) => {
+    const gtag = fakeWindow();
+    pageView(input);
+    const sent = JSON.stringify(gtag.mock.calls);
+    expect(sentPageView(gtag).page_path).toBe(expected);
+    expect(sentPageView(gtag).page_location).toBe(`https://nivas.test${expected}`);
+    expect(sent).not.toMatch(/v1\.|token=|t=|q=|next=|secret/);
+    expect(sent).not.toMatch(/\d{6,}/);
+  });
+
+  it("keeps campaign tags and the page number", () => {
+    const gtag = fakeWindow();
+    pageView("/rent/flats-in-pune?utm_source=email&page=2&sort=PRICE_ASC");
+    expect(sentPageView(gtag).page_path).toBe("/rent/flats-in-pune?utm_source=email&page=2");
+  });
+
+  it("sets the safe location and referrer for every later event on the page", () => {
+    const gtag = fakeWindow();
+    vi.stubGlobal("document", {
+      title: "Reset",
+      referrer: "https://nivas.test/reset-password?token=abc",
+    });
+    pageView("/login?next=x");
+    expect(gtag).toHaveBeenCalledWith("set", {
+      page_location: "https://nivas.test/login",
+      page_title: "Reset",
+      page_referrer: "https://nivas.test/reset-password",
+    });
+  });
+
+  it("replaces a title the guard refuses instead of leaving GA to read it", () => {
+    const gtag = fakeWindow();
+    vi.stubGlobal("document", { title: "Call 98765 43210 now", referrer: "" });
+    pageView("/properties/x-k7m2x9qa");
+    expect(sentPageView(gtag).page_title).toBe("Nivas");
+  });
+
+  it("types the page from its path when the caller does not", () => {
+    const gtag = fakeWindow();
+    pageView("/buy/3-bhk-villas-in-whitefield-bengaluru-by-owner");
+    expect(sentPageView(gtag)).toMatchObject({
+      page_type: "landing",
+      landing_template: "buy_bhk_villas_by_owner",
+    });
+  });
+
   it("adds the page template to the page view", () => {
     const gtag = fakeWindow();
     pageView("/rent/flats-in-pune", { page_type: "landing", landing_template: "by_owner" });
@@ -347,7 +408,7 @@ describe("builders", () => {
         17,
       ),
     ).toEqual({
-      search_term: "koramangala",
+      has_search_term: true,
       listing_type: "RENT",
       city: undefined,
       bedrooms: "2,3",
@@ -360,10 +421,22 @@ describe("builders", () => {
     });
   });
 
+  it("says whether the search was owner-only (F-19)", () => {
+    expect(searchParams({ sellerType: "OWNER" }, 1, 14).seller_type).toBe("owner");
+    expect(searchParams({ sellerType: "AGENT" }, 1, 3).seller_type).toBe("agent");
+    expect(searchParams({}, 0, 30).seller_type).toBeUndefined();
+  });
+
   it("makes a plan into an ecommerce item", () => {
-    expect(planItem({ code: "LISTING_5", name: "Listing pack", packageType: "LISTING" }, 999)).toEqual(
-      { item_id: "LISTING_5", item_name: "Listing pack", item_category: "listing", price: 999, quantity: 1 },
-    );
+    expect(
+      planItem({ code: "LISTING_5", name: "Listing pack", packageType: "LISTING" }, 999),
+    ).toEqual({
+      item_id: "LISTING_5",
+      item_name: "Listing pack",
+      item_category: "listing",
+      price: 999,
+      quantity: 1,
+    });
   });
 });
 
@@ -398,7 +471,12 @@ describe("isNewAccount", () => {
 });
 
 describe("promotionParams", () => {
-  const listing = (id: string) => ({ id, title: `Home ${id}`, propertyType: "APARTMENT", price: 1000 });
+  const listing = (id: string) => ({
+    id,
+    title: `Home ${id}`,
+    propertyType: "APARTMENT",
+    price: 1000,
+  });
 
   it("names the slot the takeover was sold as", () => {
     const params = promotionParams(
@@ -446,5 +524,22 @@ describe("promotionParams", () => {
       "view_promotion",
       expect.objectContaining({ promotion_id: "city_home_hero", creative_slot: "hero" }),
     );
+  });
+});
+
+describe("untracked pages (F-25)", () => {
+  it("sends nothing from the admin console", () => {
+    const gtag = fakeWindow();
+    (window as unknown as { location: { pathname: string } }).location.pathname = "/admin";
+    track("search", { search_term: "x" } as never);
+    pageView("/admin?queue=REPORTS");
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it("matches /admin and below only", () => {
+    expect(untrackedPath("/admin")).toBe(true);
+    expect(untrackedPath("/admin/listings/1")).toBe(true);
+    expect(untrackedPath("/administer")).toBe(false);
+    expect(untrackedPath("/dashboard")).toBe(false);
   });
 });

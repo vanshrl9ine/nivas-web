@@ -6,6 +6,7 @@ import {
   markAllNotificationsRead,
   NotificationList,
 } from "@/components/notifications/notification-list";
+import { EmptyState } from "@/components/empty-state";
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,26 @@ function NotificationsView() {
 
       <Card>
         <CardContent className="p-4">
-          <NotificationList items={data?.content ?? null} loading={loading} onChanged={reload} />
+          <NotificationList
+            items={data?.content ?? null}
+            loading={loading}
+            onChanged={reload}
+            showSponsored
+            empty={
+              <EmptyState
+                title="No notifications yet"
+                className="border-0 py-10"
+                action={{
+                  href: "/search",
+                  label: "Search and save a search",
+                  name: "notifications_search",
+                }}
+              >
+                We&apos;ll tell you here when a seller replies, a saved search finds a new home, or
+                a home you shortlisted drops its price.
+              </EmptyState>
+            }
+          />
         </CardContent>
       </Card>
 

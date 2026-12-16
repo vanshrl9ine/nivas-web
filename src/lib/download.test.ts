@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { filenameFromContentDisposition, leadExportFilename } from "@/lib/download";
+import {
+  filenameFromContentDisposition,
+  invoicePdfFilename,
+  leadExportFilename,
+} from "@/lib/download";
 
 describe("filenameFromContentDisposition", () => {
   it("reads the quoted filename the lead export sends", () => {
@@ -51,5 +55,13 @@ describe("leadExportFilename", () => {
   it("dates the file in UTC, as the backend does", () => {
     // 11pm on the 16th in New York is already the 17th in UTC.
     expect(leadExportFilename(new Date("2026-12-17T04:00:00Z"))).toBe("leads-2026-12-17.csv");
+  });
+});
+
+describe("invoicePdfFilename (FE2-24)", () => {
+  it("turns the invoice number into a safe filename", () => {
+    expect(invoicePdfFilename("NIV/2026-27/AB12CD")).toBe("invoice-NIV-2026-27-AB12CD.pdf");
+    expect(invoicePdfFilename("../../x")).toBe("invoice-x.pdf");
+    expect(invoicePdfFilename("///")).toBe("invoice-nivas.pdf");
   });
 });

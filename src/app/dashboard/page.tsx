@@ -2,13 +2,18 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, ImageIcon, Plus } from "lucide-react";
+import { Eye, ImageIcon, MessageSquare, Plus } from "lucide-react";
 
-import { CloseListingDialog, type ClosableListing } from "@/components/listing/close-listing-dialog";
+import {
+  CloseListingDialog,
+  type ClosableListing,
+} from "@/components/listing/close-listing-dialog";
 import { PerformanceCard } from "@/components/dashboard/performance-card";
+import { SellerZeroState } from "@/components/dashboard/seller-zero-state";
 import { ExpiryNote } from "@/components/listing/expiry-note";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { Pager } from "@/components/pager";
+import { FilterTabs } from "@/components/filter-tabs";
 import { RequireAuth } from "@/components/require-auth";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -22,11 +27,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { billingApi, propertyApi } from "@/lib/api/endpoints";
-import type { PropertyStatus } from "@/lib/api/types";
+import { billingApi, leadApi, propertyApi } from "@/lib/api/endpoints";
+import type { LeadCounts, PropertyStatus } from "@/lib/api/types";
 import { formatDate, formatNumber, formatPriceFor, formatRelative, humanise } from "@/lib/format";
+import { countIds, enquiryCountLabel } from "@/lib/enquiry-counts";
 import { canRefresh, canRepost, canTransition, closeTargets } from "@/lib/listing-lifecycle";
+import { PAID_PLANS_COMING_SOON, paidPlansEnabled } from "@/lib/paid-plans";
+import { listingPath } from "@/lib/seo/urls";
 import { useAsync } from "@/lib/use-async";
 
 const TABS: { value: string; label: string; status?: PropertyStatus }[] = [
@@ -58,14 +65,22 @@ function DashboardView() {
   const [closing, setClosing] = useState<ClosableListing | null>(null);
   const { busyId, refresh, repost, changeStatus } = useListingActions(reload);
 
+  // Enquiry counts for the listings on this page (BE3-05). Silent on failure:
+  // the row then just links to its enquiries.
+  const ids = countIds(data?.content.map((listing) => listing.id) ?? []);
+  const counts = useAsync(
+    () => (ids.length > 0 ? leadApi.counts(ids) : Promise.resolve<LeadCounts>({})),
+    [ids.join(",")],
+  );
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold">My listings</h1>
           <p className="text-sm text-muted-foreground">
-            Drafts stay private. A listing goes live via review, and expires unless you refresh
-            it while it is still available.
+            Drafts stay private. A listing goes live once it is published, and expires unless you
+            refresh it while it is still available.
           </p>
         </div>
         <Button asChild>
@@ -79,22 +94,16 @@ function DashboardView() {
       <PlanSummary />
       <PerformanceCard />
 
-      <Tabs
+      <FilterTabs
+        label="Show listings"
+        options={TABS}
         value={tab}
-        onValueChange={(next) => {
+        onChange={(next) => {
           setTab(next);
           setPage(0);
         }}
         className="mb-6"
-      >
-        <TabsList>
-          {TABS.map((entry) => (
-            <TabsTrigger key={entry.value} value={entry.value}>
-              {entry.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      />
 
       {error && (
         <Alert variant="destructive" className="mb-4">
@@ -119,7 +128,8 @@ function DashboardView() {
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                       <StatusBadge status={listing.status} />
                       <span className="text-xs text-muted-foreground">
-                        {humanise(listing.propertyType)} · {listing.listingType === "RENT" ? "Rent" : "Sale"}
+                        {humanise(listing.propertyType)} ·{" "}
+                        {listing.listingType === "RENT" ? "Rent" : "Sale"}
                       </span>
                     </div>
                     <Link
@@ -141,9 +151,10 @@ function DashboardView() {
                       </span>
                       <Link
                         href={`/dashboard/leads?propertyId=${listing.id}`}
-                        className="underline-offset-4 hover:underline"
+                        className="flex items-center gap-1 underline-offset-4 hover:underline"
                       >
-                        Enquiries
+                        <MessageSquare className="size-3" aria-hidden />
+                        {counts.data ? enquiryCountLabel(counts.data[listing.id]) : "Enquiries"}
                       </Link>
                       <span>Updated {formatRelative(listing.updatedAt)}</span>
                       <ExpiryNote status={listing.status} expiresAt={listing.expiresAt} />
@@ -171,7 +182,7 @@ function DashboardView() {
                       </DropdownMenuItem>
                       {listing.status === "ACTIVE" && (
                         <DropdownMenuItem asChild>
-                          <Link href={`/properties/${listing.id}`}>View public page</Link>
+                          <Link href={listingPath(listing)}>View public page</Link>
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem asChild>
@@ -181,7 +192,9 @@ function DashboardView() {
 
                       {/* Only transitions the backend's state machine allows. */}
                       {listing.status === "DRAFT" && (
-                        <DropdownMenuItem onClick={() => void changeStatus(listing.id, "PENDING_REVIEW")}>
+                        <DropdownMenuItem
+                          onClick={() => void changeStatus(listing.id, "PENDING_REVIEW")}
+                        >
                           Submit for review
                         </DropdownMenuItem>
                       )}
@@ -232,9 +245,14 @@ function DashboardView() {
             Back to the first page
           </Button>
         </div>
+      ) : data && tab === "all" ? (
+        // No listings at all: a new seller (F-34).
+        <SellerZeroState />
       ) : (
         <div className="rounded-lg border border-dashed py-16 text-center">
-          <p className="font-medium">Nothing here yet</p>
+          <p className="font-medium">
+            Nothing under “{TABS.find((entry) => entry.value === tab)?.label}”
+          </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Create a listing — it starts as a draft and stays private until you publish.
           </p>
@@ -268,19 +286,31 @@ function PlanSummary() {
   if (!data) return null;
 
   const full = data.listingsRemaining <= 0;
+  const paid = paidPlansEnabled();
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm">
       <span>
         <span className="font-medium">{data.packageName}</span>
         <span className="text-muted-foreground">
           {" · "}
-          {data.listingsUsed} of {data.listingsAllowed} live listing{data.listingsAllowed === 1 ? "" : "s"} used
+          {data.listingsUsed} of {data.listingsAllowed} live listing
+          {data.listingsAllowed === 1 ? "" : "s"} used
           {data.expiresAt && ` · until ${formatDate(data.expiresAt)}`}
         </span>
       </span>
-      <Button asChild size="sm" variant={full ? "default" : "outline"}>
-        <Link href="/dashboard/plans">{full ? "Upgrade to publish more" : "Plans and billing"}</Link>
-      </Button>
+      {paid ? (
+        <Button asChild size="sm" variant={full ? "default" : "outline"}>
+          <Link href="/dashboard/plans">
+            {full ? "Upgrade to publish more" : "Plans and billing"}
+          </Link>
+        </Button>
+      ) : (
+        <span className="text-xs text-muted-foreground">
+          {full
+            ? `Your plan's live listings are used up. ${PAID_PLANS_COMING_SOON}.`
+            : PAID_PLANS_COMING_SOON}
+        </span>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { ListingForm } from "@/components/listing-form";
 import { CloseListingDialog } from "@/components/listing/close-listing-dialog";
 import { ExpiryNote } from "@/components/listing/expiry-note";
 import { ListingQualityCard } from "@/components/listing/listing-quality-card";
+import { YourBoosts } from "@/components/dashboard/delivery/your-boosts";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { RequireAuth } from "@/components/require-auth";
 import { StatusBadge } from "@/components/status-badge";
@@ -86,6 +87,7 @@ function EditView({ id }: { id: string }) {
         <aside className="order-1 space-y-6 lg:order-2">
           <LifecycleCard property={property} onChanged={reload} />
           <ListingQualityCard id={property.id} version={property.updatedAt} />
+          <YourBoosts listingId={property.id} className="" />
         </aside>
       </div>
     </div>

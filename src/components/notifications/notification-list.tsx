@@ -12,6 +12,8 @@ import { formatRelative } from "@/lib/format";
 import { safeInternalHref } from "@/lib/links";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
+import { alertPromotionItem } from "@/lib/placements/alert";
+import { PromotedSlot } from "@/components/promoted/promoted-slot";
 
 /**
  * Inbox rows, shared by the header popover and the full page.
@@ -23,6 +25,7 @@ export function NotificationList({
   loading,
   onChanged,
   onNavigate,
+  showSponsored = false,
 }: {
   items: NotificationItem[] | null;
   loading: boolean;
@@ -30,6 +33,12 @@ export function NotificationList({
   onChanged: () => void;
   /** E.g. to close the popover when a row's link is followed. */
   onNavigate?: () => void;
+  /**
+   * Show an alert's sponsored home (F-07). Only the `/notifications` page
+   * does: it is the one private page allowed a promotion (T-01), so the
+   * header popover, which opens on every page, never shows one.
+   */
+  showSponsored?: boolean;
 }) {
   async function markRead(item: NotificationItem) {
     if (item.readAt) return;
@@ -83,6 +92,8 @@ export function NotificationList({
           </>
         );
 
+        const sponsored = showSponsored ? alertPromotionItem(item.promotion) : null;
+
         return (
           <li key={item.id} className="py-2">
             {href ? (
@@ -110,6 +121,16 @@ export function NotificationList({
                     Mark read
                   </Button>
                 )}
+              </div>
+            )}
+            {sponsored && (
+              <div className="mt-2 pl-5">
+                <PromotedSlot
+                  item={sponsored}
+                  position={1}
+                  listName="alert_inapp"
+                  variant="alert"
+                />
               </div>
             )}
           </li>

@@ -697,7 +697,9 @@ export interface NotificationPromotion {
   surface: "ALERT_EMAIL";
   /** "alert_inapp_1". */
   creativeSlot: string;
+  /** The in-app token (`inAppToken`), counted by the beacon like any impression token. */
   impressionToken: string;
+  placementId?: string;
   listing: {
     id: string;
     ref: string;

@@ -13,7 +13,7 @@ import { listingPath } from "@/lib/seo/urls";
 import { PromotedChip } from "./promoted-chip";
 import { usePromotionTracking } from "./use-promotion-tracking";
 
-export type PromotedSlotVariant = "card" | "spotlight" | "rail";
+export type PromotedSlotVariant = "card" | "spotlight" | "rail" | "alert";
 
 export interface PromotedSlotProps {
   /** One item from the serve API (§3.10), or a home-page item's promotion with its listing. */
@@ -22,7 +22,10 @@ export interface PromotedSlotProps {
   position: number;
   /** The list this slot sits in, for analytics ("search_results", "similar_homes", ...). */
   listName: string;
-  /** card: a property card with the chip; spotlight: the sidebar card; rail: similar homes. */
+  /**
+   * card: a property card with the chip; spotlight: the sidebar card; rail:
+   * similar homes; alert: the compact sponsored row in an in-app alert (F-07).
+   */
   variant?: PromotedSlotVariant;
 }
 
@@ -59,6 +62,8 @@ export function PromotedSlot({ item, position, listName, variant = "card" }: Pro
 
   if (variant === "spotlight")
     return <Spotlight item={item} slotRef={slotRef} onSlotClick={onSlotClick} />;
+  if (variant === "alert")
+    return <AlertSponsor item={item} slotRef={slotRef} onSlotClick={onSlotClick} />;
 
   return (
     <div
@@ -150,5 +155,62 @@ function Spotlight({
         </div>
       </Link>
     </aside>
+  );
+}
+
+/** The sponsored home under an in-app alert: thumbnail, price, chip, what and where. */
+function AlertSponsor({
+  item,
+  slotRef,
+  onSlotClick,
+}: {
+  item: PromotedServeItem;
+  slotRef: (element: Element | null) => void;
+  onSlotClick: () => void;
+}) {
+  const listing = item.listing;
+  const where = listing.localityName ?? listing.city ?? "";
+  const label = `Promoted: ${homeKind(item)}${where ? ` in ${where}` : ""}`;
+  return (
+    <div
+      ref={slotRef}
+      data-promoted-slot={item.creativeSlot}
+      data-variant="alert"
+      className="rounded-md border bg-card"
+    >
+      <Link
+        href={listingPath(listing)}
+        onClick={onSlotClick}
+        onAuxClick={(event) => event.button === 1 && onSlotClick()}
+        aria-label={label}
+        className="flex gap-3 p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      >
+        <div className="relative h-16 w-20 shrink-0 overflow-hidden rounded bg-muted">
+          {listing.coverImageUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={listing.coverImageUrl}
+              alt=""
+              className="size-full object-cover"
+              loading="lazy"
+            />
+          ) : (
+            <div className="flex size-full items-center justify-center text-muted-foreground">
+              <ImageOff className="size-5" aria-hidden />
+            </div>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-semibold">
+              {formatPriceFor(listing.price, listing.listingType)}
+            </span>
+            <PromotedChip />
+          </div>
+          <p className="line-clamp-1 text-sm">{listing.title}</p>
+          {where && <p className="truncate text-xs text-muted-foreground">{where}</p>}
+        </div>
+      </Link>
+    </div>
   );
 }

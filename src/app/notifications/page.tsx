@@ -51,7 +51,12 @@ function NotificationsView() {
 
       <Card>
         <CardContent className="p-4">
-          <NotificationList items={data?.content ?? null} loading={loading} onChanged={reload} />
+          <NotificationList
+            items={data?.content ?? null}
+            loading={loading}
+            onChanged={reload}
+            showSponsored
+          />
         </CardContent>
       </Card>
 

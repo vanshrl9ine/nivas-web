@@ -68,3 +68,26 @@ export function redactContactDetails(text: string): string {
 export function hasContactDetails(text: string): boolean {
   return redactContactDetails(text) !== normaliseForContactCheck(text);
 }
+
+/** Digit groups joined by spaces, dots, dashes, underscores, commas or brackets (not "/"). */
+const DIGIT_RUN = /\d+(?:[\s.,_()\-]{1,4}\d+)*/g;
+
+/**
+ * A project RERA registration as it may be shown (W2-GATE-2), or null. The
+ * field is seller free text with only a length check behind it, so it is shown
+ * only when it has the shape of a registration: letters, digits and
+ * `/ - . ` (5–64 characters, at least one letter and one digit), no "@", and no run of 10 or
+ * more digits. Slashes separate runs, because state formats such as
+ * "PRM/KA/RERA/1251/309/PR/171014/000435" put long digit groups side by side;
+ * formats with 10 or more digits in one run (Maharashtra's "P51800012345")
+ * are dropped too, the price of never showing a phone number here.
+ */
+export function publicReraId(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const text = normaliseForContactCheck(value).trim();
+  if (text.length < 5 || text.length > 64) return null;
+  if (!/^[\p{L}\p{N}][\p{L}\p{N}/\-. ]*$/u.test(text) || !/\p{L}/u.test(text) || !/\d/.test(text)) return null;
+  const runs = text.match(DIGIT_RUN) ?? [];
+  if (runs.some((run) => run.replace(/\D/g, "").length >= 10)) return null;
+  return text;
+}

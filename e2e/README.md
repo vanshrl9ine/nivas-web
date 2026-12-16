@@ -72,7 +72,7 @@ test(...check("seo.canonical.listing", "UAT-104 listing pages are self-canonical
   one failure message names them all. No `expect.soft`.
 - A check only gets the fixtures it destructures, as with `test()`.
 
-## Pending checks (DEC-31)
+## Pending checks (DEC-32)
 
 A check whose feature has not merged is listed in `pending.json` with the ticket it waits on. It still runs
 every time; when it fails it reports **PENDING** with its failure instead of failing the run, and the title

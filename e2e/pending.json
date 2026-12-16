@@ -1,5 +1,5 @@
 {
-  "$comment": "Checks waiting on a ticket that has not merged (DEC-31). They run every time and report PENDING instead of failing; FIXED means delete the line. Never add a line to hide a regression.",
+  "$comment": "Checks waiting on a ticket that has not merged (DEC-32). They run every time and report PENDING instead of failing; FIXED means delete the line. Never add a line to hide a regression.",
 
   "seo.content.home": { "ticket": "FE1-05", "note": "home as a server page linking every city hub and listings" },
   "seo.content.city": { "ticket": "FE1-05", "note": "city hub as a server page with listing links" },

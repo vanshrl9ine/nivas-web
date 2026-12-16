@@ -5,7 +5,7 @@ import { STRICT } from "../env";
 
 /**
  * Pending checks: checks whose feature has not merged yet (proposed by qa2 as
- * DEC-31, mirroring qa1's DEC-27 for the contract checks).
+ * DEC-32, mirroring qa1's DEC-27 for the contract checks).
  *
  * - Every check runs on every run. A check listed in `e2e/pending.json` with the
  *   ticket it waits on reports PENDING (with its failure) instead of failing,

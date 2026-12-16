@@ -12,7 +12,9 @@ import { createRunAccount, dismissConsent, emailField } from "../fixtures/ui";
  * - "Get alerts" from a landing (UAT-199);
  * - the no-results and few-results help (UAT-200);
  * - sharing a listing (UAT-206);
- * - "We're not in {City} yet" (UAT-209, web half: the alert on the first listing is qa1's).
+ * - "We're not in {City} yet" (UAT-209, web half: the alert on the first listing is qa1's);
+ * - the locality at a glance against /search/stats (UAT-204);
+ * - the trending threshold as the hub renders it, and crawler fetches counting no views (UAT-210 web).
  * Every write uses an account the run creates.
  */
 
@@ -347,5 +349,75 @@ test(...check("seeker.not-yet-city", "UAT-209 a registry city with no homes: 200
   }
   const events = await dataLayer.waitFor("saved_search_created");
   if (!events.some((e) => e.params.source === "city_waitlist")) problems.push(`saved_search_created source ${JSON.stringify(events.map((e) => e.params.source))}`);
+  expect(problems).toEqual([]);
+}));
+
+test(...check("seeker.locality-glance", "UAT-204 \"Koramangala at a glance\" in the server HTML equals /search/stats: live counts, median rent only for BHKs with 3+, type mix, the as-of date, no ratings; nearby localities with counts", async ({ api, request }) => {
+  type Stats = { asOf: string; live: { rent: number; sale: number }; medianRentByBhk: Array<{ bedrooms: number; median: number; count: number }>;
+    typeMix: Array<{ propertyType: string; count: number }> };
+  const stats = await api.get<Stats>("/search/stats", { params: { citySlug: "bengaluru", localitySlug: "bengaluru-koramangala" } });
+  const html = await (await request.get(`${BASE_URL}/city/bengaluru/koramangala`)).text();
+  const section = /<section[^>]*aria-labelledby="at-a-glance"[\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
+  expect(section, "an at-a-glance section in the server HTML").not.toBe("");
+  const text = (s: string) => s.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
+  const rows = new Map([...section.matchAll(/<dt[^>]*>([\s\S]*?)<\/dt>\s*<dd[^>]*>([\s\S]*?)<\/dd>/g)].map((m) => [text(m[1]), text(m[2])]));
+  const digits = (s: string | undefined) => (s ?? "").replace(/\D/g, "");
+  const problems: string[] = [];
+  if (digits(rows.get("Homes for rent")) !== String(stats.live.rent)) problems.push(`Homes for rent "${rows.get("Homes for rent")}" (API ${stats.live.rent})`);
+  if (digits(rows.get("Homes for sale")) !== String(stats.live.sale)) problems.push(`Homes for sale "${rows.get("Homes for sale")}" (API ${stats.live.sale})`);
+  for (const m of stats.medianRentByBhk) {
+    const label = `Median rent, ${m.bedrooms === 0 ? "studio" : `${m.bedrooms} BHK`}`;
+    const row = rows.get(label);
+    if (m.count >= 3 && !(row ?? "").replace(/,/g, "").includes(String(m.median))) problems.push(`${label}: "${row ?? "missing"}" (API ${m.median} from ${m.count})`);
+    if (m.count < 3 && row !== undefined) problems.push(`${label} shown from only ${m.count} listings`);
+  }
+  for (const t of stats.typeMix) {
+    if (!new RegExp(`\\b${t.count}\\b`).test(rows.get("Property types") ?? "")) problems.push(`Property types "${rows.get("Property types")}" misses ${t.propertyType} ${t.count}`);
+  }
+  const asOf = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${stats.asOf}T00:00:00Z`));
+  if (!text(section).includes(`as of ${asOf}`)) problems.push(`no "as of ${asOf}" in the section`);
+  if (/rating|review|★/i.test(text(section))) problems.push("the glance shows ratings or reviews");
+  // Nearby localities with live homes, each linked with its count (the API's liveListings).
+  const nearbyApi = await api.get<Array<{ urlSlug: string; name: string; liveListings: number }>>("/search/nearby-localities", {
+    params: { localitySlug: "bengaluru-koramangala", size: 6 },
+  });
+  const nearby = /<nav[^>]*aria-labelledby="nearby-localities"[\s\S]*?<\/nav>/.exec(html)?.[0] ?? "";
+  const nearbyLinks = [...nearby.matchAll(/<a[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g)].map((m) => ({ href: m[1], label: text(m[2]) }));
+  for (const n of nearbyApi.filter((x) => x.liveListings > 0)) {
+    const link = nearbyLinks.find((l) => l.href === `/city/bengaluru/${n.urlSlug}`);
+    if (!link) problems.push(`no nearby link to ${n.name}`);
+    else if (!new RegExp(`\\b${n.liveListings} homes?\\b`).test(link.label)) problems.push(`nearby ${n.name}: "${link.label}" (API ${n.liveListings})`);
+  }
+  if (nearbyLinks.some((l) => nearbyApi.some((n) => n.liveListings === 0 && l.href.endsWith(`/${n.urlSlug}`)))) problems.push("a nearby locality with no homes is linked");
+  expect(problems).toEqual([]);
+}));
+
+test(...check("seeker.trending-threshold", "UAT-210 a city hub shows \"Trending\" only when the API has a trending rail, else \"Recently listed\"; crawler fetches do not change view counts", async ({ api, request, browser, mock }) => {
+  type Home = { sections: Array<{ id: string; title: string; listings: unknown[] }> };
+  const problems: string[] = [];
+  for (const city of ["bengaluru", "chennai"]) {
+    const home = await api.get<Home>(`/home/${city}`);
+    const html = await (await request.get(`${BASE_URL}/city/${city}`)).text();
+    const apiTrending = home.sections.some((s) => s.id === "trending" && s.listings.length > 0);
+    const pageTrending = /<h2[^>]*>\s*Trending in /.test(html);
+    if (apiTrending !== pageTrending) problems.push(`/city/${city}: Trending heading ${pageTrending}, API trending rail ${apiTrending}`);
+    if (!apiTrending && !/<h2[^>]*>\s*Recently listed in /.test(html)) problems.push(`/city/${city}: no "Recently listed" heading in place of Trending`);
+  }
+
+  // Crawlers: 30 server fetches with a Googlebot user agent, then a Googlebot browser visit, count no views.
+  const { named } = await mock.fixtures();
+  const listing = named.liveRentOwnerPrivate;
+  const views = async () => (await api.get<{ viewCount: number }>(`/properties/${listing.id}`)).viewCount;
+  const before = await views();
+  const googlebot = "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)";
+  for (let i = 0; i < 30; i++) await request.get(`${BASE_URL}${listing.path}`, { headers: { "User-Agent": googlebot } });
+  const context = await browser.newContext({ userAgent: googlebot });
+  await context.route(/googletagmanager\.com|google-analytics\.com/, (route) => route.abort());
+  const page = await context.newPage();
+  await page.goto(`${BASE_URL}${listing.path}`);
+  await page.waitForLoadState("networkidle");
+  await context.close();
+  const after = await views();
+  if (after !== before) problems.push(`view count went from ${before} to ${after} after crawler fetches`);
   expect(problems).toEqual([]);
 }));

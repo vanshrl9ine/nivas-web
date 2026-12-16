@@ -15,7 +15,7 @@ import {
 } from "@/lib/format";
 import type { PropertySummary } from "@/lib/api/types";
 import type { ItemListName } from "@/lib/analytics";
-import { bundledImageEnv, isOptimisableImage } from "@/lib/seo/images";
+import { bundledImageEnv, isOptimisableImage, publicImageUrl } from "@/lib/seo/images";
 import { summaryHeadline } from "@/lib/seo/listing-text";
 import { listingPath, type ListingPathInput } from "@/lib/seo/urls";
 
@@ -106,18 +106,20 @@ function Cover({
   /** Generated from fields; never the seller's free-text title. */
   alt: string;
 }) {
+  // No seller-written query or fragment on a pasted photo URL (W2-GATE-7).
+  const cover = publicImageUrl(property.coverImageUrl);
   return (
     <div className="relative aspect-[4/3] bg-muted">
-      {property.coverImageUrl ? (
+      {cover ? (
         <Image
-          src={property.coverImageUrl}
+          src={cover}
           alt={alt}
           fill
           sizes={CARD_SIZES}
           quality={60}
           className="object-cover"
           preload={priority}
-          unoptimized={!isOptimisableImage(property.coverImageUrl, bundledImageEnv())}
+          unoptimized={!isOptimisableImage(cover, bundledImageEnv())}
         />
       ) : (
         <div className="flex size-full items-center justify-center text-muted-foreground">

@@ -139,6 +139,10 @@ describe("titles in island props (wave-1 review W1-FE1-1)", () => {
     const text = JSON.stringify(props);
     expect(text).not.toMatch(PHONE_RUN);
     expect(text).not.toMatch(/12\.97|77\.64|321/);
+    // A pasted cover URL loses its query (W2-GATE-7).
+    expect(
+      cardSummaryProps({ ...SUMMARY, coverImageUrl: "https://img/1.jpg?c=9876543210" } as SeoPropertySummary).coverImageUrl,
+    ).toBe("https://img/1.jpg");
     // What the card shows still crosses.
     expect(cardSummaryProps(SUMMARY)).toMatchObject({ ref: "b1r2k0a1", price: 42000, coverImageUrl: "https://img/1.jpg" });
   });

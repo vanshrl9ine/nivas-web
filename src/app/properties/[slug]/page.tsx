@@ -40,7 +40,7 @@ import {
   facetSubject,
   type FacetGroup,
 } from "@/lib/seo/facets";
-import { isOptimisableImage } from "@/lib/seo/images";
+import { isOptimisableImage, publicImageUrl } from "@/lib/seo/images";
 import { graph, listingGraph } from "@/lib/seo/jsonld";
 import {
   COMMERCIAL_TYPES,
@@ -218,8 +218,13 @@ export default async function ListingPage({ params }: { params: Params }) {
     { name: headline },
   ];
 
+  // Photo URLs without a seller-written query or fragment (W2-GATE-7).
   const images: GalleryImage[] = [...listing.images]
     .sort((a, b) => a.position - b.position)
+    .flatMap((image) => {
+      const url = publicImageUrl(image.url);
+      return url ? [{ ...image, url }] : [];
+    })
     .map((image, index) => ({
       url: image.url,
       alt: image.caption

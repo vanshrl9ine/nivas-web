@@ -2,6 +2,7 @@ import type { ContactListing } from "@/components/contact/contact-listing";
 import type { ListingParams } from "@/lib/analytics";
 import type { PromotedServeItem, SeoListingDetail, SeoPropertySummary, SeoSeller } from "@/lib/api/types-seo";
 import { listingHeadline, summaryHeadline } from "@/lib/seo/listing-text";
+import { publicImageUrl } from "@/lib/seo/images";
 import { hasContactDetails, normaliseForContactCheck, publicReraId } from "@/lib/seo/redact";
 
 /**
@@ -102,7 +103,7 @@ export function cardSummaryProps(summary: SeoPropertySummary): SeoPropertySummar
     possessionStatus: summary.possessionStatus,
     priceDropPercent: summary.priceDropPercent,
     imageCount: summary.imageCount,
-    coverImageUrl: summary.coverImageUrl,
+    coverImageUrl: publicImageUrl(summary.coverImageUrl),
     viewCount: null,
     publishedAt: summary.publishedAt,
     distanceKm: summary.distanceKm,

@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
 
   // next/image optimises only hosts in NIVAS_IMAGE_HOSTS (the media host
   // included); pages render any other host `unoptimized` (tech-design §7.6).
+  // Inlined into both bundles so server and browser agree on which images
+  // next/image may optimise (src/lib/seo/images.ts). Host names, not secrets.
+  env: { NIVAS_IMAGE_HOSTS: process.env.NIVAS_IMAGE_HOSTS ?? "" },
   images: {
     remotePatterns: remotePatternsFor(process.env),
     formats: ["image/avif", "image/webp"],

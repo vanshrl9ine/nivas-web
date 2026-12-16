@@ -6,7 +6,13 @@ import Script from "next/script";
 import { usePathname, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
-import { ANALYTICS_DEBUG, GA_MEASUREMENT_ID, pageView, setAnalyticsConsent } from "@/lib/analytics";
+import {
+  ANALYTICS_DEBUG,
+  GA_MEASUREMENT_ID,
+  pageView,
+  setAnalyticsConsent,
+  untrackedPath,
+} from "@/lib/analytics";
 
 const CONSENT_KEY = "nivas.analytics.consent";
 
@@ -26,7 +32,9 @@ export function openCookieSettings(): void {
  * off; PageViewTracker sends one per route instead.
  */
 export function Analytics() {
-  if (!GA_MEASUREMENT_ID) return null;
+  const pathname = usePathname();
+  // The admin console never loads GA (F-25); landing elsewhere loads it.
+  if (!GA_MEASUREMENT_ID || untrackedPath(pathname)) return null;
 
   const id = JSON.stringify(GA_MEASUREMENT_ID);
   const debugMode = ANALYTICS_DEBUG ? ", debug_mode: true" : "";

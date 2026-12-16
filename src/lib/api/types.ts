@@ -1168,7 +1168,21 @@ export interface ModerationQueueItem {
   acknowledgedAt: string | null;
   overdue: boolean;
   flags: { code: string; detail: string | null }[];
-  dueBy: { ack24h: string | null; resolve15d: string | null };
+  /** Null when there is no open report (new-seller and auto-flag items). */
+  dueBy: { ack24h: string | null; resolve15d: string | null } | null;
+  /**
+   * Requested from be1 (fe2-to-be1 #4) for relabel and deactivate, and for the
+   * new-sellers queue; the console offers seller actions only when present.
+   */
+  seller?: ModerationSeller | null;
+}
+
+export interface ModerationSeller {
+  userId: string;
+  displayName: string;
+  sellerType: SellerType | null;
+  /** When the account was created, for the new-sellers queue. */
+  joinedAt?: string | null;
 }
 
 export const TAKEDOWN_REASONS = [

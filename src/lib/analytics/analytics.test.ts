@@ -11,6 +11,7 @@ import {
   resetIdentity,
   searchParams,
   track,
+  untrackedPath,
 } from "@/lib/analytics";
 import { CONVERSION_EVENTS, EVENT_NAMES, type EventName } from "@/lib/analytics/events";
 import {
@@ -504,5 +505,22 @@ describe("promotionParams", () => {
       "view_promotion",
       expect.objectContaining({ promotion_id: "city_home_hero", creative_slot: "hero" }),
     );
+  });
+});
+
+describe("untracked pages (F-25)", () => {
+  it("sends nothing from the admin console", () => {
+    const gtag = fakeWindow();
+    (window as unknown as { location: { pathname: string } }).location.pathname = "/admin";
+    track("search", { search_term: "x" } as never);
+    pageView("/admin?queue=REPORTS");
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it("matches /admin and below only", () => {
+    expect(untrackedPath("/admin")).toBe(true);
+    expect(untrackedPath("/admin/listings/1")).toBe(true);
+    expect(untrackedPath("/administer")).toBe(false);
+    expect(untrackedPath("/dashboard")).toBe(false);
   });
 });

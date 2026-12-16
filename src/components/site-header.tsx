@@ -173,6 +173,11 @@ export function SiteHeader() {
                 <DropdownMenuItem asChild>
                   <Link href="/notifications">Notifications</Link>
                 </DropdownMenuItem>
+                {user.role === "ADMIN" && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/admin">Moderation</Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => void logout()}>
                   <LogOut className="size-4" />

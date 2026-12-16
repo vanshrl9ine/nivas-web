@@ -60,7 +60,20 @@ export function isKnownEvent(name: string): name is EventName {
   return KNOWN_EVENTS.has(name) && isValidName(name, MAX_EVENT_NAME_LENGTH);
 }
 
+/**
+ * Pages that send nothing to GA at all: the admin console (F-25) is staff
+ * work on other people's listings, not product use.
+ */
+export function untrackedPath(pathname: string): boolean {
+  return /^\/admin(\/|$|\?)/.test(pathname);
+}
+
+function onUntrackedPage(): boolean {
+  return typeof window !== "undefined" && untrackedPath(window.location?.pathname ?? "");
+}
+
 export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]): void {
+  if (onUntrackedPage()) return;
   if (!isKnownEvent(name)) {
     // The compiler stops unknown names; this stops a cast or a bad catalogue entry.
     debug(`refused event "${name}": not in the catalogue`);
@@ -90,6 +103,7 @@ export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]):
  */
 export function pageView(pathWithQuery: string, context?: Partial<PageContext>): void {
   if (typeof window === "undefined") return;
+  if (untrackedPath(pathWithQuery)) return;
   const origin = window.location.origin;
   const safePath = safePagePath(pathWithQuery);
   const derived = pageContext(safePath);

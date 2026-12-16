@@ -3,7 +3,7 @@ import { connection } from "next/server";
 
 import { SearchView } from "./search-view";
 
-export const metadata: Metadata = { title: "Search homes — Nivas" };
+export const metadata: Metadata = { title: "Search homes" };
 
 /**
  * Rendered per request, never prerendered.

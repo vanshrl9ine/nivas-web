@@ -18,7 +18,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nivas — find your next home",
+  // Each page names itself (WEB-17); the brand follows.
+  title: { default: "Nivas — find your next home", template: "%s — Nivas" },
   description:
     "Property search over Elasticsearch, backed by Postgres. Faceted, geo-aware listing search with saved-search alerts.",
 };

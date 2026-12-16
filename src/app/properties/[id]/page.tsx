@@ -49,6 +49,11 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   const { data: property, error, loading } = useAsync(() => propertyApi.get(id), [id]);
 
   const analyticsListing = useMemo(() => (property ? listingParams(property) : null), [property]);
+
+  // The layout's title is generic; once the listing loads, the tab names it.
+  useEffect(() => {
+    if (property) document.title = `${property.title} — Nivas`;
+  }, [property]);
   useEffect(() => {
     if (analyticsListing) track("view_item", analyticsListing);
   }, [analyticsListing]);
@@ -141,6 +146,8 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                   <button
                     key={image.id}
                     type="button"
+                    aria-label={`Show photo ${index + 1} of ${images.length}`}
+                    aria-pressed={index === activeImage}
                     onClick={() => setActiveImage(index)}
                     className={`size-16 shrink-0 overflow-hidden rounded border-2 ${
                       index === activeImage ? "border-primary" : "border-transparent"

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 
 import { LeadsPage } from "./leads-view";
 
-export const metadata: Metadata = { title: "Enquiries — Nivas" };
+export const metadata: Metadata = { title: "Enquiries" };
 
 /**
  * Rendered per request, so the `?propertyId=` filter can be left again after

@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { Download, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
 import { toast } from "sonner";
 
+import { FilterTabs } from "@/components/filter-tabs";
 import { FollowUpPopover } from "@/components/leads/follow-up-popover";
 import { LeadNotes } from "@/components/leads/lead-notes";
 import { LeadStatsCard } from "@/components/leads/lead-stats-card";
@@ -22,7 +23,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toastApiError } from "@/lib/api/toast-error";
 import { leadApi } from "@/lib/api/endpoints";
 import type { LeadResponse, LeadStatus } from "@/lib/api/types";
@@ -34,6 +34,12 @@ import { useAsync } from "@/lib/use-async";
 import { track } from "@/lib/analytics";
 
 type View = "all" | "due" | "scheduled";
+
+const VIEWS: readonly { value: View; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "due", label: "Follow-ups due" },
+  { value: "scheduled", label: "All follow-ups" },
+];
 
 export function LeadsPage() {
   const propertyId = useSearchParams().get("propertyId");
@@ -60,8 +66,8 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
 
   const changed = () => setVersion((current) => current + 1);
 
-  function switchView(next: string) {
-    setView(next as View);
+  function switchView(next: View) {
+    setView(next);
     setPage(0);
   }
 
@@ -118,13 +124,13 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
 
       <LeadStatsCard version={version} />
 
-      <Tabs value={view} onValueChange={switchView} className="mb-4">
-        <TabsList>
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="due">Follow-ups due</TabsTrigger>
-          <TabsTrigger value="scheduled">All follow-ups</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <FilterTabs
+        label="Show enquiries"
+        options={VIEWS}
+        value={view}
+        onChange={switchView}
+        className="mb-4"
+      />
 
       {error && (
         <Alert variant="destructive" className="mb-4">

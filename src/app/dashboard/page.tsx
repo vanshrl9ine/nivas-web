@@ -13,6 +13,7 @@ import { SellerZeroState } from "@/components/dashboard/seller-zero-state";
 import { ExpiryNote } from "@/components/listing/expiry-note";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { Pager } from "@/components/pager";
+import { FilterTabs } from "@/components/filter-tabs";
 import { RequireAuth } from "@/components/require-auth";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -26,7 +27,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { billingApi, leadApi, propertyApi } from "@/lib/api/endpoints";
 import type { LeadCounts, PropertyStatus } from "@/lib/api/types";
 import { formatDate, formatNumber, formatPriceFor, formatRelative, humanise } from "@/lib/format";
@@ -94,22 +94,16 @@ function DashboardView() {
       <PlanSummary />
       <PerformanceCard />
 
-      <Tabs
+      <FilterTabs
+        label="Show listings"
+        options={TABS}
         value={tab}
-        onValueChange={(next) => {
+        onChange={(next) => {
           setTab(next);
           setPage(0);
         }}
         className="mb-6"
-      >
-        <TabsList>
-          {TABS.map((entry) => (
-            <TabsTrigger key={entry.value} value={entry.value}>
-              {entry.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      />
 
       {error && (
         <Alert variant="destructive" className="mb-4">

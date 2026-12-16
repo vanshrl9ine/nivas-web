@@ -142,12 +142,14 @@ export function SearchView() {
   // number is part of the query string, so paging also counts as a search.
   const query = searchParams.toString();
   const total = results?.totalElements;
+  // While the next query is in flight the previous results stay on screen, so
+  // wait for this query's own answer: otherwise the old count is reported too.
   useEffect(() => {
-    if (total === undefined) return;
+    if (loading || total === undefined) return;
     track("search", searchEventParams(criteria, activeFilters, total));
     // criteria and activeFilters derive from the query string.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, total]);
+  }, [query, total, loading]);
 
   const filterPanel = (idPrefix: string) => (
     <SearchFilters
@@ -254,7 +256,7 @@ export function SearchView() {
               value={criteria.sort ?? (criteria.q ? "RELEVANCE" : "NEWEST")}
               onValueChange={(value) => patch({ sort: value as SortOption })}
             >
-              <SelectTrigger size="sm" className="w-[170px]">
+              <SelectTrigger size="sm" className="w-[170px]" aria-label="Sort results">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

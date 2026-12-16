@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -22,11 +22,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { savedSearchApi } from "@/lib/api/endpoints";
 import type { AlertFrequency, SearchCriteria } from "@/lib/api/types";
 import { track } from "@/lib/analytics";
-import { countActiveFilters } from "@/lib/search-params";
+import { formatPrice } from "@/lib/format";
+import { countActiveFilters, describeSearch } from "@/lib/search-params";
+
+/** The backend's limit on a saved search's name. */
+const NAME_MAX = 120;
 
 const FREQUENCY_LABELS: Record<AlertFrequency, string> = {
   NONE: "Don't alert me",
@@ -48,12 +52,23 @@ export function SaveSearchDialog({
   const [name, setName] = useState("");
   const [frequency, setFrequency] = useState<AlertFrequency>("DAILY");
   const [saving, setSaving] = useState(false);
+  // Synchronous guard: Enter pressed twice fires two keydowns before the
+  // disabled button re-renders, and the second POST is refused as a duplicate.
+  const savingRef = useRef(false);
+
+  function openChange(next: boolean) {
+    // Prefilled with what the search is, so naming it is optional work.
+    if (next) setName(describeSearch(criteria, formatPrice).slice(0, NAME_MAX));
+    setOpen(next);
+  }
 
   async function save() {
+    if (savingRef.current) return;
     if (!name.trim()) {
       toast.error("Give this search a name.");
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       // Paging is stripped before saving: "page 3 of my search" is not a search,
@@ -77,14 +92,15 @@ export function SaveSearchDialog({
       setName("");
       onSaved?.();
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.userMessage : "Could not save that search");
+      toastApiError(error, "Could not save that search");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={openChange}>
       <DialogTrigger asChild>{children}</DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -102,9 +118,13 @@ export function SaveSearchDialog({
               id="saved-search-name"
               placeholder="2 BHK under 40k in Koramangala"
               value={name}
+              maxLength={NAME_MAX}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === "Enter") void save();
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void save();
+                }
               }}
               autoFocus
             />

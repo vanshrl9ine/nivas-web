@@ -17,7 +17,7 @@ import { useAsync } from "@/lib/use-async";
 const QUICK_SEARCHES = [
   { label: "2 BHK in Koramangala", href: "/search?q=koramangala&bedrooms=2&listingType=RENT" },
   { label: "Villas for sale", href: "/search?listingType=SALE&propertyTypes=VILLA" },
-  { label: "Verified rentals in Pune", href: "/search?city=pune&listingType=RENT&verifiedOnly=true" },
+  { label: "Verified rentals in Pune", href: "/search?city=Pune&listingType=RENT&verifiedOnly=true" },
   { label: "Near me", href: "/search?lat=12.9352&lon=77.6245&radiusKm=5&sort=DISTANCE" },
 ];
 

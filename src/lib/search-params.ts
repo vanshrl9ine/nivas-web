@@ -165,3 +165,72 @@ export const SORT_LABELS: Record<SortOption, string> = {
   AREA_DESC: "Largest first",
   DISTANCE: "Nearest first",
 };
+
+/**
+ * The city as the reference data spells it. A hand-typed or older link says
+ * `city=pune` while the city list says "Pune"; matching case-insensitively
+ * keeps the filter showing one Pune, selected, rather than two.
+ */
+export function canonicalCity(cities: readonly string[], city: string | undefined): string | undefined {
+  if (city === undefined) return undefined;
+  return cities.find((entry) => entry.toLowerCase() === city.toLowerCase()) ?? city;
+}
+
+/**
+ * A typed budget or area bound: digits only (commas and spaces are ignored),
+ * empty for "no bound". Anything else is no bound rather than NaN in the URL.
+ */
+export function parseBound(text: string): number | undefined {
+  const digits = text.replace(/[\s,]/g, "");
+  if (digits === "" || !/^\d+$/.test(digits)) return undefined;
+  return Number(digits);
+}
+
+/** "2 BHK", "Studio or 1 BHK", "4+ BHK": the bedroom part of a summary. */
+function bedroomsPhrase(bedrooms: number[] | undefined): string | undefined {
+  if (!bedrooms?.length) return undefined;
+  const sorted = [...bedrooms].sort((a, b) => a - b);
+  const names = sorted.map((count) => (count === 0 ? "Studio" : count >= 4 ? "4+" : String(count)));
+  const hasBhk = sorted.some((count) => count > 0);
+  const joined =
+    names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  return hasBhk ? `${joined} BHK` : joined;
+}
+
+/**
+ * A plain-English name for a search, e.g. "2 BHK to rent in Bengaluru under
+ * ₹45,000". Used to prefill the saved-search name.
+ */
+export function describeSearch(
+  criteria: SearchCriteria,
+  formatPrice: (value: number) => string,
+): string {
+  const parts: string[] = [];
+  const beds = bedroomsPhrase(criteria.bedrooms);
+  const types = criteria.propertyTypes?.length === 1 ? humaniseLower(criteria.propertyTypes[0]) : undefined;
+
+  if (beds) parts.push(types ? `${beds} ${types}` : beds);
+  else parts.push(types ? capitalise(`${types}s`) : "Homes");
+
+  if (criteria.listingType) parts.push(criteria.listingType === "RENT" ? "to rent" : "for sale");
+  if (criteria.q) parts.push(`matching "${criteria.q}"`);
+  if (criteria.city) parts.push(`in ${capitalise(criteria.city)}`);
+  if (criteria.minPrice !== undefined && criteria.maxPrice !== undefined) {
+    parts.push(`${formatPrice(criteria.minPrice)}–${formatPrice(criteria.maxPrice)}`);
+  } else if (criteria.maxPrice !== undefined) {
+    parts.push(`under ${formatPrice(criteria.maxPrice)}`);
+  } else if (criteria.minPrice !== undefined) {
+    parts.push(`from ${formatPrice(criteria.minPrice)}`);
+  }
+  if (criteria.verifiedOnly) parts.push("(verified)");
+
+  return parts.join(" ");
+}
+
+function humaniseLower(value: string): string {
+  return value.replace(/_/g, " ").toLowerCase();
+}
+
+function capitalise(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}

@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Bookmark, Gauge, MapPin, Navigation, SearchIcon, SlidersHorizontal } from "lucide-react";
+import { Bookmark, MapPin, Navigation, SearchIcon, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
+import { Pager } from "@/components/pager";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { SaveSearchDialog } from "@/components/search/save-search-dialog";
 import { SearchFilters } from "@/components/search/search-filters";
@@ -29,6 +30,7 @@ import {
   countActiveFilters,
   criteriaFromSearchParams,
   criteriaToSearchParams,
+  describeSearch,
   SORT_LABELS,
 } from "@/lib/search-params";
 import { listingParams, searchParams as searchEventParams, track } from "@/lib/analytics";
@@ -111,8 +113,9 @@ export function SearchView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [query, total]);
 
-  const filterPanel = (
+  const filterPanel = (idPrefix: string) => (
     <SearchFilters
+      idPrefix={idPrefix}
       criteria={criteria}
       facets={facets}
       onChange={patch}
@@ -120,13 +123,22 @@ export function SearchView() {
     />
   );
 
+  // A page past the end (an old link, or results that shrank) has no rows but
+  // a non-zero total. That is not "nothing matches".
+  const pastTheEnd =
+    results !== undefined && results.content.length === 0 && results.totalElements > 0;
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
+      <h1 className="mb-4 text-xl font-semibold">{describeSearch(criteria, formatPrice)}</h1>
+
       {/* Query bar */}
-      <form onSubmit={submitQuery} className="mb-6 flex gap-2">
+      <form onSubmit={submitQuery} className="mb-6 flex gap-2" role="search">
         <div className="relative flex-1">
           <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
+            type="search"
+            aria-label="Search listings"
             className="pl-9"
             placeholder="Try: 2 bhk koramangala with parking"
             value={queryDraft ?? criteria.q ?? ""}
@@ -142,7 +154,7 @@ export function SearchView() {
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         <aside className="hidden lg:block">
-          <div className="sticky top-20">{filterPanel}</div>
+          <div className="sticky top-20">{filterPanel("filters")}</div>
         </aside>
 
         <div className="min-w-0">
@@ -160,7 +172,7 @@ export function SearchView() {
                 <SheetHeader className="p-0">
                   <SheetTitle>Filters</SheetTitle>
                 </SheetHeader>
-                <div className="mt-4">{filterPanel}</div>
+                <div className="mt-4">{filterPanel("sheet-filters")}</div>
               </SheetContent>
             </Sheet>
 
@@ -171,12 +183,6 @@ export function SearchView() {
                 <span className="flex flex-wrap items-center gap-2">
                   <strong className="text-foreground">{formatNumber(results.totalElements)}</strong>
                   {results.totalElements === 1 ? "listing" : "listings"}
-                  {/* Surfacing the query time is a deliberate nod to what the
-                      backend is doing — it is the point of the project. */}
-                  <Badge variant="outline" className="gap-1 font-normal">
-                    <Gauge className="size-3" />
-                    {data.tookMillis} ms
-                  </Badge>
                 </span>
               ) : null}
             </div>
@@ -210,11 +216,13 @@ export function SearchView() {
             </Select>
           </div>
 
-          {/* Price stats from the aggregation */}
-          {data?.priceStats?.min != null && data?.priceStats && (
+          {/* Price stats from the aggregation. Only for rent or sale, never
+              both: a monthly rent and a sale price averaged together mean
+              nothing. The middle figure is a mean, so it says so. */}
+          {criteria.listingType && data?.priceStats?.min != null && data?.priceStats && (
             <div className="mb-4 flex flex-wrap gap-4 rounded-lg border bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
               <span>Low {formatPrice(data.priceStats.min)}</span>
-              <span>Median-ish {formatPrice(data.priceStats.avg)}</span>
+              <span>Average {formatPrice(data.priceStats.avg)}</span>
               <span>High {formatPrice(data.priceStats.max)}</span>
             </div>
           )}
@@ -268,30 +276,29 @@ export function SearchView() {
                 ))}
               </ResultGrid>
 
-              {results.totalPages > 1 && (
-                <div className="mt-8 flex items-center justify-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={results.page === 0}
-                    onClick={() => applyCriteria({ ...criteria, page: results.page - 1 })}
-                  >
-                    Previous
-                  </Button>
-                  <span className="px-3 text-sm text-muted-foreground">
-                    Page {results.page + 1} of {results.totalPages}
-                  </span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!results.hasNext}
-                    onClick={() => applyCriteria({ ...criteria, page: results.page + 1 })}
-                  >
-                    Next
-                  </Button>
-                </div>
-              )}
+              <Pager
+                className="mt-8"
+                page={results.page}
+                totalPages={results.totalPages}
+                onPage={(page) => applyCriteria({ ...criteria, page })}
+              />
             </>
+          ) : pastTheEnd ? (
+            <div className="rounded-lg border border-dashed py-16 text-center">
+              <p className="font-medium">There is no page {(criteria.page ?? 0) + 1}</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                These filters have {results.totalPages}{" "}
+                {results.totalPages === 1 ? "page" : "pages"} of results.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                onClick={() => applyCriteria({ ...criteria, page: undefined })}
+              >
+                Go to the first page
+              </Button>
+            </div>
           ) : (
             !error && (
               <div className="rounded-lg border border-dashed py-16 text-center">

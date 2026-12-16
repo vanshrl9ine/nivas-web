@@ -132,6 +132,32 @@ export function splitPlace(
   return { citySlug: place, localityUrlSlug: null, knownCity: false };
 }
 
+/** City names and aliases are at most this many words ("navi-mumbai", "new-delhi"). */
+export const MAX_CITY_WORDS = 3;
+
+/**
+ * The other ways to read a place token as `{locality}-{city}`, for when the
+ * first reading finds nothing (wave-1 review W1-FE1-6): the city part may be
+ * an alias ("koramangala-bangalore") or a multi-word alias whose last word is
+ * a canonical city ("saket-new-delhi" read as "saket-new" + "delhi"). Longest
+ * city part first, at most MAX_CITY_WORDS words, the first reading left out.
+ */
+export function alternativeSplits(first: {
+  citySlug: string;
+  localityUrlSlug: string | null;
+}): { citySlug: string; localityUrlSlug: string }[] {
+  const place = first.localityUrlSlug ? `${first.localityUrlSlug}-${first.citySlug}` : first.citySlug;
+  const words = place.split("-");
+  const splits: { citySlug: string; localityUrlSlug: string }[] = [];
+  for (let cityWords = Math.min(MAX_CITY_WORDS, words.length - 1); cityWords >= 1; cityWords -= 1) {
+    const citySlug = words.slice(-cityWords).join("-");
+    const localityUrlSlug = words.slice(0, -cityWords).join("-");
+    if (citySlug === first.citySlug && localityUrlSlug === first.localityUrlSlug) continue;
+    splits.push({ citySlug, localityUrlSlug });
+  }
+  return splits;
+}
+
 /**
  * Parses `/rent/{facet}` or `/buy/{facet}` against the grammar (§3.19). Null is
  * a grammar violation: the page answers 404 without calling the API.

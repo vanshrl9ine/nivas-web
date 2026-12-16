@@ -9,6 +9,7 @@ import {
   landingSearchCriteria,
   parseFacet,
   splitPlace,
+  alternativeSplits,
   type LandingSection,
 } from "./facets";
 
@@ -157,5 +158,28 @@ describe("groups and words", () => {
     expect(facetSubject({ group: "office-spaces" })).toBe("Office Spaces");
     expect(facetPurpose("RENT")).toBe("for Rent");
     expect(facetPurpose("SALE")).toBe("for Sale");
+  });
+});
+
+describe("alternativeSplits (W1-FE1-6)", () => {
+  it("reads an unknown city token as locality plus a city alias, longest city first", () => {
+    expect(alternativeSplits({ citySlug: "koramangala-bangalore", localityUrlSlug: null })).toEqual([
+      { citySlug: "bangalore", localityUrlSlug: "koramangala" },
+    ]);
+  });
+
+  it("tries a multi-word alias when the last word was taken for the city", () => {
+    expect(alternativeSplits({ citySlug: "delhi", localityUrlSlug: "saket-new" })).toEqual([
+      { citySlug: "new-delhi", localityUrlSlug: "saket" },
+    ]);
+  });
+
+  it("caps the city part at three words and never repeats the first reading", () => {
+    const splits = alternativeSplits({ citySlug: "pune", localityUrlSlug: "a-b-c-d" });
+    expect(splits).toEqual([
+      { citySlug: "c-d-pune", localityUrlSlug: "a-b" },
+      { citySlug: "d-pune", localityUrlSlug: "a-b-c" },
+    ]);
+    expect(alternativeSplits({ citySlug: "pune", localityUrlSlug: null })).toEqual([]);
   });
 });

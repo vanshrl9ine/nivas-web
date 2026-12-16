@@ -6,7 +6,7 @@ import type { PromotedParams, SearchCriteria, ServableSurface } from "@/lib/api/
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
 import { getPromoted } from "@/lib/placements/serve";
 import { getCities, getPlace, RELAX_BELOW, relaxationsFor, searchListings } from "@/lib/server/api";
-import { landingSearchCriteria, parseFacet, type LandingCriteria, type LandingSection } from "@/lib/seo/facets";
+import { alternativeSplits, landingSearchCriteria, parseFacet, type LandingCriteria, type LandingSection } from "@/lib/seo/facets";
 import { isListIndexable } from "@/lib/seo/indexability";
 import {
   bhkSiblings,
@@ -50,10 +50,24 @@ const loadLanding = cache(async (section: LandingSection, facet: string, pageVal
 
   const cities = await getCities();
   if (!cities.ok) notFound();
-  const parsed = parseFacet(section, facet, cities.data.map((city) => city.slug));
-  if (!parsed) notFound();
+  const first = parseFacet(section, facet, cities.data.map((city) => city.slug));
+  if (!first) notFound();
+  let parsed = first;
 
-  const place = await getPlace(parsed.citySlug, parsed.localityUrlSlug ?? undefined);
+  const found = (result: Awaited<ReturnType<typeof getPlace>>, localityUrlSlug: string | null) =>
+    result.ok && (!localityUrlSlug || result.data.locality !== null);
+  let place = await getPlace(parsed.citySlug, parsed.localityUrlSlug ?? undefined);
+  if (!found(place, parsed.localityUrlSlug)) {
+    // A city alias in a locality landing ("koramangala-bangalore", "saket-new-delhi"): 308 below (W1-FE1-6).
+    for (const split of alternativeSplits(parsed)) {
+      const tried = await getPlace(split.citySlug, split.localityUrlSlug);
+      if (found(tried, split.localityUrlSlug)) {
+        place = tried;
+        parsed = { ...parsed, ...split };
+        break;
+      }
+    }
+  }
   if (!place.ok) notFound();
   if (place.data.state === "MOVED") {
     const moved = landingPath({

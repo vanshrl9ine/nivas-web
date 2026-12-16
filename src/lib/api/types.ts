@@ -1250,12 +1250,18 @@ export interface OrderPlacement {
   startsOn: string;
   endsOn: string;
   status: PlacementStatus;
+  /**
+   * The day the listing went into review while this placement was live (DEC-96);
+   * null otherwise. The status stays LIVE; days not shown are credited.
+   */
+  pausedFrom?: string | null;
 }
 
 export interface CreditNote {
   number: string;
   amount: number;
   issuedAt: string;
+  /** `ended_early`, `REVIEW_HOLD` (one per review hold), `LISTING_CLOSED`, `ADMIN_CANCELLED`, … */
   reason: string | null;
 }
 

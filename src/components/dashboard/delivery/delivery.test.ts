@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { PlacementDelivery } from "@/lib/api/types";
+import { creditReasonLabel, reviewHoldNote } from "@/lib/delivery";
+import { formatDate, humanise } from "@/lib/format";
 
 import { PlacementDeliveryCard } from "./placement-delivery";
 
@@ -71,5 +73,42 @@ describe("PlacementDeliveryCard (FE2-14)", () => {
     );
     expect(markup).not.toContain("Impressions per day");
     expect(markup).toContain("Why so few?");
+  });
+});
+
+describe("review hold (DEC-96)", () => {
+  it("says a live boost is paused while the listing is reviewed, and that days are credited", () => {
+    const shown = text(
+      renderToStaticMarkup(
+        createElement(PlacementDeliveryCard, {
+          placement: { ...placement, pausedFrom: "2026-12-15" },
+        }),
+      ),
+    );
+    expect(shown).toContain("Live");
+    expect(shown).toContain(
+      `Paused while this listing is reviewed (since ${formatDate("2026-12-15")}). Days it is not shown are credited.`,
+    );
+  });
+
+  it("says nothing without a hold, or once the boost is no longer live", () => {
+    for (const shown of [
+      renderToStaticMarkup(createElement(PlacementDeliveryCard, { placement })),
+      renderToStaticMarkup(
+        createElement(PlacementDeliveryCard, {
+          placement: { ...placement, status: "ENDED", pausedFrom: "2026-12-15" },
+        }),
+      ),
+    ]) {
+      expect(shown).not.toContain("data-review-hold");
+    }
+    expect(reviewHoldNote(null)).toBeNull();
+  });
+
+  it("names REVIEW_HOLD credit notes, and humanises codes it does not know", () => {
+    expect(creditReasonLabel("REVIEW_HOLD")).toBe("Not shown during review");
+    expect(creditReasonLabel("ended_early")).toBe("Boost ended early");
+    expect(creditReasonLabel("ADMIN_CANCELLED")).toBe("Cancelled by Nivas");
+    expect(creditReasonLabel("SOMETHING_NEW")).toBe(humanise("SOMETHING_NEW"));
   });
 });

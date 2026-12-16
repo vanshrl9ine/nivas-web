@@ -25,7 +25,14 @@ export const FIGURES_UNAVAILABLE =
  * The "Delivery" panel on a paid order (F-08): each placement's surface,
  * scope, dates, status and counted figures, a daily chart and a CSV.
  */
-export function DeliveryPanel({ orderId }: { orderId: string }) {
+export function DeliveryPanel({
+  orderId,
+  pausedFrom = {},
+}: {
+  orderId: string;
+  /** From the order (`placements[].pausedFrom`, DEC-96), by placement id. */
+  pausedFrom?: Readonly<Record<string, string | null>>;
+}) {
   const { data, error, loading } = useAsync(() => billingApi.delivery(orderId), [orderId]);
   const [exporting, setExporting] = useState(false);
 
@@ -89,7 +96,13 @@ export function DeliveryPanel({ orderId }: { orderId: string }) {
           </p>
         ) : (
           data?.placements.map((placement) => (
-            <PlacementDeliveryCard key={placement.placementId} placement={placement} />
+            <PlacementDeliveryCard
+              key={placement.placementId}
+              placement={{
+                ...placement,
+                pausedFrom: placement.pausedFrom ?? pausedFrom[placement.placementId] ?? null,
+              }}
+            />
           ))
         )}
       </CardContent>

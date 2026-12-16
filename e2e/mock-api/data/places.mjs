@@ -55,6 +55,8 @@ export const LOCALITIES = [
   L("pune", "baner", "Baner", 18.559, 73.786, "411045"),
   L("pune", "kothrud", "Kothrud", 18.507, 73.807, "411038"),
   L("hyderabad", "gachibowli", "Gachibowli", 17.44, 78.348, "500032"),
+  L("hyderabad", "madhapur", "Madhapur", 17.448, 78.391, "500081"),
+  L("hyderabad", "kondapur", "Kondapur", 17.469, 78.357, "500084"),
   L("chennai", "adyar", "Adyar", 13.006, 80.257, "600020"),
   L("delhi", "hauz-khas", "Hauz Khas", 28.549, 77.2, "110016"),
   L("gurugram", "dlf-phase-3", "DLF Phase 3", 28.494, 77.094, "122002"),

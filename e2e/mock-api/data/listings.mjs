@@ -324,7 +324,51 @@ export const LISTING_FIXTURES = [
     ...rent(2), title: "2 BHK near Sector 62 metro", price: 24000,
     citySlug: "noida", localitySlug: "noida-sector-62", addressLine: "Sector 62", ownerKey: "owner", publishedAt: "2026-12-07T11:00:00Z",
   }),
+  // -- Hyderabad: more than one page of results (24 more live listings) --
+  ...hyderabadPage(),
 ];
+
+/**
+ * 24 live Hyderabad listings across Gachibowli, Madhapur and Kondapur, so a
+ * city search has more than one page (size 20; UAT-009) and every locality is
+ * indexable. Mostly owner2's rentals, a few sales and agent listings; refs
+ * `h2gcb001`…, `h2mdp001`…, `h2kdp001`….
+ */
+function hyderabadPage() {
+  const places = [
+    ["gachibowli", "gcb", "near the financial district"],
+    ["madhapur", "mdp", "close to Hitech City"],
+    ["kondapur", "kdp", "off Kondapur main road"],
+  ];
+  const kinds = [
+    [rent(1), "1 BHK", 18000],
+    [rent(2), "2 BHK", 28000],
+    [rent(3), "3 BHK", 42000],
+    [sale(2), "2 BHK", 7800000],
+    [rent(2), "2 BHK", 31000],
+    [rent(1), "1 BHK", 21000],
+    [rent(3, "INDEPENDENT_HOUSE"), "3 BHK house", 52000],
+    [sale(3), "3 BHK", 12500000],
+  ];
+  return Array.from({ length: 24 }, (_, i) => {
+    const [locality, code, near] = places[i % 3];
+    const [type, label, base] = kinds[i % kinds.length];
+    const n = Math.floor(i / 3) + 1;
+    const day = String(6 - Math.floor(i / 6)).padStart(2, "0");
+    const hour = String(23 - (i % 6) * 2).padStart(2, "0");
+    return make(`h2${code}00${n}`, {
+      ...type,
+      title: `${label} ${near}, ${["east facing", "with covered parking", "on a high floor", "with a balcony", "near the metro", "in a gated society", "with power backup", "newly painted"][n - 1]}`,
+      price: base + (i % 4) * (type.listingType === "SALE" ? 250000 : 1500),
+      citySlug: "hyderabad",
+      localitySlug: `hyderabad-${locality}`,
+      addressLine: `Plot ${10 + i}, ${locality === "gachibowli" ? "Gachibowli" : locality === "madhapur" ? "Madhapur" : "Kondapur"}`,
+      ownerKey: i % 5 === 4 ? "agent" : "owner2",
+      publishedAt: `2026-12-${day}T${hour}:00:00Z`,
+      viewCount: 3 + ((i * 7) % 40),
+    });
+  });
+}
 
 /**
  * Named fixtures so specs and other lanes refer to a state, not a ref.

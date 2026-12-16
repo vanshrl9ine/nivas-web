@@ -23,7 +23,13 @@ if (!process.env.PLAYWRIGHT_BROWSERS_PATH && fs.existsSync("/opt/pw-browsers")) 
 }
 
 const CI = Boolean(process.env.CI);
-const RESULTS = path.join(__dirname, ".results");
+/** `E2E_RESULTS_DIR`: where reports, results.json and failure screenshots go (CI keeps one per step). */
+const RESULTS = process.env.E2E_RESULTS_DIR ? path.resolve(process.env.E2E_RESULTS_DIR) : path.join(__dirname, ".results");
+/**
+ * `E2E_BROWSER_CHANNEL=chrome`: drive the machine's installed Google Chrome instead of the bundled
+ * Chromium. The GitHub runner has Chrome but no Playwright browsers, and we never run `playwright install`.
+ */
+const CHANNEL = process.env.E2E_BROWSER_CHANNEL ? { channel: process.env.E2E_BROWSER_CHANNEL } : {};
 
 /** `E2E_START_SERVERS=1`: start the mock API and `next start` (on an existing build) for the run. */
 function webServers() {
@@ -93,14 +99,14 @@ export default defineConfig({
       name: "seo",
       testMatch: "seo/**/*.spec.ts",
       retries: 0,
-      use: { ...devices["Desktop Chrome"], javaScriptEnabled: false, screenshot: "off" },
+      use: { ...devices["Desktop Chrome"], ...CHANNEL, javaScriptEnabled: false, screenshot: "off" },
     },
     {
       name: "desktop",
       testIgnore: ["seo/**", "**/mock-api/**"],
       grepInvert: /@mobile-only/,
       retries: CI ? 1 : 0,
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } },
+      use: { ...devices["Desktop Chrome"], ...CHANNEL, viewport: { width: 1280, height: 800 } },
     },
     {
       // T-14: 390×664, touch, mobile user agent. Runs tests tagged @mobile or @mobile-only.
@@ -110,6 +116,7 @@ export default defineConfig({
       retries: CI ? 1 : 0,
       use: {
         ...devices["Pixel 7"],
+        ...CHANNEL,
         viewport: { width: 390, height: 664 },
       },
     },

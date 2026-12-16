@@ -36,7 +36,19 @@ E2E_START_SERVERS=1 npm run e2e   # start the mock and `next start` (on an exist
 | `E2E_CITY_ALIAS` | mock: `bangalore=bengaluru` | `old=new` city slug pair that must 301/308 |
 | `E2E_RENAMED_LOCALITY` | mock: `bengaluru/koramangala-6th-block=koramangala` | `city/old=new` locality slug pair that must 301/308 |
 | `E2E_DEMO_PASSWORD` | `demo-password-1234` | password of the demo accounts when the API is a real gateway |
+| `E2E_BROWSER_CHANNEL` | unset | `chrome` drives the installed Google Chrome instead of the bundled Chromium (CI: the GitHub runner has Chrome but no Playwright browsers) |
+| `E2E_RESULTS_DIR` | `e2e/.results` | where reports, `results.json`, `pending-summary.json` and failure screenshots go |
 | `E2E_RUN_ID` | generated | tags the run's test data (`e2e+<run id>-…@nivas.test`, `E2E <run id> …`); set one to rerun the teardown of a crashed run |
+
+## CI (QA2-E)
+
+`.github/workflows/e2e.yml` runs on pull requests and on main: `npm ci`, the mock's self-tests, one
+`next build` with `NEXT_PUBLIC_SITE_URL=https://nivas.example`, `NIVAS_ENV=production`, the mock as API and
+`NEXT_PUBLIC_PAID_PLANS` unset, then the mock and `next start` in the background, `npm run e2e:no-checkout`
+(the client bundle and the CSP name no payment gateway: UAT-178), `npm run e2e:seo`, and the smoke,
+journey and placement suites on desktop and 390 px. Reports and server logs are uploaded when a step
+fails. The job is `continue-on-error` until FE1-04, FE1-06 and FE1-07 merge; then drop that line and make
+it a required check. A manual run (`workflow_dispatch`) can set `strict` to fail on pending checks too.
 
 ## Layout
 

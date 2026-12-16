@@ -51,6 +51,8 @@ jobs:
       NIVAS_ENV: production
       NIVAS_INTERNAL_API_BASE_URL: http://localhost:9110
       NIVAS_INTERNAL_API_KEY: e2e-edge-key
+      # Same value at build and at run time (fe1, FE1-09): the mock serves the listing photos.
+      NIVAS_IMAGE_HOSTS: http://localhost:9110,images.unsplash.com
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:

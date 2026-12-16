@@ -25,6 +25,14 @@ import { formatPrice, formatRelative, humanise } from "@/lib/format";
 import { criteriaToSearchParams } from "@/lib/search-params";
 import { useAsync } from "@/lib/use-async";
 
+/** Alerts in words: "Daily alerts" rather than a bare "Daily" or "None". */
+const ALERT_LABELS: Record<AlertFrequency, string> = {
+  NONE: "No alerts",
+  INSTANT: "Instant alerts",
+  DAILY: "Daily alerts",
+  WEEKLY: "Weekly alerts",
+};
+
 export default function SavedSearchesPage() {
   return (
     <RequireAuth>
@@ -100,7 +108,12 @@ function SavedSearchesView() {
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {describe(saved)} · saved {formatRelative(saved.createdAt)}
-                      {saved.lastAlertedAt && ` · last alerted ${formatRelative(saved.lastAlertedAt)}`}
+                      {/* The backend's watermark moves whenever matches are
+                          checked, whether or not an alert went out, so it is
+                          called what it is. */}
+                      {saved.alertFrequency !== "NONE" &&
+                        saved.lastAlertedAt &&
+                        ` · checked for new homes ${formatRelative(saved.lastAlertedAt)}`}
                     </p>
                   </div>
 
@@ -109,7 +122,11 @@ function SavedSearchesView() {
                       value={saved.alertFrequency}
                       onValueChange={(value) => void setFrequency(saved, value as AlertFrequency)}
                     >
-                      <SelectTrigger size="sm" className="w-[130px]">
+                      <SelectTrigger
+                        size="sm"
+                        className="w-[150px]"
+                        aria-label={`Alerts for ${saved.name}`}
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -121,7 +138,7 @@ function SavedSearchesView() {
                               ) : (
                                 <Bell className="size-3" />
                               )}
-                              {humanise(frequency)}
+                              {ALERT_LABELS[frequency]}
                             </span>
                           </SelectItem>
                         ))}

@@ -14,6 +14,9 @@
   "placement.ga-events": { "ticket": "FE2-05,FE2-06", "note": "usePromotionTracking view_promotion/select_promotion" },
   "placement.mobile-limits": { "ticket": "FE2-05,FE2-06", "note": "PL-6 positions below 768 px" },
   "journey.signed-in.my-enquiries": { "ticket": "FE2-18", "note": "the /enquiries page (F-16)" },
+  "placement.locality-fill": { "ticket": "FE2-05,FE2-06", "note": "LOCALITY_TOP first on a one-locality search" },
+  "placement.alert-sponsor": { "ticket": "FE2-07", "note": "sponsored home in the in-app alert" },
+  "placement.similar-rail": { "ticket": "FE1-11,FE1-04", "note": "similar-homes rail with the conquest slot" },
   "journey.mobile.contact-reachable": { "ticket": "FE2-04,FE1-04", "note": "sticky contact bar below 768 px" },
 
   "seo.content.home": { "ticket": "FE1-05", "note": "home as a server page linking every city hub and listings" },

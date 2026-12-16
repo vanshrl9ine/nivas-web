@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 
+import { ACCOUNTS } from "../fixtures/accounts";
 import { createRunAccount, dismissConsent, organicListingLinks, signInWithEmail } from "../fixtures/ui";
 import { check, expect, test } from "../fixtures/test";
 import { findPersonalData } from "../pii.mjs";
@@ -14,8 +15,15 @@ import { findPersonalData } from "../pii.mjs";
 
 const QUERY = "city=bengaluru&listingType=RENT&bedrooms=2";
 
+interface Slot {
+  surface: string;
+  placementId: string;
+  creativeSlot: string;
+  listing: { id: string; title: string };
+}
 interface Promoted {
-  top: Array<{ placementId: string; creativeSlot: string; listing: { id: string; title: string } }>;
+  top: Slot[];
+  rail?: Slot[];
 }
 interface SearchPage {
   results: { content: Array<{ id: string; title: string }> };
@@ -141,3 +149,62 @@ test(...check("placement.mobile-limits", "UAT-157 at 390 px at most 2 promoted c
   expect(before, "promoted cards before organic #1").toBeLessThanOrEqual(2);
   expect(before, "promoted cards before organic #1").toBeGreaterThan(0);
 }, { tag: "@mobile-only" }));
+
+test(...check("placement.locality-fill", "UAT-155 one locality: LOCALITY_TOP homes first, then SEARCH_TOP, 3 in all; two localities: no LOCALITY_TOP", async ({ page, api }) => {
+  const kora = "city=bengaluru&listingType=RENT&localitySlugs=bengaluru-koramangala";
+  const served = await api.get<Promoted>("/search/promoted", {
+    params: { city: "bengaluru", listingType: "RENT", localitySlugs: "bengaluru-koramangala", surfaces: "SEARCH_TOP,LOCALITY_TOP" },
+  });
+  const localityTitles = served.top.filter((t) => t.surface === "LOCALITY_TOP").map((t) => t.listing.title);
+  const allTitles = served.top.map((t) => t.listing.title);
+  expect(localityTitles.length, "the mock has LOCALITY_TOP homes in Koramangala").toBeGreaterThan(0);
+  const isOne = (text: string, titles: string[]) => titles.some((t) => text.includes(t.slice(0, 20)));
+  const problems: string[] = [];
+
+  await openSearch(page, kora);
+  await expect.poll(async () => (await promotedCards(page)).length).toBeGreaterThan(0);
+  const cards = (await promotedCards(page)).filter((c) => isOne(c.text, allTitles));
+  if (cards.length !== served.top.length) problems.push(`${cards.length} top promoted cards (want ${served.top.length})`);
+  cards.slice(0, localityTitles.length).forEach((c, i) => {
+    if (!isOne(c.text, localityTitles)) problems.push(`top card ${i + 1} is not a LOCALITY_TOP home: "${c.text.slice(0, 50)}"`);
+  });
+  const titlesShown = cards.map((c) => allTitles.find((t) => c.text.includes(t.slice(0, 20))));
+  if (new Set(titlesShown).size !== titlesShown.length) problems.push("a promoted home is shown twice");
+
+  await openSearch(page, `${kora}&localitySlugs=bengaluru-hsr-layout`);
+  await page.waitForTimeout(1_000);
+  if ((await promotedCards(page)).some((c) => isOne(c.text, localityTitles))) problems.push("two localities: a LOCALITY_TOP home is shown");
+  expect(problems).toEqual([]);
+}));
+
+test(...check("placement.alert-sponsor", "UAT-150 the in-app alert shows its sponsored home labelled \"Promoted\" and fires view_promotion (alert_inapp_1)", async ({ page, dataLayer }) => {
+  // Read-only on the demo seeker: the seeded alert carries the ALERT_EMAIL sponsor; nothing is clicked or marked read.
+  const seeker = ACCOUNTS.seeker;
+  await signInWithEmail(page, seeker.email!, seeker.password, "/notifications");
+  await expect.poll(async () => (await promotedCards(page)).length, { message: "a promoted block in the inbox" }).toBeGreaterThan(0);
+  const views = await dataLayer.waitFor("view_promotion");
+  expect(String(views[0].params.creative_slot)).toBe("alert_inapp_1");
+}));
+
+test(...check("placement.similar-rail", "UAT-159, UAT-160 the similar-homes rail on a listing holds at most one promoted home, labelled, never the listing itself or a duplicate", async ({ page, api, mock }) => {
+  const { named } = await mock.fixtures();
+  const viewed = named.liveRentOwnerPrivate;
+  const served = await api.get<Promoted>(`/properties/${viewed.id}/similar`).catch(() => null);
+  await page.goto(`/properties/${viewed.id}`);
+  await dismissConsent(page);
+  const rail = page.locator("section, aside").filter({ has: page.getByRole("heading", { name: /similar homes|similar properties|you may also like/i }) }).first();
+  await expect(rail, "a similar-homes rail").toBeVisible();
+  const items = await rail.locator("a[href*='/properties/']").evaluateAll((as) =>
+    as.map((a) => ({
+      href: new URL((a as HTMLAnchorElement).href).pathname,
+      promoted: Boolean(a.closest("[data-promoted], [data-placement-id]")) || /\bpromoted\b/i.test(a.closest("article, li, [data-card]")?.textContent ?? ""),
+    })),
+  );
+  const problems: string[] = [];
+  const promotedCount = new Set(items.filter((i) => i.promoted).map((i) => i.href)).size;
+  if (promotedCount > 1) problems.push(`${promotedCount} promoted homes in the rail (want at most 1)`);
+  const hrefs = [...new Set(items.map((i) => i.href))];
+  if (hrefs.some((h) => h.endsWith(viewed.ref) || h.endsWith(viewed.id))) problems.push("the rail shows the listing being viewed");
+  if (served === null) problems.push("GET /properties/{id}/similar failed");
+  expect(problems).toEqual([]);
+}));

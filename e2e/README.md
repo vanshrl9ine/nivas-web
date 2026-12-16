@@ -87,3 +87,8 @@ Accounts created by a run are `e2e+<runId>-<role>@nivas.test`; listing titles st
 test creates is registered with the request that removes it (`registerCleanup`), and the global teardown
 replays them; anything it cannot remove fails the run. Tests that flip mock scenarios use the `scenario`
 fixture, which clears its switches after the test.
+
+The website caches the listing resolver's answers in-process (live 60 s, gone or missing 300 s, fe1's
+`src/proxy.ts`). A check that closes a listing (`mock.patchListing`) and then expects a 410 must either use a
+listing the website has not resolved yet in this server's lifetime or allow for that delay; the SEO suite
+only uses listings that are already closed in the fixtures.

@@ -40,7 +40,9 @@ function webServers() {
     },
     {
       command: `npx next start -p ${webPort}`,
-      url: `${BASE_URL}/robots.txt`,
+      // The home page, not robots.txt: Playwright only accepts statuses below 404 and robots.txt is
+      // still missing on builds before FE1-03.
+      url: `${BASE_URL}/`,
       cwd: path.join(__dirname, ".."),
       reuseExistingServer: !CI,
       timeout: 60_000,

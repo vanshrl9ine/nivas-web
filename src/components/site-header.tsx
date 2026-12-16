@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { usePathname } from "next/navigation";
 import {
   Bookmark,
@@ -9,6 +10,7 @@ import {
   Inbox,
   LayoutDashboard,
   LogOut,
+  Menu,
   Search,
   User,
 } from "lucide-react";
@@ -23,39 +25,87 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth-context";
+import { activeNavHref } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 
 const NAV_LINKS = [
   { href: "/search", label: "Search", icon: Search },
   { href: "/shortlist", label: "Shortlist", icon: Heart, requiresAuth: true },
   { href: "/saved-searches", label: "Saved searches", icon: Bookmark, requiresAuth: true },
-  { href: "/dashboard", label: "My listings", icon: LayoutDashboard, requiresOwner: true },
+  {
+    href: "/dashboard",
+    label: "My listings",
+    icon: LayoutDashboard,
+    requiresOwner: true,
+    // Plans and orders live under /dashboard too, but are not listings.
+    sections: ["/dashboard/listings"],
+  },
   { href: "/dashboard/leads", label: "Enquiries", icon: Inbox, requiresOwner: true },
 ];
 
 export function SiteHeader() {
   const { user, loading, logout, isOwner } = useAuth();
   const pathname = usePathname();
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const visibleLinks = NAV_LINKS.filter((link) => {
     if (link.requiresOwner) return isOwner;
     if (link.requiresAuth) return Boolean(user);
     return true;
   });
+  const activeHref = activeNavHref(pathname, visibleLinks);
 
   return (
     <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-6 px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 md:gap-6">
+        {/* Below md the links move into a menu: five of them, the bell and
+            the account button do not fit across a phone. */}
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open menu">
+              <Menu className="size-5" />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-72 p-4">
+            <SheetHeader className="p-0">
+              <SheetTitle>Menu</SheetTitle>
+            </SheetHeader>
+            <nav aria-label="Main" className="mt-4 flex flex-col gap-1">
+              {visibleLinks.map((link) => (
+                <Button
+                  key={link.href}
+                  asChild
+                  variant="ghost"
+                  className={cn(
+                    "justify-start",
+                    link.href === activeHref && "bg-accent text-accent-foreground",
+                  )}
+                >
+                  <Link
+                    href={link.href}
+                    aria-current={link.href === activeHref ? "page" : undefined}
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    <link.icon className="size-4" />
+                    {link.label}
+                  </Link>
+                </Button>
+              ))}
+            </nav>
+          </SheetContent>
+        </Sheet>
+
+        <Link href="/" className="flex shrink-0 items-center gap-2 font-semibold">
           <Building2 className="size-5" />
           <span>Nivas</span>
         </Link>
 
-        <nav className="flex flex-1 items-center gap-1">
+        <nav aria-label="Main" className="hidden min-w-0 flex-1 items-center gap-1 md:flex">
           {visibleLinks.map((link) => {
-            const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
+            const active = link.href === activeHref;
             return (
               <Button
                 key={link.href}
@@ -64,14 +114,17 @@ export function SiteHeader() {
                 size="sm"
                 className={cn(active && "bg-accent text-accent-foreground")}
               >
-                <Link href={link.href}>
+                <Link href={link.href} aria-current={active ? "page" : undefined}>
                   <link.icon className="size-4" />
-                  <span className="hidden sm:inline">{link.label}</span>
+                  {/* Icons only until there is room; the name stays for
+                      screen readers (display:none would remove it). */}
+                  <span className="sr-only lg:not-sr-only">{link.label}</span>
                 </Link>
               </Button>
             );
           })}
         </nav>
+        <div className="flex-1 md:hidden" />
 
         {/* Renders a placeholder rather than the signed-out state while the
             session is being restored, so a signed-in user never sees a
@@ -79,13 +132,17 @@ export function SiteHeader() {
         {loading ? (
           <Skeleton className="h-9 w-24" />
         ) : user ? (
-          <div className="flex items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             <NotificationBell />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  aria-label={`Account: ${user.fullName ?? user.email ?? user.phone ?? "you"}`}
+                >
                   <User className="size-4" />
-                  <span className="hidden max-w-32 truncate sm:inline">
+                  <span className="hidden max-w-32 truncate lg:inline">
                     {user.fullName ?? user.email ?? user.phone}
                   </span>
                 </Button>
@@ -125,7 +182,7 @@ export function SiteHeader() {
             </DropdownMenu>
           </div>
         ) : (
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <Button asChild variant="ghost" size="sm">
               <Link href="/login">Sign in</Link>
             </Button>

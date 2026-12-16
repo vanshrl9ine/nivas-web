@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -22,13 +23,14 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { localityApi, propertyApi } from "@/lib/api/endpoints";
+import { localityApi, mediaApi, propertyApi } from "@/lib/api/endpoints";
 import type {
   Amenity,
   Facing,
   Furnishing,
   ListingType,
   LocalityResponse,
+  MediaConfig,
   PossessionStatus,
   PropertyDetailResponse,
   PropertyType,
@@ -46,6 +48,17 @@ import {
 import { listingParams, track } from "@/lib/analytics";
 import { humanise } from "@/lib/format";
 import { fieldErrorSummary, groupFieldErrors } from "@/lib/listing-field-errors";
+import {
+  DEFAULT_MEDIA_CONFIG,
+  imagesPayload,
+  linkPhoto,
+  photosBlockingSave,
+  photosFromListing,
+  refusalMessage,
+  sentRows,
+  type PhotoItem,
+} from "@/lib/media";
+import { PhotoUploader } from "@/components/media/photo-uploader";
 import { publishSteps } from "@/lib/listing-lifecycle";
 
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
@@ -61,8 +74,18 @@ const SAMPLE_IMAGES = [
 
 type FormState = Omit<UpsertPropertyRequest, "amenities" | "images"> & {
   amenities: Amenity[];
-  imageUrls: string[];
+  /** Pasted links and uploads, in order; the first is the cover. */
+  photos: PhotoItem[];
 };
+
+function samplePhotos(count = SAMPLE_IMAGES.length): PhotoItem[] {
+  return SAMPLE_IMAGES.slice(0, count).map(linkPhoto);
+}
+
+/** Still the stand-in photos a new form starts with, untouched. */
+function onlySamplePhotos(photos: readonly PhotoItem[]): boolean {
+  return photos.every((photo) => photo.source === "link" && SAMPLE_IMAGES.includes(photo.url));
+}
 
 const EMPTY: FormState = {
   title: "",
@@ -95,12 +118,16 @@ const EMPTY: FormState = {
   tenantPreference: null,
   facing: null,
   amenities: [],
-  imageUrls: [SAMPLE_IMAGES[0], SAMPLE_IMAGES[1], SAMPLE_IMAGES[2]],
+  photos: [],
 };
 
 export function ListingForm({ existing }: { existing?: PropertyDetailResponse }) {
   const router = useRouter();
-  const [form, setForm] = useState<FormState>(() => (existing ? fromExisting(existing) : EMPTY));
+  const [form, setForm] = useState<FormState>(() =>
+    existing ? fromExisting(existing) : { ...EMPTY, photos: samplePhotos(3) },
+  );
+  // Uploads or pasted links (F-13); null until the API has said which.
+  const [mediaConfig, setMediaConfig] = useState<MediaConfig | null>(null);
   const [localities, setLocalities] = useState<LocalityResponse[]>([]);
   const [cities, setCities] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
@@ -121,8 +148,33 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    localityApi.cities().then(setCities).catch(() => setCities([]));
+    localityApi
+      .cities()
+      .then(setCities)
+      .catch(() => setCities([]));
   }, []);
+
+  // With uploads on, a new listing starts with no photos rather than the
+  // stand-ins, which exist only so a demo listing can be published.
+  const isNewListing = !existing;
+  useEffect(() => {
+    let active = true;
+    mediaApi
+      .config()
+      .catch(() => DEFAULT_MEDIA_CONFIG)
+      .then((config) => {
+        if (!active) return;
+        setMediaConfig(config);
+        if (config.enabled && isNewListing) {
+          setForm((current) =>
+            onlySamplePhotos(current.photos) ? { ...current, photos: [] } : current,
+          );
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [isNewListing]);
 
   // The top of the posting funnel: someone opened a blank listing form.
   const isNew = !existing;
@@ -148,7 +200,13 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
-    clearErrors(key === "imageUrls" ? "images" : key);
+    clearErrors(key === "photos" ? "images" : key);
+  }
+
+  /** Photo changes arrive late (uploads), so always as an update of the latest list. */
+  function updatePhotos(update: (current: PhotoItem[]) => PhotoItem[]) {
+    setForm((current) => ({ ...current, photos: update(current.photos) }));
+    clearErrors("images");
   }
 
   /** Drops the errors for a field (for "images", every photo's too). */
@@ -207,20 +265,25 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
     // "Save and publish" is not the submit button, so run the same checks the
     // browser runs for "Save as draft": required title and price, lengths.
     if (publish && !formRef.current?.reportValidity()) return;
+    const photosWaiting = photosBlockingSave(form.photos);
+    if (photosWaiting) {
+      setErrors((current) => ({ ...current, images: photosWaiting }));
+      toast.error(photosWaiting);
+      return;
+    }
     setSaving(true);
     const targetId = existing?.id ?? createdIdRef.current;
     try {
+      const { photos, ...fields } = form;
       const payload: UpsertPropertyRequest = {
-        ...form,
+        ...fields,
         title: form.title.trim(),
         description: form.description?.trim() || null,
         addressLine: form.addressLine?.trim() || null,
         pincode: form.pincode?.trim() || null,
         reraId: form.reraId?.trim() || null,
         amenities: form.amenities,
-        images: form.imageUrls
-          .filter((url) => url.trim())
-          .map((url) => ({ url: url.trim(), caption: null, width: null, height: null })),
+        images: imagesPayload(photos),
       };
 
       const saved = targetId
@@ -264,11 +327,11 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         // all that is missing, not just the first).
         // Empty photo rows are not sent, so the API's photo indexes count
         // only the filled ones; map them back to the rows on screen.
-        const sentRows = form.imageUrls.flatMap((url, row) => (url.trim() ? [row] : []));
+        const rows = sentRows(form.photos);
         const grouped = Object.fromEntries(
           Object.entries(groupFieldErrors(caught.fieldErrors)).map(([key, value]) => {
             const photo = /^images\.(\d+)$/.exec(key);
-            return [photo ? `images.${sentRows[Number(photo[1])] ?? photo[1]}` : key, value];
+            return [photo ? `images.${rows[Number(photo[1])] ?? photo[1]}` : key, value];
           }),
         );
         setErrors(grouped);
@@ -587,7 +650,9 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Label htmlFor="facing">Facing</Label>
             <Select
               value={form.facing ?? NOT_STATED}
-              onValueChange={(value) => set("facing", value === NOT_STATED ? null : (value as Facing))}
+              onValueChange={(value) =>
+                set("facing", value === NOT_STATED ? null : (value as Facing))
+              }
             >
               <SelectTrigger id="facing" className="w-full">
                 <SelectValue />
@@ -735,55 +800,112 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <CardTitle className="text-base">Photos</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Add links to your photos. The first photo is the cover.
-          </p>
-
           <FieldMessage field="images" errors={errors} />
 
-          {form.imageUrls.map((url, index) => (
-            <div key={index} className="space-y-1">
+          {mediaConfig === null ? (
+            <Skeleton className="h-24 w-full" />
+          ) : mediaConfig.enabled ? (
+            <PhotoUploader
+              config={mediaConfig}
+              photos={form.photos}
+              onPhotosChange={updatePhotos}
+              errors={errors}
+              onUploadsDisabled={() => {
+                // Switched off since the config was read: back to links,
+                // keeping the photos that did finish.
+                setMediaConfig({ ...mediaConfig, enabled: false });
+                updatePhotos((list) =>
+                  list.filter((photo) => photo.source === "link" || photo.state === "ready"),
+                );
+                toast.error(refusalMessage("uploads_disabled"));
+              }}
+            />
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground">
+                Add links to your photos. The first photo is the cover.
+              </p>
+
+              {form.photos.map((photo, index) =>
+                photo.source === "link" ? (
+                  <div key={photo.key} className="space-y-1">
+                    <div className="flex gap-2">
+                      <Input
+                        {...errorProps(`images.${index}`)}
+                        value={photo.url}
+                        type="url"
+                        aria-label={`Photo ${index + 1} URL${index === 0 ? " (cover)" : ""}`}
+                        placeholder="https://…"
+                        onChange={(event) => {
+                          const url = event.target.value;
+                          updatePhotos((list) =>
+                            list.map((entry) =>
+                              entry.key === photo.key ? { ...entry, url } : entry,
+                            ),
+                          );
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Remove photo ${index + 1}`}
+                        onClick={() =>
+                          updatePhotos((list) => list.filter((entry) => entry.key !== photo.key))
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                    <FieldMessage field={`images.${index}`} errors={errors} />
+                  </div>
+                ) : (
+                  // An upload that finished before uploads were switched off.
+                  <div key={photo.key} className="space-y-1">
+                    <div className="flex gap-2">
+                      <Input
+                        value={photo.name}
+                        readOnly
+                        aria-label={`Photo ${index + 1}${index === 0 ? " (cover)" : ""}, uploaded`}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Remove photo ${index + 1}`}
+                        onClick={() =>
+                          updatePhotos((list) => list.filter((entry) => entry.key !== photo.key))
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                    <FieldMessage field={`images.${index}`} errors={errors} />
+                  </div>
+                ),
+              )}
+
               <div className="flex gap-2">
-                <Input
-                  {...errorProps(`images.${index}`)}
-                  value={url}
-                  type="url"
-                  aria-label={`Photo ${index + 1} URL${index === 0 ? " (cover)" : ""}`}
-                  placeholder="https://…"
-                  onChange={(event) => {
-                    const next = [...form.imageUrls];
-                    next[index] = event.target.value;
-                    set("imageUrls", next);
-                  }}
-                />
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon"
-                  aria-label={`Remove photo ${index + 1}`}
-                  onClick={() => set("imageUrls", form.imageUrls.filter((_, i) => i !== index))}
+                  size="sm"
+                  onClick={() => updatePhotos((list) => [...list, linkPhoto("")])}
                 >
-                  <Trash2 className="size-4" />
+                  <Plus className="size-4" />
+                  Add a URL
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => updatePhotos(() => samplePhotos())}
+                >
+                  Use sample photos
                 </Button>
               </div>
-              <FieldMessage field={`images.${index}`} errors={errors} />
-            </div>
-          ))}
-
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => set("imageUrls", [...form.imageUrls, ""])}>
-              <Plus className="size-4" />
-              Add a URL
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => set("imageUrls", SAMPLE_IMAGES)}
-            >
-              Use sample photos
-            </Button>
-          </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -791,8 +913,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         <Alert>
           <AlertTitle>Saved as a draft, not published yet</AlertTitle>
           <AlertDescription>
-            Fix what is marked above and publish again; this updates the same listing. It is
-            also in{" "}
+            Fix what is marked above and publish again; this updates the same listing. It is also in{" "}
             <Link className="underline" href={`/dashboard/listings/${savedDraftId}`}>
               your listings
             </Link>
@@ -898,6 +1019,6 @@ function fromExisting(property: PropertyDetailResponse): FormState {
     tenantPreference: property.tenantPreference,
     facing: property.facing,
     amenities: property.amenities,
-    imageUrls: property.images.map((image) => image.url),
+    photos: photosFromListing(property.images),
   };
 }

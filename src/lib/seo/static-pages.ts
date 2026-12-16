@@ -1,8 +1,8 @@
 /**
  * Indexable pages with no data behind them, for `/sitemaps/static.xml`
  * (FE1-08). A page is listed only once it ships and is indexable; fe2 asks fe1
- * to add its pages (legal, `/about`, `/contact`, `/safety`) as they land, and
- * FE1-19 adds `/post-property`.
+ * to add its pages (legal, `/about`, `/contact`, `/safety`) as they land;
+ * `/post-property` is FE1-19.
  */
 export type ChangeFrequency = "always" | "hourly" | "daily" | "weekly" | "monthly" | "yearly" | "never";
 
@@ -14,6 +14,8 @@ export interface StaticPage {
 
 export const STATIC_PAGES: readonly StaticPage[] = [
   { path: "/", changefreq: "daily" },
+  // FE1-19: the seller landing.
+  { path: "/post-property", changefreq: "monthly" },
   // fe2's pages (FE2-09, FE2-22): 200, indexable and self-canonical.
   { path: "/about", changefreq: "yearly" },
   { path: "/contact", changefreq: "yearly" },

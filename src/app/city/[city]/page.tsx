@@ -242,7 +242,7 @@ function NotInCityYet({
           name={`New homes in ${cityName}`}
         />
         <Button asChild variant="outline" size="sm">
-          <Link href="/dashboard/listings/new">Post your property free</Link>
+          <Link href="/post-property">Post your property free</Link>
         </Button>
       </div>
       {launched.length > 0 && (

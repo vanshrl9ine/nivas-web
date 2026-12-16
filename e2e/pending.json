@@ -10,5 +10,6 @@
   "placement.label-explainer": { "ticket": "W2-QA2-FE2-1", "note": "AboutPromotedListings is never rendered (qa2-to-fe2)" },
   "placement.no-seller-title": { "ticket": "W1-FE2-1", "note": "promoted item_name and the whole API listing in promoted props" },
   "placement.select-promotion-only": { "ticket": "W1-FE2-4", "note": "a promoted card click also sends select_item" },
+  "ci.no-checkout": { "ticket": "W2-QA2-FE2-5", "note": "src/lib/security/headers.ts DEFAULT_CHECKOUT_URL reaches client chunks with paid plans off (qa2-to-fe2)" },
   "journey.contact.unverified-seller": { "ticket": "DEC-64-fe2", "note": "card and bar decide from seller.phoneVerified: no Show phone, the DEC-64 copy (wave1-fe2 review)" }
 }

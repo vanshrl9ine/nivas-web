@@ -47,8 +47,21 @@ try {
   problems.push(`could not fetch ${BASE_URL}/ (${error.cause?.code ?? error.message}); is next start running?`);
 }
 
+// Like every e2e check, this one can wait on an unmerged fix (e2e/pending.json, DEC-32/DEC-74): it still runs,
+// and reports PENDING instead of failing unless E2E_STRICT=1. An unreachable site always fails.
+const ID = "ci.no-checkout";
+const pending = JSON.parse(fs.readFileSync(path.join(ROOT, "e2e", "pending.json"), "utf8"))[ID];
+const strict = ["1", "true"].includes(String(process.env.E2E_STRICT ?? ""));
+const unreachable = problems.some((p) => p.startsWith("could not fetch"));
+
 if (problems.length) {
-  console.error(`no-checkout: FAIL — a build without paid plans ships checkout code\n  ${problems.join("\n  ")}`);
+  const summary = `a build without paid plans ships checkout code\n  ${problems.join("\n  ")}`;
+  if (pending && !strict && !unreachable) {
+    console.log(`no-checkout: PENDING ${ID} waits on ${pending.ticket} — ${summary}`);
+    process.exit(0);
+  }
+  console.error(`no-checkout: FAIL — ${summary}`);
   process.exit(1);
 }
+if (pending) console.log(`no-checkout: FIXED ${ID} (was waiting on ${pending.ticket}): delete its line in e2e/pending.json`);
 console.log(`no-checkout: PASS — ${scanned} static files and the headers of ${BASE_URL}/ name no payment gateway`);

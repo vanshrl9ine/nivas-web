@@ -1,17 +1,20 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { track, type ListingParams } from "@/lib/analytics";
+import type { CtaLocation } from "@/lib/analytics/events";
 import { ApiError } from "@/lib/api/client";
 import { leadApi } from "@/lib/api/endpoints";
 import { useAuth } from "@/lib/auth-context";
-import { track, type ListingParams } from "@/lib/analytics";
+import { indianMobileE164 } from "@/lib/contact-reveal";
+import { takePromotionToken } from "@/lib/placements/attribution";
 
 /**
  * Fields hold `null` until the user types in them.
@@ -30,17 +33,35 @@ interface Draft {
 
 const DEFAULT_MESSAGE = "I'd like to know more about this property.";
 
+/** The national part of a stored number, for the field after the fixed "+91". */
+function nationalPart(phone: string | null | undefined): string {
+  if (!phone) return "";
+  return phone.replace(/^\+91/, "");
+}
+
+type Sent = { deduplicated: boolean };
+
 export function LeadForm({
   propertyId,
   listing,
+  ctaLocation = "contact_card",
+  sellerNoun = "owner",
+  idPrefix = "lead",
 }: {
   propertyId: string;
   /** Analytics context for the enquiry; just the id when absent. */
   listing?: ListingParams;
+  /** Where the form sits, for `generate_lead.cta_location`. */
+  ctaLocation?: CtaLocation;
+  /** "owner" or "agent", for the copy. */
+  sellerNoun?: "owner" | "agent";
+  /** Keeps field ids unique when the card and the mobile sheet both render a form. */
+  idPrefix?: string;
 }) {
   const { user } = useAuth();
-  const [submitted, setSubmitted] = useState(false);
+  const [sent, setSent] = useState<Sent | null>(null);
   const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({
     name: null,
     email: null,
@@ -61,92 +82,123 @@ export function LeadForm({
 
   const name = draft.name ?? user?.fullName ?? "";
   const email = draft.email ?? user?.email ?? "";
-  const phone = draft.phone ?? user?.phone ?? "";
+  const phone = draft.phone ?? nationalPart(user?.phone);
   const message = draft.message ?? DEFAULT_MESSAGE;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    const e164 = indianMobileE164(phone);
+    if (!e164) {
+      setError("Enter a 10-digit mobile number.");
+      return;
+    }
     idempotencyKeyRef.current ??= `${propertyId}-${crypto.randomUUID()}`;
+    const promotionToken = takePromotionToken(propertyId);
 
     setSending(true);
+    setError(null);
     try {
-      await leadApi.create(
+      const accepted = await leadApi.create(
         propertyId,
         {
           name: name.trim(),
           email: email.trim(),
-          phone: phone.trim(),
+          phone: e164,
           message: message.trim() || null,
           source: "WEB",
+          ...(promotionToken ? { promotionToken } : {}),
         },
         idempotencyKeyRef.current,
       );
-      setSubmitted(true);
-      toast.success("Enquiry sent — the owner will be in touch.");
-      track("generate_lead", { ...(listing ?? { listing_id: propertyId }), lead_source: "listing_page" });
-    } catch (error) {
+      setSent({ deduplicated: accepted?.deduplicated === true });
+      track("generate_lead", {
+        ...(listing ?? { listing_id: propertyId }),
+        lead_source: "listing_page",
+        cta_location: ctaLocation,
+        phone_verified: user?.phoneVerified === true && user.phone === e164,
+      });
+    } catch (caught) {
       // The backend allows five enquiries an hour per caller, and reports how
       // long to wait in the Retry-After header.
-      toast.error(error instanceof ApiError ? error.userMessage : "Could not send that enquiry");
+      setError(caught instanceof ApiError ? caught.userMessage : "Could not send that enquiry.");
     } finally {
       setSending(false);
     }
   }
 
-  if (submitted) {
+  if (sent) {
     return (
-      <div className="flex flex-col items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-900 dark:bg-emerald-950">
-        <CheckCircle2 className="size-8 text-emerald-600" />
-        <p className="font-medium">Enquiry sent</p>
+      <div
+        role="status"
+        className="flex flex-col items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-900 dark:bg-emerald-950"
+      >
+        <CheckCircle2 className="size-8 text-emerald-600" aria-hidden />
+        <p className="font-medium">{sent.deduplicated ? "Message added" : "Enquiry sent"}</p>
         <p className="text-sm text-muted-foreground">
-          The owner has your details and will get back to you.
+          {sent.deduplicated
+            ? `You'd already enquired about this home, so we added this message to that enquiry. The ${sellerNoun} will get back to you.`
+            : `The ${sellerNoun} has your details and will get back to you.`}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Never pay a token or deposit before you&apos;ve visited the home.{" "}
+          <Link href="/safety" className="underline underline-offset-4">
+            Safety tips
+          </Link>
         </p>
       </div>
     );
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3">
+    <form onSubmit={submit} className="space-y-3" aria-label={`Send the ${sellerNoun} a message`}>
       <div className="space-y-1.5">
-        <Label htmlFor="lead-name">Your name</Label>
+        <Label htmlFor={`${idPrefix}-name`}>Your name</Label>
         <Input
-          id="lead-name"
+          id={`${idPrefix}-name`}
           required
           maxLength={120}
+          autoComplete="name"
           value={name}
           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
         />
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="lead-email">Email</Label>
+        <Label htmlFor={`${idPrefix}-email`}>Email</Label>
         <Input
-          id="lead-email"
+          id={`${idPrefix}-email`}
           type="email"
           required
+          autoComplete="email"
           value={email}
           onChange={(event) => setDraft({ ...draft, email: event.target.value })}
         />
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="lead-phone">Phone</Label>
-        <Input
-          id="lead-phone"
-          required
-          // Matches the backend's pattern: 7-15 digits, optional leading +.
-          pattern="\+?[0-9]{7,15}"
-          title="7 to 15 digits, optionally starting with +"
-          placeholder="+919876543210"
-          value={phone}
-          onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
-        />
+        <Label htmlFor={`${idPrefix}-phone`}>Mobile number</Label>
+        <div className="flex items-stretch">
+          <span className="inline-flex items-center rounded-l-md border border-r-0 bg-muted px-3 text-sm">
+            +91
+          </span>
+          <Input
+            id={`${idPrefix}-phone`}
+            required
+            inputMode="numeric"
+            autoComplete="tel-national"
+            // A pattern, not a real number: it belongs to nobody.
+            placeholder="98765 43210"
+            className="rounded-l-none"
+            value={phone}
+            onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
+          />
+        </div>
       </div>
 
       <div className="space-y-1.5">
-        <Label htmlFor="lead-message">Message</Label>
+        <Label htmlFor={`${idPrefix}-message`}>Message</Label>
         <Textarea
-          id="lead-message"
+          id={`${idPrefix}-message`}
           rows={3}
           maxLength={1000}
           value={message}
@@ -154,12 +206,22 @@ export function LeadForm({
         />
       </div>
 
-      <Button type="submit" className="w-full" disabled={sending}>
-        {sending ? "Sending…" : "Send enquiry"}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+
+      <Button type="submit" className="h-11 w-full" disabled={sending}>
+        {sending ? "Sending…" : `Contact the ${sellerNoun}`}
       </Button>
 
       <p className="text-center text-xs text-muted-foreground">
-        No account needed. Your details go only to this owner.
+        No account needed. We share your name, email and number only with this {sellerNoun}, as our{" "}
+        <Link href="/privacy" className="underline underline-offset-4">
+          privacy policy
+        </Link>{" "}
+        explains.
       </p>
     </form>
   );

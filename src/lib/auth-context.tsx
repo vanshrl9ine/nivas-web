@@ -24,6 +24,8 @@ interface AuthState {
   loginWithOtp: (body: OtpVerifyRequest) => Promise<boolean>;
   register: (body: RegisterRequest) => Promise<void>;
   logout: () => Promise<void>;
+  /** Replaces the signed-in account after the API changed it (phone verified, profile saved). */
+  updateUser: (user: UserResponse) => void;
   isOwner: boolean;
 }
 
@@ -142,6 +144,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     router.push("/");
   }, [router]);
 
+  const updateUser = useCallback((next: UserResponse) => {
+    // Only the account that is signed in can be updated: a late response for
+    // an account that has since signed out must not sign it back in.
+    setUser((current) => (current && current.id === next.id ? next : current));
+  }, []);
+
   const value = useMemo<AuthState>(
     () => ({
       user,
@@ -150,9 +158,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       loginWithOtp,
       register,
       logout,
+      updateUser,
       isOwner: user?.role === "OWNER" || user?.role === "AGENT" || user?.role === "ADMIN",
     }),
-    [user, loading, login, loginWithOtp, register, logout],
+    [user, loading, login, loginWithOtp, register, logout, updateUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

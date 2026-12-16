@@ -73,6 +73,7 @@ import type {
   UpsertPropertyRequest,
   UpsertSavedSearchRequest,
   UserResponse,
+  ViewerResponse,
 } from "./types";
 import type {
   MapResponse,
@@ -271,6 +272,13 @@ export const propertyApi = {
 };
 
 export const contactApi = {
+  /**
+   * Whether the signed-in viewer owns this listing (BE1-05), so the contact
+   * card can offer "Manage" instead of contact buttons. `401` anonymous.
+   */
+  viewer: (propertyId: string) =>
+    apiFetch<ViewerResponse>(`/api/v1/properties/${propertyId}/viewer`),
+
   /**
    * The seller's number, for a signed-in user with a verified phone (DEC-01).
    * Recorded as a lead. Never log or track the response.

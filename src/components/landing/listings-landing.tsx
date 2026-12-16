@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from "react";
 import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { Pager } from "@/components/pager";
 import { promotedItemProps } from "@/components/listing/island-props";
+import { AboutPromotedListings } from "@/components/promoted/about-promoted";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -145,6 +146,12 @@ export function ListingsLanding(props: ListingsLandingProps) {
 
       <div className={spotlight ? "lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:gap-8" : undefined}>
         <div className="space-y-4">
+          {/* Once per page, whatever the screen size shows (PL-4); outside every card link. */}
+          {(above.length > 0 || third || spotlight) && (
+            <div className="flex justify-end">
+              <AboutPromotedListings />
+            </div>
+          )}
           {(above.length > 0 || third) && (
             <section aria-label="Promoted homes" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {above.map((placed) => (

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import type { PromotedServeItem, SeoPropertySummary } from "@/lib/api/types-seo";
@@ -33,5 +35,11 @@ describe("similar rail items", () => {
 
   it("appends promoted homes after a short organic list", () => {
     expect(shape(railItems("v", [home("a"), home("b")], [paid("p"), paid("q")]))).toEqual(["P:p", "a", "b", "P:q"]);
+  });
+
+  it("labels the rail with About promoted listings once, only when it holds a promoted home (PL-4)", () => {
+    const source = readFileSync("src/components/listing/similar-rail.tsx", "utf8");
+    expect(source.match(/<AboutPromotedListings\b/g)).toHaveLength(1);
+    expect(source).toContain('items.some((entry) => entry.kind === "promoted") && <AboutPromotedListings');
   });
 });

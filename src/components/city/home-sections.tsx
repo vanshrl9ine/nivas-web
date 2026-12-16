@@ -1,4 +1,5 @@
 import { promotedItemProps } from "@/components/listing/island-props";
+import { AboutPromotedListings } from "@/components/promoted/about-promoted";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import type { PromotedServeItem, SeoHomeListing, SeoHomeSection } from "@/lib/api/types-seo";
@@ -10,10 +11,12 @@ import type { ItemListName } from "@/lib/analytics";
  * sends it, "recent" otherwise). Promoted items go through fe2's
  * `PromotedSlot`, which labels and counts them on the shared beacon (F-08 AC5);
  * an item in a promoted section without a promotion block is never shown, so no
- * unlabelled paid card can appear.
+ * unlabelled paid card can appear. "About promoted listings" sits once, next
+ * to the heading of the first promoted section shown (PL-4).
  */
 export function HomeSections({ sections, listName }: { sections: SeoHomeSection[]; listName: ItemListName }) {
   const promoted = numberPromoted(sections);
+  const firstPromoted = firstShownPromoted(sections, promoted);
   return (
     <>
       {sections.map((section, sectionIndex) => {
@@ -26,9 +29,12 @@ export function HomeSections({ sections, listName }: { sections: SeoHomeSection[
           const takeover = section.id === "takeover";
           return (
             <section key={section.id} aria-labelledby={headingId} className="space-y-4" data-section={section.id}>
-              <h2 id={headingId} className={takeover ? "text-2xl font-bold tracking-tight" : "text-xl font-semibold"}>
-                {section.title}
-              </h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 id={headingId} className={takeover ? "text-2xl font-bold tracking-tight" : "text-xl font-semibold"}>
+                  {section.title}
+                </h2>
+                {sectionIndex === firstPromoted && <AboutPromotedListings />}
+              </div>
               <div className={takeover ? "grid gap-4" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
                 {items.map(({ item, position }) => (
                   <PromotedSlot
@@ -76,6 +82,14 @@ export function numberPromoted(
           return [{ item, position }];
         }),
   );
+}
+
+/** The index of the first promoted section that renders a card, or -1. */
+export function firstShownPromoted(
+  sections: SeoHomeSection[],
+  promoted: ReturnType<typeof numberPromoted> = numberPromoted(sections),
+): number {
+  return sections.findIndex((section, index) => section.kind === "PROMOTED" && promoted[index].length > 0);
 }
 
 /** A home-rail item in the serve API's shape, or null when it carries no promotion. */

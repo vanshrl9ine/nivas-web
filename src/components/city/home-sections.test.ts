@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
+
 import { describe, expect, it } from "vitest";
 
 import type { SeoHomeListing, SeoHomeSection } from "@/lib/api/types-seo";
 
-import { numberPromoted, promotedItemOf } from "./home-sections";
+import { firstShownPromoted, numberPromoted, promotedItemOf } from "./home-sections";
 
 const listing = (id: string, promoted: boolean): SeoHomeListing =>
   ({
@@ -31,5 +33,19 @@ describe("home sections", () => {
     ];
     const numbered = numberPromoted(sections);
     expect(numbered.map((s) => s.map((x) => [x.item.listing.id, x.position]))).toEqual([[["a", 1]], [], [["d", 2]]]);
+  });
+
+  it("shows About promoted listings once, at the first promoted section that renders a card (PL-4)", () => {
+    const sections: SeoHomeSection[] = [
+      { id: "recent", title: "Recent", kind: "ORGANIC", listings: [listing("a", false)] },
+      { id: "takeover", title: "Featured", kind: "PROMOTED", listings: [listing("b", false)] },
+      { id: "featured", title: "More", kind: "PROMOTED", listings: [listing("c", true)] },
+      { id: "spotlight", title: "Spotlight", kind: "PROMOTED", listings: [listing("d", true)] },
+    ];
+    expect(firstShownPromoted(sections)).toBe(2);
+    expect(firstShownPromoted(sections.slice(0, 2))).toBe(-1);
+    const source = readFileSync("src/components/city/home-sections.tsx", "utf8");
+    expect(source.match(/<AboutPromotedListings\b/g)).toHaveLength(1);
+    expect(source).toContain("sectionIndex === firstPromoted && <AboutPromotedListings />");
   });
 });

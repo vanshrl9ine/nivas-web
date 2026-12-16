@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AboutPromotedListings } from "@/components/promoted/about-promoted";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import type { ListingItem } from "@/lib/analytics";
@@ -59,6 +60,7 @@ export async function SimilarRail({ listing }: { listing: RailListing }) {
         <h2 id="similar-homes" className="text-xl font-semibold">
           Similar homes
         </h2>
+        {items.some((entry) => entry.kind === "promoted") && <AboutPromotedListings className="mr-auto" />}
         <Link href={more.href} className="text-sm text-primary hover:underline">
           {more.text}
         </Link>

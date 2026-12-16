@@ -123,3 +123,20 @@ describe("by-owner landings (FE1-13)", () => {
     expect(html.indexOf("Only owner listings")).toBeGreaterThan(html.indexOf(base.intro));
   });
 });
+
+describe("About promoted listings on landings (PL-4, W2-QA2-FE2-1)", () => {
+  const about = (markup: string) => markup.match(/About promoted listings/g)?.length ?? 0;
+
+  it("appears once when the page shows any promoted card, in whichever slot", () => {
+    expect(about(render({ promoted }))).toBe(1);
+    expect(about(render({ promoted: { top: [], sidebar: [promo("s1", "SEARCH_SIDEBAR")] } }))).toBe(1);
+    expect(about(render({ promoted: { top: [promo("p1", "LOCALITY_TOP")], sidebar: [] } }))).toBe(1);
+  });
+
+  it("is absent without promoted cards and sits outside every link", () => {
+    expect(about(render())).toBe(0);
+    expect(about(render({ promoted: { top: [], sidebar: [] } }))).toBe(0);
+    const markup = render({ promoted });
+    expect(markup).not.toMatch(/<a\b(?:(?!<\/a>)[\s\S])*About promoted listings/);
+  });
+});

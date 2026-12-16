@@ -1,0 +1,3 @@
+# Playwright output and the per-run cleanup registry
+/.results/
+/.run/

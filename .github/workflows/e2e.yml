@@ -1,0 +1,109 @@
+name: E2E
+
+# QA2-E: the website against the e2e mock API (e2e/mock-api), built the way the SEO checks expect:
+# canonical host https://nivas.example (DEC-03), NIVAS_ENV=production (indexable pages, production
+# robots.txt) and NEXT_PUBLIC_PAID_PLANS unset (no checkout ships, UAT-178). Runs the mock's self-tests,
+# the no-checkout scan, every SEO check, and the journey and placement suites on desktop and 390 px.
+#
+# Checks that wait on a frontend ticket are pending (e2e/pending.json, DEC-32) and do not fail the job;
+# set E2E_STRICT=1 to make them fail for a release candidate.
+#
+# Not required yet: `continue-on-error` until FE1-04, FE1-06 and FE1-07 merge, then drop it and make the
+# job a required check. Target: under 5 minutes.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      strict:
+        description: "Fail on pending checks too (release candidate)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: SEO, journeys and placements (mock API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+
+    env:
+      # The runner has Google Chrome but no Playwright browsers; we never run `playwright install`.
+      E2E_BROWSER_CHANNEL: chrome
+      E2E_BASE_URL: http://localhost:3110
+      E2E_API_URL: http://localhost:9110
+      E2E_SITE_URL: https://nivas.example
+      E2E_NIVAS_ENV: production
+      E2E_STRICT: ${{ inputs.strict && '1' || '' }}
+      # Build and runtime settings of the site under test. The edge key is a dummy the mock accepts.
+      NEXT_PUBLIC_SITE_URL: https://nivas.example
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:9110
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: G-E2ETEST00
+      NIVAS_ENV: production
+      NIVAS_INTERNAL_API_BASE_URL: http://localhost:9110
+      NIVAS_INTERNAL_API_KEY: e2e-edge-key
+      NEXT_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Mock API self-tests
+        run: npm run mock-api:test
+
+      # NEXT_PUBLIC_PAID_PLANS stays unset: this is also the build that proves no checkout ships.
+      - name: Build
+        run: npm run build
+
+      - name: Start the mock API and the website
+        run: |
+          mkdir -p e2e/.results/logs
+          nohup node e2e/mock-api/server.mjs --port 9110 > e2e/.results/logs/mock-api.log 2>&1 &
+          nohup npx next start -p 3110 > e2e/.results/logs/next-start.log 2>&1 &
+          for url in "$E2E_API_URL/__fixtures" "$E2E_BASE_URL/"; do
+            for i in $(seq 1 60); do
+              if curl -fsS -o /dev/null "$url"; then echo "up: $url"; break; fi
+              if [ "$i" = 60 ]; then echo "not up after 60 s: $url"; exit 1; fi
+              sleep 1
+            done
+          done
+
+      - name: No checkout without paid plans
+        run: npm run e2e:no-checkout
+
+      - name: SEO checks (raw HTML, JavaScript off)
+        if: ${{ !cancelled() }}
+        run: npm run e2e:seo
+        env:
+          E2E_RESULTS_DIR: e2e/.results/seo
+
+      - name: Journeys and placements (desktop and 390 px)
+        if: ${{ !cancelled() }}
+        run: npx playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile smoke/ journeys/ placements/
+        env:
+          E2E_RESULTS_DIR: e2e/.results/journeys
+
+      - name: Upload reports and logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: e2e/.results/
+          retention-days: 7
+          if-no-files-found: ignore

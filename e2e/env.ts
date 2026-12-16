@@ -1,0 +1,43 @@
+/**
+ * Where the e2e suites point, from the environment (test-strategy §2.4).
+ *
+ *   E2E_BASE_URL   the website under test          default http://localhost:3110 (qa2's `next start`)
+ *   E2E_API_URL    the API the website was built with, origin only
+ *                                                  default http://localhost:9110 (the shared mock API)
+ *   E2E_SITE_URL   the canonical origin the build used (NEXT_PUBLIC_SITE_URL)
+ *                                                  default https://nivas.example (DEC-03)
+ *   E2E_NIVAS_ENV  the NIVAS_ENV the website runs with: `production` means indexable
+ *                  pages and the production robots.txt; anything else means
+ *                  `Disallow: /` and `X-Robots-Tag: noindex` everywhere
+ *                                                  default production (how CI builds for the SEO run)
+ *   E2E_STRICT=1   pending checks fail like any other (release candidate)
+ *   E2E_PAID_PLANS=true when the build has NEXT_PUBLIC_PAID_PLANS on
+ *   E2E_GONE_REF, E2E_RENAMED_PATH, …  fixture refs when the API is not the mock (see e2e/README.md)
+ */
+
+function trimSlash(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+export const BASE_URL = trimSlash(process.env.E2E_BASE_URL || "http://localhost:3110");
+export const API_URL = trimSlash(process.env.E2E_API_URL || "http://localhost:9110");
+export const SITE_URL = trimSlash(process.env.E2E_SITE_URL || "https://nivas.example");
+export const NIVAS_ENV = process.env.E2E_NIVAS_ENV || "production";
+export const IS_PRODUCTION_ENV = NIVAS_ENV === "production";
+export const STRICT = process.env.E2E_STRICT === "1" || process.env.E2E_STRICT === "true";
+export const PAID_PLANS = process.env.E2E_PAID_PLANS === "true";
+
+/** The API under `/api/v1`. */
+export const API_V1 = `${API_URL}/api/v1`;
+
+/** Password of the demo and mock accounts (published in the team brief; not a secret). */
+export const DEMO_PASSWORD = process.env.E2E_DEMO_PASSWORD || "demo-password-1234";
+
+/** Hosts the browser must never reach in a test run (analytics, tag manager). */
+export const BLOCKED_HOSTS = [
+  "www.googletagmanager.com",
+  "www.google-analytics.com",
+  "region1.google-analytics.com",
+  "analytics.google.com",
+  "stats.g.doubleclick.net",
+];

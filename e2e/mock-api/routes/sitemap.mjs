@@ -46,19 +46,18 @@ export function register(router) {
     const buckets = new Map();
     for (const { l } of members(state)) {
       const sellerType = sellerOf(state, l).type;
-      for (const localitySlug of [l.localitySlug, null]) {
-        if (localitySlug === undefined) continue;
-        const key = [l.listingType, l.propertyType, l.bedrooms ?? "", sellerType, l.citySlug, localitySlug ?? ""].join("|");
-        const b = buckets.get(key) ?? {
-          listingType: l.listingType, propertyType: l.propertyType, bedrooms: l.bedrooms ?? null, sellerType, citySlug: l.citySlug,
-          localitySlug, localityUrlSlug: localitySlug ? localityBySlug(localitySlug).urlSlug : null, count: 0, minPrice: null, lastModified: "",
-        };
-        b.count += 1;
-        b.minPrice = b.minPrice === null ? l.price : Math.min(b.minPrice, l.price);
-        b.lastModified = maxIso(b.lastModified, l.updatedAt);
-        buckets.set(key, b);
-        if (!l.localitySlug) break; // a city-only listing has just the city bucket
-      }
+      // One bucket per listing (§3.4 composite aggregation): `localitySlug: null` holds only the
+      // listings that have no locality, never a city-wide total (fe1-to-qa2 wave 1).
+      const localitySlug = l.localitySlug ?? null;
+      const key = [l.listingType, l.propertyType, l.bedrooms ?? "", sellerType, l.citySlug, localitySlug ?? ""].join("|");
+      const b = buckets.get(key) ?? {
+        listingType: l.listingType, propertyType: l.propertyType, bedrooms: l.bedrooms ?? null, sellerType, citySlug: l.citySlug,
+        localitySlug, localityUrlSlug: localitySlug ? localityBySlug(localitySlug).urlSlug : null, count: 0, minPrice: null, lastModified: "",
+      };
+      b.count += 1;
+      b.minPrice = b.minPrice === null ? l.price : Math.min(b.minPrice, l.price);
+      b.lastModified = maxIso(b.lastModified, l.updatedAt);
+      buckets.set(key, b);
     }
     const all = [...buckets.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, b]) => b);
     let offset = 0;

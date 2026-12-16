@@ -4,6 +4,8 @@ import {
   ensureRequestId,
   getCityHome,
   getListing,
+  getNearbyLocalities,
+  getSearchStats,
   getSimilar,
   getSitemapBuckets,
   getPlace,
@@ -207,5 +209,32 @@ describe("getSimilar (FE1-11)", () => {
   it("throws on an upstream failure so the rail is left out", async () => {
     fetchMock.mockResolvedValue(json(500, {}));
     await expect(getSimilar("926c77aa-7754-498b-aecb-9ae8eff2045c")).rejects.toBeInstanceOf(UpstreamError);
+  });
+});
+
+describe("guide data (FE1-14)", () => {
+  it("asks stats by canonical city and locality slug, and nothing for junk slugs", async () => {
+    fetchMock.mockResolvedValue(json(200, { asOf: "2026-12-17" }));
+    expect(await getSearchStats("bengaluru", "bengaluru-koramangala")).toEqual({ asOf: "2026-12-17" });
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "http://api.test/api/v1/search/stats?citySlug=bengaluru&localitySlug=bengaluru-koramangala",
+    );
+    expect(await getSearchStats("../x")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers null for an unknown place and throws on failure", async () => {
+    fetchMock.mockResolvedValueOnce(json(404, { code: "place_not_found" }));
+    expect(await getSearchStats("atlantis")).toBeNull();
+    fetchMock.mockResolvedValueOnce(json(500, {}));
+    await expect(getSearchStats("pune")).rejects.toBeInstanceOf(UpstreamError);
+  });
+
+  it("asks for six nearby localities", async () => {
+    fetchMock.mockResolvedValue(json(200, [{ slug: "bengaluru-hsr-layout" }]));
+    expect(await getNearbyLocalities("bengaluru-koramangala")).toEqual([{ slug: "bengaluru-hsr-layout" }]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe(
+      "http://api.test/api/v1/search/nearby-localities?localitySlug=bengaluru-koramangala&size=6",
+    );
   });
 });

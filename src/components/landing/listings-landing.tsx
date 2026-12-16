@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { Pager } from "@/components/pager";
@@ -7,7 +7,7 @@ import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import { JsonLd } from "@/components/seo/json-ld";
 import type { PromotedServeItem, SeoPropertySummary } from "@/lib/api/types-seo";
-import { breadcrumbs, graph, itemList } from "@/lib/seo/jsonld";
+import { breadcrumbs, graph, itemList, type JsonLdNode } from "@/lib/seo/jsonld";
 import { LANDING_PAGE_SIZE } from "@/lib/seo/landing";
 import { organicListingPaths } from "@/lib/seo/urls";
 
@@ -44,6 +44,10 @@ export interface ListingsLandingProps {
   filterLinks?: LandingLink[];
   linkGroups?: LandingLinkGroup[];
   emptyText?: string;
+  /** Sections after the results and before the link groups, e.g. the locality guide (FE1-14). */
+  guide?: ReactNode;
+  /** More nodes for the page's one JSON-LD graph, e.g. the guide's FAQPage. */
+  jsonLd?: JsonLdNode[];
   /**
    * Paid placements from `getPromoted()` (FE1-10). Rendered only through
    * fe2's `PromotedSlot` (labelled, counted); they never feed the heading,
@@ -93,7 +97,9 @@ export function ListingsLanding(props: ListingsLandingProps) {
   const spotlightAfter = Math.min(INLINE_SPOTLIGHT_AFTER, cards.length - 1);
   return (
     <div className="mx-auto max-w-7xl space-y-8 px-4 py-8">
-      <JsonLd data={graph(breadcrumbs(crumbsForJsonLd(props.breadcrumbs)), itemList(organicListingPaths(cards)))} />
+      <JsonLd
+        data={graph(breadcrumbs(crumbsForJsonLd(props.breadcrumbs)), itemList(organicListingPaths(cards)), props.jsonLd ?? [])}
+      />
       <header className="space-y-3">
         <Breadcrumbs items={props.breadcrumbs} />
         <h1 className="text-3xl font-bold tracking-tight">{props.heading}</h1>
@@ -166,6 +172,8 @@ export function ListingsLanding(props: ListingsLandingProps) {
           </aside>
         )}
       </div>
+
+      {props.guide}
 
       {(props.linkGroups ?? [])
         .filter((group) => group.links.length > 0)

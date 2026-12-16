@@ -4,17 +4,20 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import { ArrowRight } from "lucide-react";
 
+import { AtAGlance } from "@/components/city/guide/at-a-glance";
+import { GuideFaq } from "@/components/city/guide/guide-faq";
+import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
 import { CitySwitcher } from "@/components/city/city-switcher";
 import { HomeSections } from "@/components/city/home-sections";
 import { JsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
 import type { ListingType } from "@/lib/api/types";
 import type { LocalityFacetBucket } from "@/lib/api/types-seo";
-import { getCities, getCityHome, getPlace, searchListings } from "@/lib/server/api";
+import { getCities, getCityHome, getPlace, getSearchStats, searchListings } from "@/lib/server/api";
 import type { FacetGroup } from "@/lib/seo/facets";
 import { cityHubDescription, cityHubTitle, landingLinkLabel } from "@/lib/seo/hub-text";
 import { isCityIndexable } from "@/lib/seo/indexability";
-import { breadcrumbs, graph, itemList } from "@/lib/seo/jsonld";
+import { breadcrumbs, faqPage, graph, itemList } from "@/lib/seo/jsonld";
 import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
 
@@ -46,10 +49,12 @@ const loadCity = cache(async (segment: string) => {
   const city = place.data.city;
   if (city.slug !== segment) permanentRedirect(cityPath(city.slug));
 
-  const [home, search, cities] = await Promise.all([
+  const [home, search, cities, stats] = await Promise.all([
     getCityHome(city.slug),
     searchListings({ city: city.slug, size: 1 }),
     getCities(),
+    // The guide (FE1-14) is secondary: on error the hub renders without it.
+    getSearchStats(city.slug).catch(() => null),
   ]);
   if (!home.ok) notFound();
   if (!search.ok) throw new Error(`search for city ${city.slug} answered ${search.status}`);
@@ -63,6 +68,7 @@ const loadCity = cache(async (segment: string) => {
     activeCount: search.data.results.totalElements,
     localities,
     cities: cities.ok ? cities.data.filter((c) => c.active) : [],
+    stats,
   };
 });
 
@@ -88,7 +94,9 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
  */
 export default async function CityHubPage({ params }: { params: Params }) {
   const { city: segment } = await params;
-  const { city, home, activeCount, localities, cities } = await loadCity(segment);
+  const { city, home, activeCount, localities, cities, stats } = await loadCity(segment);
+  const guidePlace: GuidePlace = { name: city.name, fullName: city.name, kind: "city" };
+  const faq = stats ? guideFaq(guidePlace, stats) : [];
   const hasHomes = home.sections.some((section) => section.listings.length > 0);
   // ItemList: organic rails only; promoted homes never reach structured data.
   const organic = home.sections.filter((section) => section.kind === "ORGANIC").flatMap((section) => section.listings);
@@ -99,6 +107,7 @@ export default async function CityHubPage({ params }: { params: Params }) {
         data={graph(
           breadcrumbs([{ name: "Home", path: "/" }, { name: city.name }]),
           itemList([...new Set(organicListingPaths(organic))]),
+          faq.length > 0 ? faqPage(faq) : null,
         )}
       />
       <header className="space-y-4">
@@ -151,6 +160,8 @@ export default async function CityHubPage({ params }: { params: Params }) {
         </section>
       )}
 
+      {stats && <AtAGlance place={guidePlace} stats={stats} />}
+
       <nav aria-labelledby="browse-landings" className="space-y-3">
         <h2 id="browse-landings" className="text-xl font-semibold">
           Rent or buy in {city.name}
@@ -169,6 +180,8 @@ export default async function CityHubPage({ params }: { params: Params }) {
           })}
         </ul>
       </nav>
+
+      <GuideFaq name={city.name} pageType="city" entries={faq} />
     </div>
   );
 }

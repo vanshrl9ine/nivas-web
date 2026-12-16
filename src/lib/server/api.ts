@@ -4,6 +4,7 @@ import { cache } from "react";
 
 import type { PropertySummary, SearchCriteria } from "@/lib/api/types";
 import type {
+  NearbyLocality,
   PlaceCity,
   PlaceResolve,
   SeoHomePage,
@@ -14,6 +15,7 @@ import type {
   SitemapListingIndex,
   SitemapListingShard,
   SeoPropertySummary,
+  SearchStats,
 } from "@/lib/api/types-seo";
 import { criteriaToSearchParams } from "@/lib/search-params";
 
@@ -243,5 +245,37 @@ export const getSimilar = cache(async (listingId: string): Promise<SeoPropertySu
     `/api/v1/properties/${listingId.toLowerCase()}/similar?size=8`,
     { revalidate: 300, tags: [`similar:${listingId.toLowerCase()}`], timeoutMs: SIMILAR_TIMEOUT_MS },
   );
+  return result.ok && Array.isArray(result.data) ? result.data : [];
+});
+
+/** The guide sections are secondary: a slow stats call must not hold the hub (FE1-14). */
+export const GUIDE_TIMEOUT_MS = 1500;
+
+/**
+ * Live numbers for a city or locality guide (BE2-23, `max-age=600`). Null for
+ * an unknown place; throws on failure, and the hub then renders without its
+ * guide.
+ */
+export const getSearchStats = cache(async (citySlug: string, localitySlug?: string): Promise<SearchStats | null> => {
+  if (!SLUG_PATTERN.test(citySlug) || (localitySlug !== undefined && !SLUG_PATTERN.test(localitySlug))) return null;
+  const query = new URLSearchParams({ citySlug });
+  if (localitySlug !== undefined) query.set("localitySlug", localitySlug);
+  const result = await getBySegment<SearchStats>(`/api/v1/search/stats?${query}`, {
+    revalidate: 600,
+    tags: ["search", `stats:${citySlug}`],
+    timeoutMs: GUIDE_TIMEOUT_MS,
+  });
+  return result.ok ? result.data : null;
+});
+
+/** Localities nearest to one (by centroid, same city; BE2-23, `max-age=3600`). Throws on failure. */
+export const getNearbyLocalities = cache(async (localitySlug: string): Promise<NearbyLocality[]> => {
+  if (!SLUG_PATTERN.test(localitySlug)) return [];
+  const query = new URLSearchParams({ localitySlug, size: "6" });
+  const result = await getBySegment<NearbyLocality[]>(`/api/v1/search/nearby-localities?${query}`, {
+    revalidate: 3600,
+    tags: ["places"],
+    timeoutMs: GUIDE_TIMEOUT_MS,
+  });
   return result.ok && Array.isArray(result.data) ? result.data : [];
 });

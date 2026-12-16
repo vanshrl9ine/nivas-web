@@ -3,6 +3,7 @@ import Ajv, { type ValidateFunction } from "ajv";
 import type { JsonLdGraph, JsonLdNode } from "../jsonld";
 
 import breadcrumbList from "./breadcrumb-list.json";
+import faqPage from "./faq-page.json";
 import itemList from "./item-list.json";
 import organization from "./organization.json";
 import productOffer from "./product-offer.json";
@@ -18,6 +19,7 @@ const ajv = new Ajv({ allErrors: true });
 
 const BY_TYPE: Readonly<Record<string, ValidateFunction>> = {
   BreadcrumbList: ajv.compile(breadcrumbList),
+  FAQPage: ajv.compile(faqPage),
   ItemList: ajv.compile(itemList),
   Organization: ajv.compile(organization),
   Product: ajv.compile(productOffer),

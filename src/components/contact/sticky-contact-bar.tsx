@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { MoreHorizontal, Phone } from "lucide-react";
+import { Flag, MoreHorizontal, Phone } from "lucide-react";
 
-import { ReportListingButton } from "@/components/report/report-listing-button";
+import { ReportListingDialog } from "@/components/report/report-listing-button";
 import { ShareButton } from "@/components/share/share-button";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -70,6 +70,8 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
   const reveal = useContactReveal(listing.id, "sticky_bar");
   const cardVisible = useElementVisible(CONTACT_CARD_ID);
   const [enquireOpen, setEnquireOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   // The reveal state the visitor closed the sheet on; a new state reopens it.
   const [dismissed, setDismissed] = useState<RevealState | null>(null);
 
@@ -80,7 +82,7 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
   const { amount, unit } = barPrice(listing);
   const phoneOpen = needsSheet(reveal.state) && dismissed !== reveal.state;
   const revealed = reveal.state.status === "revealed" ? reveal.state.result : null;
-  const hidden = cardVisible && !phoneOpen && !enquireOpen;
+  const hidden = cardVisible && !phoneOpen && !enquireOpen && !moreOpen && !reportOpen;
 
   return (
     <>
@@ -139,7 +141,7 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
             </>
           )}
 
-          <Popover>
+          <Popover open={moreOpen} onOpenChange={setMoreOpen}>
             <PopoverTrigger asChild>
               <Button
                 type="button"
@@ -158,7 +160,22 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
                 contentType="listing"
                 itemId={listing.id}
               />
-              <ReportListingButton listingId={listing.id} />
+              {/* The dialog lives outside the menu, so closing the menu keeps it. */}
+              {!own && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-11 justify-start text-muted-foreground"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setReportOpen(true);
+                  }}
+                >
+                  <Flag aria-hidden />
+                  Report this listing
+                </Button>
+              )}
             </PopoverContent>
           </Popover>
         </div>
@@ -213,6 +230,8 @@ export function StickyContactBar({ listing }: StickyContactBarProps) {
           </Sheet>
         </>
       )}
+
+      <ReportListingDialog listingId={listing.id} open={reportOpen} onOpenChange={setReportOpen} />
     </>
   );
 }

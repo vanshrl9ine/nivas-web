@@ -69,25 +69,47 @@ export function hasContactDetails(text: string): boolean {
   return redactContactDetails(text) !== normaliseForContactCheck(text);
 }
 
-/** Digit groups joined by spaces, dots, dashes, underscores, commas or brackets (not "/"). */
-const DIGIT_RUN = /\d+(?:[\s.,_()\-]{1,4}\d+)*/g;
+/** An Indian mobile number, with or without a 0 or 91 prefix (DEC-82). */
+const INDIAN_MOBILE = /^(?:0|91)?[6-9]\d{9}$/;
 
 /**
- * A project RERA registration as it may be shown (W2-GATE-2), or null. The
- * field is seller free text with only a length check behind it, so it is shown
- * only when it has the shape of a registration: letters, digits and
- * `/ - . ` (5–64 characters, at least one letter and one digit), no "@", and no run of 10 or
- * more digits. Slashes separate runs, because state formats such as
- * "PRM/KA/RERA/1251/309/PR/171014/000435" put long digit groups side by side;
- * formats with 10 or more digits in one run (Maharashtra's "P51800012345")
- * are dropped too, the price of never showing a phone number here.
+ * True when digit groups that follow one another, joined across the
+ * separators between them, spell an Indian mobile (10–13 digits). DEC-82 joins
+ * the whole run across single separators; every contiguous stretch of groups
+ * is checked here, so a stray digit in front ("RERA 1 98765 43210") or a double
+ * space does not hide a number either.
+ */
+function spellsMobile(text: string): boolean {
+  for (const segment of text.match(/[\d/\- ]+/g) ?? []) {
+    const groups = segment.match(/\d+/g) ?? [];
+    for (let from = 0; from < groups.length; from += 1) {
+      let digits = "";
+      for (let to = from; to < groups.length && digits.length < 13; to += 1) {
+        digits += groups[to];
+        if (digits.length >= 10 && digits.length <= 13 && INDIAN_MOBILE.test(digits)) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
+ * A RERA registration as it may be shown (W2-GATE-2, rule DEC-82), or null.
+ * The field is seller free text, so it is shown only when it has the shape of
+ * a registration: 5–40 characters of letters, digits, "/", "-" and spaces,
+ * with at least one letter, and no digits that spell an Indian mobile. So
+ * Maharashtra's "P51800012345" and Karnataka's
+ * "PRM/KA/RERA/1251/309/PR/171014/000287" show, while "98765/43210",
+ * "RERA 98765 43210" and "+91 9876543210" do not. Checked after
+ * `normaliseForContactCheck`, so full-width or Devanagari digits and
+ * zero-width characters change nothing. listing-service validates `reraId`
+ * with the same rule.
  */
 export function publicReraId(value: string | null | undefined): string | null {
   if (!value) return null;
   const text = normaliseForContactCheck(value).trim();
-  if (text.length < 5 || text.length > 64) return null;
-  if (!/^[\p{L}\p{N}][\p{L}\p{N}/\-. ]*$/u.test(text) || !/\p{L}/u.test(text) || !/\d/.test(text)) return null;
-  const runs = text.match(DIGIT_RUN) ?? [];
-  if (runs.some((run) => run.replace(/\D/g, "").length >= 10)) return null;
+  if (text.length < 5 || text.length > 40) return null;
+  if (!/^[\p{L}\d/\- ]+$/u.test(text) || !/\p{L}/u.test(text)) return null;
+  if (spellsMobile(text)) return null;
   return text;
 }

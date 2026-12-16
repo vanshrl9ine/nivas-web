@@ -110,7 +110,7 @@ export function SearchView() {
             .catch(() => null)
         : Promise.resolve(null),
     ]);
-    return { search, promoted };
+    return { search, promoted, key: criteriaKey };
   }, [criteriaKey]);
   const data = loaded?.search ?? null;
 
@@ -219,8 +219,13 @@ export function SearchView() {
 
       <div
         className={`grid gap-6 ${
-          // The spotlight column exists only once the serve answer says there is a spotlight.
-          promoted.spotlight ? "lg:grid-cols-[240px_1fr_280px]" : "lg:grid-cols-[260px_1fr]"
+          // The spotlight column exists only once the serve answer says there is a
+          // spotlight, and it arrives with the results (W2-QA2-FE2-6). The filter
+          // column keeps its width either way, so the results column never moves:
+          // only its right edge does, while new cards replace the old ones.
+          promoted.spotlight
+            ? "lg:grid-cols-[260px_minmax(0,1fr)_280px]"
+            : "lg:grid-cols-[260px_minmax(0,1fr)]"
         }`}
       >
         <aside className="hidden lg:block">
@@ -348,7 +353,10 @@ export function SearchView() {
               ))}
             </ResultGrid>
           ) : results && results.content.length > 0 ? (
-            <>
+            // Keyed by the search that produced them: a new answer mounts new
+            // cards rather than moving the old ones when the spotlight column
+            // comes or goes (a moved card is a layout shift; a new one is not).
+            <Fragment key={loaded?.key}>
               {/* Once per page with promoted homes (PL-4, W2-QA2-FE2-1): the chip
                   sits inside each card's link, so the explanation is its own button. */}
               {(promoted.above.length > 0 || promoted.third || promoted.spotlight) && (
@@ -420,7 +428,7 @@ export function SearchView() {
                 total={results.totalPages}
                 hrefFor={pageHref}
               />
-            </>
+            </Fragment>
           ) : pastTheEnd ? (
             <div className="rounded-lg border border-dashed py-16 text-center">
               <p className="font-medium">There is no page {(criteria.page ?? 0) + 1}</p>

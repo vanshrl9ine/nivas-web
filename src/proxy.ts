@@ -2,11 +2,12 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { goneResponse } from "@/lib/seo/gone-response";
 import { decide } from "@/lib/seo/normalise";
+import { resolvePlace } from "@/lib/seo/place-resolve";
 import { resolveListing } from "@/lib/seo/resolve-cache";
 import { ensureRequestId, REQUEST_ID_HEADER } from "@/lib/server/upstream";
 
 /**
- * One-hop URL normalisation, listing redirects and the 410 for closed listings
+ * One-hop URL normalisation, listing and place redirects, and the 410 for closed listings
  * (tech-design §2.4, §2.5; rules in `src/lib/seo/normalise.ts`).
  *
  * It runs on every page path, because trailing slashes are handled here for the
@@ -28,6 +29,7 @@ export async function proxy(request: NextRequest) {
     const decision = await decide(
       { method: request.method, pathname: request.nextUrl.pathname, search: request.nextUrl.search },
       (key, options) => resolveListing(key, { requestId, fresh: options?.fresh }),
+      (key) => resolvePlace(key, { requestId }),
     );
     switch (decision.kind) {
       case "redirect": {

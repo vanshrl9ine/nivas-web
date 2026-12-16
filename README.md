@@ -33,18 +33,18 @@ Then open http://localhost:3000. The gateway's CORS allow-list includes
 
 | Screen | What it exercises |
 | --- | --- |
-| `/search` | Faceted Elasticsearch search — facet counts per filter, geo radius, distance sort, price aggregations, and the query time returned with every response |
-| `/` | Recently listed, plus the visitor's recently viewed trail — which works signed out, keyed by a client fingerprint |
-| `/properties/[id]` | Cache-aside detail payload, plus a view counted in Redis and de-duplicated per viewer; save to shortlist |
+| `/search` | Faceted Elasticsearch search — city and locality, budget, bedrooms (Studio included), furnishing, area and amenities, each with facet counts; geo radius, distance sort, and a market price band once rent or buy is chosen. A saved search is named after its filters by default |
+| `/` | Recently listed, trending today, a tile per city, and the visitor's recently viewed trail — which works signed out, keyed by the viewer id below |
+| `/properties/[id]` | Cache-aside detail payload, plus a view counted in Redis and de-duplicated per viewer; save to shortlist. A signed-in visitor who has already enquired sees when; an owner sees links to manage the listing instead of the enquiry form |
 | Enquiry form | Anonymous lead capture with an `Idempotency-Key`, and a visible 429 when the hourly limit trips |
 | `/login` | Email and password, or a one-time code to a mobile number (which signs up a new number) |
-| `/dashboard` | The listing state machine — only transitions the backend permits are offered. Expiry dates, refresh (once a day), repost of expired listings, close with a reason, and the plan's live-listing quota |
-| Listing editor | Draft → review → live, where going live is refused server-side until the listing is complete or when the plan is full. Beside it: the quality score out of 100 and the tips worth the most points |
-| `/dashboard/leads` | The owner's enquiry CRM: status, private notes, follow-up reminders (and which are due), response-time stats, and a CSV export |
-| `/dashboard/plans` | Current plan and usage, the package catalogue, and checkout — which creates an order and grants nothing until the payment provider's webhook confirms it |
+| `/dashboard` | The listing state machine — only transitions the backend permits are offered. Expiry dates, refresh (once a day), repost of expired listings, close with a reason, the plan's live-listing quota, and a 30-day performance card from seller analytics. Paged, 20 at a time |
+| Listing editor | Draft → review → live, where going live is refused server-side until the listing is complete or when the plan is full; the backend's field errors are shown beside each field. If publishing fails the draft is kept and the next save updates it rather than creating another. Beside it: the quality score out of 100 and the tips worth the most points |
+| `/dashboard/leads` | The owner's enquiry CRM: status (offering only the moves the backend allows), private notes, follow-up reminders (and which are due), call and WhatsApp links, response-time stats, and a CSV export |
+| `/dashboard/plans` | Current plan and usage, the package catalogue, and checkout — which says beforehand whether a pack extends or replaces the current plan, how many boost slots are left in the listing's city, and creates an order that grants nothing until the payment provider's webhook confirms it |
 | `/dashboard/orders` | Order history; an unpaid order is watched until the webhook lands; a paid one has a GST invoice |
 | `/notifications` | The in-app inbox (also a bell with an unread count in the header) |
-| `/shortlist` | Saved homes, including ones since sold or rented, shown as such |
+| `/shortlist` | Saved homes, including ones since sold or rented, shown as such, and the enquiries you have sent |
 | `/saved-searches` | Stored criteria with watermarked alerting and a live count of unseen matches |
 
 ## Things worth knowing
@@ -61,6 +61,20 @@ stores a prerendered page in its client route cache under the bare pathname,
 with the URL it was first opened at as the canonical URL, so every later
 navigation to the same pathname with another query string resolved back to
 that first URL: after opening a search link, no filter could change it.
+
+**Every request carries a viewer id.** `lib/api/client.ts` sends
+`X-Viewer-Id`, a random UUID kept in `localStorage` (`nivas.viewerId`). The
+backend uses it to tell anonymous visitors apart for view counting and the
+recently viewed trail; before it, two people behind the same network and
+browser shared one trail. It identifies a browser, not a person, and is
+cleared with site data.
+
+**An expired session says so once.** When a refresh fails, the site signs out,
+shows one "session expired" toast (a protected page then sends the user to
+sign in); the requests
+that failed with it stay quiet instead of each adding an error toast. Public
+reads (a listing, sending an enquiry, the recently viewed trail) are replayed
+signed out instead of failing.
 
 **Facet counts drive the filter panel.** Options with no matches are hidden
 (unless already selected — otherwise unticking your own filter becomes
@@ -148,9 +162,9 @@ These are deliberate, not oversights:
   showing a screen of 401s. Every protected endpoint is enforced by the API.
 - **No map view.** Geo search works — radius, bounding box, distance sort — but
   results render as a list. A real map needs a tile provider and an API key.
-- **Not every backend feature has a screen.** Seller analytics, listing
-  comparison, locality reviews, similar listings, trending and the search
-  assistant exist in the API but are not shown here yet.
+- **Not every backend feature has a screen.** Per-listing analytics, listing
+  comparison, locality reviews, similar listings and the search assistant
+  exist in the API but are not shown here yet.
 - **Plain `<img>`, not `next/image`.** Cover URLs come from arbitrary hosts;
   configuring `remotePatterns` for a demo dataset costs more than the
   optimisation is worth.
@@ -160,15 +174,15 @@ These are deliberate, not oversights:
 ```
 src/
 ├── app/
-│   ├── page.tsx                      landing, recently listed, recently viewed
+│   ├── page.tsx                      landing: recently listed, trending, cities, recently viewed
 │   ├── search/                       faceted search
 │   ├── properties/[id]/              detail, enquiry, save to shortlist
 │   ├── login/  register/             auth (password or phone code)
 │   ├── saved-searches/               stored criteria + alerts
-│   ├── shortlist/                    saved homes
+│   ├── shortlist/                    saved homes, sent enquiries
 │   ├── notifications/                in-app inbox
 │   └── dashboard/
-│       ├── page.tsx                  my listings + lifecycle actions
+│       ├── page.tsx                  my listings, lifecycle actions, performance
 │       ├── listings/new/  [id]/      create; edit with status and quality
 │       ├── leads/                    enquiry CRM
 │       ├── plans/                    plan, packages, checkout
@@ -176,11 +190,16 @@ src/
 ├── components/                       app components + shadcn/ui
 │   ├── listing/                      lifecycle actions, close dialog, quality
 │   ├── leads/                        notes, follow-ups, stats
+│   ├── search/                       filter panel, save-search dialog
+│   ├── dashboard/                    performance card
 │   └── notifications/                bell + list
 └── lib/
     ├── api/                          types, fetch client, endpoints
     ├── auth-context.tsx              session state
     ├── listing-lifecycle.ts          which status moves to offer
+    ├── lead-status.ts                which enquiry status moves to offer
+    ├── listing-field-errors.ts       the backend's field errors, per field
+    ├── checkout-notice.ts            what a pack does to the plan; slots left
     ├── download.ts                   saving an authenticated file
     ├── search-params.ts              URL ↔ criteria
     └── use-async.ts                  fetch state

@@ -34,6 +34,19 @@ afterEach(() => {
 });
 
 describe("ResolveCache", () => {
+  it("bounds a hidden listing's readable time: LIVE at most 60 s, NOT_FOUND kept like GONE (DEC-102)", () => {
+    expect(LIVE_TTL_MS).toBeLessThanOrEqual(60_000);
+    let now = 0;
+    const cache = new ResolveCache({ now: () => now });
+    cache.set("live", LIVE as never);
+    cache.set("hidden", { state: "NOT_FOUND" });
+    now = 60_000;
+    expect(cache.get("live")).toBeUndefined();
+    expect(cache.get("hidden")).toEqual({ state: "NOT_FOUND" });
+    now = GONE_TTL_MS;
+    expect(cache.get("hidden")).toBeUndefined();
+  });
+
   it("keeps LIVE 60 s and GONE/NOT_FOUND 300 s", () => {
     let now = 0;
     const cache = new ResolveCache({ now: () => now });

@@ -12,7 +12,10 @@ import { listingPath, parseListingSegment } from "./urls";
  *    `/properties` paths, are fixed in the same 301 (query kept).
  * 2. `/properties/{segment}`: a legacy UUID, a bare ref (email links, DEC-16) or
  *    a slug that isn't the current one is resolved; LIVE → 301 to
- *    `/properties/{slug}-{ref}` (query kept), GONE → 410. A wrong slug is
+ *    `/properties/{slug}-{ref}` (query kept), GONE → 410. A slugged URL whose
+ *    answer is a real NOT_FOUND (the resolver's 404: hidden after reports, by
+ *    a moderator, or with its seller deactivated) → 404 here, before the ISR
+ *    page could serve its cached copy (DEC-102, W2-QA2-FE1-6). A wrong slug is
  *    redirected only on a fresh (uncached) answer, so a cached answer from
  *    before a slug-changing edit can never send a visitor back to the old
  *    slug (wave-1 review W1-FE1-2); the page itself never redirects a slugged
@@ -34,7 +37,8 @@ export const LOWER_CASE_SECTIONS: ReadonlySet<string> = new Set(["properties", "
 export type ProxyDecision =
   | { kind: "next" }
   | { kind: "redirect"; status: 301 | 308; pathname: string; search: string }
-  | { kind: "gone"; info: GoneInfo };
+  | { kind: "gone"; info: GoneInfo }
+  | { kind: "not-found" };
 
 export interface ProxyInput {
   method: string;
@@ -98,6 +102,8 @@ export async function decide(input: ProxyInput, resolve: Resolver, resolvePlace?
         outcome = await resolve(key, { fresh: true });
       }
       if (outcome?.state === "GONE") return { kind: "gone", info: goneInfoFrom(outcome) };
+      // A failed lookup (null) still goes to the page: fail open (DEC-102).
+      if (outcome?.state === "NOT_FOUND" && segment.kind === "slugged") return { kind: "not-found" };
       if (outcome?.state === "LIVE") target = listingPath(outcome);
     }
   }

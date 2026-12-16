@@ -2,7 +2,17 @@ import "server-only";
 
 import { cache } from "react";
 
-import type { PlaceCity, PlaceResolve, SeoListingDetail } from "@/lib/api/types-seo";
+import type { SearchCriteria } from "@/lib/api/types";
+import type {
+  PlaceCity,
+  PlaceResolve,
+  SeoHomePage,
+  SeoListingDetail,
+  SeoSearchResponse,
+  SitemapBucket,
+  SitemapBucketsPage,
+} from "@/lib/api/types-seo";
+import { criteriaToSearchParams } from "@/lib/search-params";
 
 import { apiBaseUrl, edgeHeaders, SLUG_PATTERN, UpstreamError } from "./upstream";
 import { REF_PATTERN } from "@/lib/seo/urls";
@@ -150,3 +160,54 @@ export const getCities = cache(
   (): Promise<Fetched<PlaceCity[]>> =>
     serverGet<PlaceCity[]>("/api/v1/places/cities", { revalidate: 3600, tags: ["places"] }),
 );
+
+/** The all-India home rails (`GET /api/v1/home`): promoted hero, trending or recent. */
+export const getHome = cache(
+  (): Promise<Fetched<SeoHomePage>> => serverGet<SeoHomePage>("/api/v1/home", { revalidate: 300, tags: ["home"] }),
+);
+
+/** A city's home rails by canonical slug; 404 for a city not in the places directory. */
+export const getCityHome = cache((citySlug: string): Promise<Fetched<SeoHomePage>> => {
+  if (!SLUG_PATTERN.test(citySlug)) return Promise.resolve(NOT_FOUND);
+  return getBySegment<SeoHomePage>(`/api/v1/home/${citySlug}`, {
+    revalidate: 300,
+    tags: ["home", `city:${citySlug}`],
+  });
+});
+
+const searchByQuery = cache(
+  (query: string): Promise<Fetched<SeoSearchResponse>> =>
+    serverGet<SeoSearchResponse>(`/api/v1/search?${query}`, { revalidate: 300, tags: ["search"] }),
+);
+
+/**
+ * The organic search a public page shows, anonymous and cached for 300 s.
+ * Calls with equal criteria share one request per render.
+ */
+export function searchListings(criteria: SearchCriteria): Promise<Fetched<SeoSearchResponse>> {
+  return searchByQuery(criteriaToSearchParams(criteria).toString());
+}
+
+/** At most 50 pages of 1,000 buckets; past that the roll-up is a partial count. */
+export const MAX_BUCKET_PAGES = 50;
+
+/**
+ * Every sitemap bucket (§3.4), following the cursor. The web rolls them up into
+ * city, locality and landing counts (`src/lib/seo/indexability.ts`).
+ */
+export const getSitemapBuckets = cache(async (): Promise<SitemapBucket[]> => {
+  const buckets: SitemapBucket[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < MAX_BUCKET_PAGES; page += 1) {
+    const query: string = after ? `?after=${encodeURIComponent(after)}` : "";
+    const result: Fetched<SitemapBucketsPage> = await serverGet<SitemapBucketsPage>(
+      `/api/v1/seo/sitemap/buckets${query}`,
+      { revalidate: 900, tags: ["sitemap"] },
+    );
+    if (!result.ok) break;
+    buckets.push(...(result.data.buckets ?? []));
+    after = result.data.after;
+    if (!after) break;
+  }
+  return buckets;
+});

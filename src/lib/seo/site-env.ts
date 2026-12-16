@@ -44,3 +44,12 @@ export function assertSiteUrlForBuild(env: Env, isProductionBuild: boolean): voi
     throw new Error(`NEXT_PUBLIC_SITE_URL must use https when NIVAS_ENV=production; got "${raw}".`);
   }
 }
+
+/**
+ * True while `next build` prerenders static routes. Pages with no params (`/`)
+ * are rendered then; they skip API reads at build so a build never needs (or
+ * reads from) a running API, and fill in on their first revalidation.
+ */
+export function isBuildPhase(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env.NEXT_PHASE === "phase-production-build";
+}

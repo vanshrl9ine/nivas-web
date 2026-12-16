@@ -1,0 +1,84 @@
+import { PromotedSlot } from "@/components/promoted/promoted-slot";
+import { PropertyCard } from "@/components/property-card";
+import type { PromotedServeItem, SeoHomeListing, SeoHomeSection } from "@/lib/api/types-seo";
+
+/**
+ * The rails of `/` and `/city/{c}` as the home API returns them, server-rendered.
+ * Renders whichever sections come back (F-23: "trending" only when the API
+ * sends it, "recent" otherwise). Promoted items go through fe2's
+ * `PromotedSlot`, which labels and counts them on the shared beacon (F-08 AC5);
+ * an item in a promoted section without a promotion block is never shown, so no
+ * unlabelled paid card can appear.
+ */
+export function HomeSections({ sections, listName }: { sections: SeoHomeSection[]; listName: string }) {
+  const promoted = numberPromoted(sections);
+  return (
+    <>
+      {sections.map((section, sectionIndex) => {
+        if (section.listings.length === 0) return null;
+        const headingId = `rail-${section.id}`;
+
+        if (section.kind === "PROMOTED") {
+          const items = promoted[sectionIndex];
+          if (items.length === 0) return null;
+          const takeover = section.id === "takeover";
+          return (
+            <section key={section.id} aria-labelledby={headingId} className="space-y-4" data-section={section.id}>
+              <h2 id={headingId} className={takeover ? "text-2xl font-bold tracking-tight" : "text-xl font-semibold"}>
+                {section.title}
+              </h2>
+              <div className={takeover ? "grid gap-4" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
+                {items.map(({ item, position }) => (
+                  <PromotedSlot
+                    key={item.placementId}
+                    item={item}
+                    position={position}
+                    listName={listName}
+                    variant="card"
+                  />
+                ))}
+              </div>
+            </section>
+          );
+        }
+
+        return (
+          <section key={section.id} aria-labelledby={headingId} className="space-y-4" data-section={section.id}>
+            <h2 id={headingId} className="text-xl font-semibold">
+              {section.title}
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {section.listings.map((listing, index) => (
+                <PropertyCard key={listing.id} summary={listing} position={index} listName={listName} />
+              ))}
+            </div>
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+/** Per section, its labelled promoted items with their 1-based place among all promoted cards on the page. */
+export function numberPromoted(
+  sections: SeoHomeSection[],
+): { item: PromotedServeItem; position: number }[][] {
+  let position = 0;
+  return sections.map((section) =>
+    section.kind !== "PROMOTED"
+      ? []
+      : section.listings.flatMap((listing) => {
+          const item = promotedItemOf(listing);
+          if (!item) return [];
+          position += 1;
+          return [{ item, position }];
+        }),
+  );
+}
+
+/** A home-rail item in the serve API's shape, or null when it carries no promotion. */
+export function promotedItemOf(listing: SeoHomeListing): PromotedServeItem | null {
+  const { promotion, ...summary } = listing;
+  if (!promotion || !promotion.impressionToken) return null;
+  return { ...promotion, listing: summary };
+}

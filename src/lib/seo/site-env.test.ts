@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assertSiteUrlForBuild, isProductionEnv } from "./site-env";
+import { assertSiteUrlForBuild, isBuildPhase, isProductionEnv } from "./site-env";
 
 describe("isProductionEnv", () => {
   it("is true only for NIVAS_ENV=production", () => {
@@ -29,5 +29,13 @@ describe("assertSiteUrlForBuild", () => {
     expect(() => assertSiteUrlForBuild({ NEXT_PUBLIC_SITE_URL: "https://nivas.example/" }, true)).not.toThrow();
     expect(() => assertSiteUrlForBuild({ NEXT_PUBLIC_SITE_URL: "http://localhost:3000" }, true)).not.toThrow();
     expect(() => assertSiteUrlForBuild({}, false)).not.toThrow();
+  });
+});
+
+describe("isBuildPhase", () => {
+  it("is true only in the production build phase", () => {
+    expect(isBuildPhase({ NEXT_PHASE: "phase-production-build" })).toBe(true);
+    expect(isBuildPhase({ NEXT_PHASE: "phase-production-server" })).toBe(false);
+    expect(isBuildPhase({})).toBe(false);
   });
 });

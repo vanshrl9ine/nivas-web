@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   ensureRequestId,
+  getCityHome,
   getListing,
+  getSitemapBuckets,
   getPlace,
   requestIdFrom,
   ServerConfigError,
+  searchListings,
   serverGet,
   UpstreamError,
 } from "./api";
@@ -155,5 +158,35 @@ describe("wave-0 review fixes", () => {
     expect(() => assertServerEnv({ NIVAS_ENV: "production", NIVAS_INTERNAL_API_BASE_URL: "http://gw", NIVAS_INTERNAL_API_KEY: "k" })).not.toThrow();
     expect(() => assertServerEnv({ NIVAS_ENV: "staging" })).not.toThrow();
     errors.mockRestore();
+  });
+});
+
+describe("hub getters (FE1-05)", () => {
+  it("reads a city home by slug and 404s a non-slug without a call", async () => {
+    fetchMock.mockResolvedValue(json(200, { city: { slug: "mumbai", name: "Mumbai" }, takeover: false, sections: [] }));
+    const result = await getCityHome("mumbai");
+    expect(result.ok).toBe(true);
+    expect(String(fetchMock.mock.calls[0][0])).toBe("http://api.test/api/v1/home/mumbai");
+    expect(await getCityHome("Mumbai/../x")).toEqual({ ok: false, status: 404 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends search criteria as repeated query keys, cached and anonymous", async () => {
+    fetchMock.mockResolvedValue(json(200, { results: { content: [] }, facets: {}, priceStats: null, tookMillis: 1 }));
+    await searchListings({ city: "bengaluru", listingType: "RENT", bedrooms: [4, 5], size: 1 });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("http://api.test/api/v1/search?city=bengaluru&listingType=RENT&bedrooms=4&bedrooms=5&size=1");
+    expect(init?.headers).not.toHaveProperty("Authorization");
+    expect((init as RequestInit & { next?: { revalidate?: number } }).next?.revalidate).toBe(300);
+  });
+
+  it("follows the bucket cursor to the last page", async () => {
+    const b = (citySlug: string) => ({ citySlug, count: 1 });
+    fetchMock
+      .mockResolvedValueOnce(json(200, { buckets: [b("pune")], after: "c/1" }))
+      .mockResolvedValueOnce(json(200, { buckets: [b("goa")], after: null }));
+    const buckets = await getSitemapBuckets();
+    expect(buckets.map((x) => x.citySlug)).toEqual(["pune", "goa"]);
+    expect(String(fetchMock.mock.calls[1][0])).toBe("http://api.test/api/v1/seo/sitemap/buckets?after=c%2F1");
   });
 });

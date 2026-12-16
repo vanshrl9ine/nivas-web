@@ -11,7 +11,6 @@ import {
   formatBedrooms,
   formatNumber,
   formatPriceFor,
-  formatRelative,
   humanise,
 } from "@/lib/format";
 import type { PropertySummary } from "@/lib/api/types";
@@ -71,13 +70,27 @@ export function PropertyCard(props: PropertyCardProps) {
         <CardContent className="space-y-3 p-4">
           <PriceRow property={summary} label={label} />
           <Details property={summary} heading={cardHeadline(summary)} />
-          <div className="border-t pt-2 text-xs text-muted-foreground">
-            {formatRelative(summary.publishedAt)}
-          </div>
+          {summary.publishedAt && (
+            <div className="border-t pt-2 text-xs text-muted-foreground">{publishedLabel(summary.publishedAt)}</div>
+          )}
         </CardContent>
       </TrackedLink>
     </Card>
   );
+}
+
+const PUBLISHED_DATE = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeZone: "Asia/Kolkata" });
+
+/**
+ * "Listed 1 Dec 2026": an absolute date in India time, so the server's render
+ * and a client re-render (inside fe2's `PromotedSlot`) print the same text
+ * whatever the clock or zone. A relative "3 hours ago" differed between an
+ * ISR copy and hydration (wave-1 review W1-FE1-5).
+ */
+export function publishedLabel(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : `Listed ${PUBLISHED_DATE.format(date)}`;
 }
 
 /** Grid columns: 1 below 640 px, 2 to 1024 px, then 3 (4 on wide rails, served the 3-column size). */

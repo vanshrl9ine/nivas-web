@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PropertySummary } from "@/lib/api/types";
 
 import { TrackedLink } from "./listing/tracked-link";
-import { cardHeadline, PropertyCard } from "./property-card";
+import { cardHeadline, PropertyCard, publishedLabel } from "./property-card";
 
 const SUMMARY = {
   id: "926c77aa-7754-498b-aecb-9ae8eff2045c",
@@ -24,7 +24,10 @@ const SUMMARY = {
   publishedAt: "2026-12-01T10:00:00Z",
 } as unknown as PropertySummary & { ref: string; slug: string };
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+});
 
 describe("PropertyCard (server form)", () => {
   it("heads the card with the generated headline, never the seller's title", () => {
@@ -59,5 +62,26 @@ describe("PropertyCard (server form)", () => {
       linkOf(PropertyCard({ summary: SUMMARY, position: 0, listName: "x", ...(trackSelect === undefined ? {} : { trackSelect }) }));
     expect(card()?.props.track).toBe(true);
     expect(card(false)?.props.track).toBe(false);
+  });
+});
+
+describe("published date (wave-1 review W1-FE1-5)", () => {
+  const render = () =>
+    renderToStaticMarkup(createElement(PropertyCard, { summary: SUMMARY, position: 0, listName: "landing_results" }));
+
+  it("prints the same absolute date at render time and at hydration, whatever the clock", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-01T10:05:00Z"));
+    const atRender = render();
+    vi.setSystemTime(new Date("2026-12-09T23:59:00Z"));
+    expect(render()).toBe(atRender);
+    expect(atRender).toContain("Listed 1 Dec 2026");
+    expect(atRender).not.toMatch(/ago|minute|hour/);
+  });
+
+  it("uses India time, so a late-evening UTC date is the next Indian day", () => {
+    expect(publishedLabel("2026-12-01T20:00:00Z")).toBe("Listed 2 Dec 2026");
+    expect(publishedLabel(null)).toBe("");
+    expect(publishedLabel("not a date")).toBe("");
   });
 });

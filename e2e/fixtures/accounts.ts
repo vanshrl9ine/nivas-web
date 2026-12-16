@@ -14,7 +14,9 @@ export type AccountKey =
   | "agent"
   | "admin"
   | "phone-only"
-  | "new-owner";
+  | "new-owner"
+  /** The mock's seller whose phone is not OTP-verified (DEC-64, UAT-239). Read-only: never verify it on the shared mock. */
+  | "owner-unverified";
 
 export interface Account {
   key: AccountKey;
@@ -37,4 +39,10 @@ export const ACCOUNTS: Record<AccountKey, Account> = {
   admin: { key: "admin", email: "admin@nivas.demo", password: DEMO_PASSWORD, role: "ADMIN" },
   "phone-only": { key: "phone-only", email: null, password: DEMO_PASSWORD, role: "SEEKER" },
   "new-owner": { key: "new-owner", email: "new-owner@nivas.demo", password: DEMO_PASSWORD, role: "OWNER" },
+  "owner-unverified": {
+    key: "owner-unverified",
+    email: "owner-unverified@nivas.demo",
+    password: DEMO_PASSWORD,
+    role: "OWNER",
+  },
 };

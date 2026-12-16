@@ -68,7 +68,8 @@ it a required check. A manual run (`workflow_dispatch`) can set `strict` to fail
 | `fixtures/ui.ts` | browser helpers for journeys: sign in through the form, consent banner, organic listing links, run accounts with teardown |
 | `journeys/*.spec.ts` | journeys (QA2-D): seeker, contact, auth, owner, signed-in, billing on desktop; `mobile.spec.ts` at 390 px; `hostile-tiles.spec.ts` (W2-GATE-4/5) |
 | `placements/*.spec.ts` | promoted placements (QA2-I): labels, events, the spotlight and CLS, boosts (eligibility, move on close), the paid-plans release gate |
-| `account/*.spec.ts`, `seeker/*.spec.ts` | account settings, email links and dataLayer privacy; seeker features (QA2-J): similar homes, owner-only, empty states, unsubscribe, the mobile sticky bar and its actions, get alerts, no-results help, share, not-yet city |
+| `account/*.spec.ts`, `seeker/*.spec.ts` | account settings, email links and dataLayer privacy, profile and phone change, sign out of all devices, Web Vitals events with and without consent (QA2-K); seeker features (QA2-J): similar homes, owner-only, empty states, unsubscribe, the mobile sticky bar and its actions, get alerts, no-results help, share, not-yet city |
+| `trust/*.spec.ts`, `money/*.spec.ts` | trust and money (QA2-K): the report dialog, its keyboard use, repeat and rate limit, auto-hide; admin access, takedown and restore; private and public addresses (with an API that slips one, `seo=leak-address`); agent and project RERA; paid plans off |
 | `fixtures/layout-shift.ts` | layout shifts and CLS by Web Vitals session windows (spotlight, sticky bar) |
 | `fixtures/hostile.ts` | hostile seller free text for the privacy-gate checks: unique markers, redaction-bypass spellings, a leak finder, run listings |
 | `mock-api/` | the mock API (QA2-B, QA2-H; its own README) |

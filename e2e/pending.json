@@ -1,0 +1,3 @@
+{
+  "$comment": "Checks waiting on a ticket that has not merged (DEC-31). They run every time and report PENDING instead of failing; FIXED means delete the line. Never add a line to hide a regression."
+}

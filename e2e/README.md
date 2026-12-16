@@ -1,0 +1,80 @@
+# Website end-to-end and SEO checks
+
+Playwright (`@playwright/test` pinned to **1.63.0**, the version of the preinstalled Chromium in
+`/opt/pw-browsers`; the config sets `PLAYWRIGHT_BROWSERS_PATH` when it is unset). Never run
+`playwright install`.
+
+```sh
+npm run mock-api -- --port 9110                     # the mock API (or use the shared one on :9110)
+NEXT_PUBLIC_SITE_URL=https://nivas.example NIVAS_ENV=production \
+  NEXT_PUBLIC_API_BASE_URL=http://localhost:9110 NIVAS_INTERNAL_API_BASE_URL=http://localhost:9110 \
+  npx next build
+NIVAS_ENV=production NIVAS_INTERNAL_API_BASE_URL=http://localhost:9110 npx next start -p 3110
+
+npm run e2e                 # every project
+npm run e2e:seo             # SEO checks: raw HTTP (no redirects followed) and JavaScript off
+npm run e2e:journeys        # journeys, desktop and mobile
+npm run e2e -- --list       # what would run (no servers needed)
+npm run e2e:pending         # checks still waiting on a ticket; `-- FE1-04` for one ticket
+E2E_START_SERVERS=1 npm run e2e   # start the mock and `next start` (on an existing build) first
+```
+
+## Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `E2E_BASE_URL` | `http://localhost:3110` | the website under test |
+| `E2E_API_URL` | `http://localhost:9110` | the API the website was built with (origin only); `http://localhost:8080` for the shared stack |
+| `E2E_SITE_URL` | `https://nivas.example` | the build's `NEXT_PUBLIC_SITE_URL` (DEC-03): canonicals, sitemaps and JSON-LD must use it |
+| `E2E_NIVAS_ENV` | `production` | the `NIVAS_ENV` the website runs with. `production`: indexable pages and the production robots.txt are expected. Anything else: `Disallow: /` and `X-Robots-Tag: noindex` everywhere |
+| `E2E_STRICT` | unset | `1` (release candidate): pending checks fail like any other |
+| `E2E_PAID_PLANS` | unset | `true` when the build has `NEXT_PUBLIC_PAID_PLANS` on |
+| `E2E_WORKERS` | `2` | parallel workers (the shared stack rate-limits per IP) |
+| `E2E_GONE_REF`, `E2E_RENAMED_PATH`, `E2E_THIN_LOCALITY` | from the mock | fixture data when the API is not the mock (see `seo/manifest.ts`) |
+
+## Layout
+
+| Path | What |
+|---|---|
+| `playwright.config.ts` | projects `seo` (JavaScript off, no retries), `desktop` (1280×800), `mobile` (390×664 touch, T-14; runs tests tagged `@mobile` or `@mobile-only`) |
+| `fixtures/test.ts` | the suites' `test` and `check()`; fixtures `api`, `mock`, `scenario`, `dataLayer`, `pageErrors`, `runId` |
+| `fixtures/api.ts` | API helpers (sign-in as a fixture account, JSON calls) and the mock's controls |
+| `fixtures/datalayer.ts` | records every `gtag()` call from the first script on, for analytics assertions |
+| `fixtures/run.ts` | run id, run-tagged emails and titles, the cleanup registry the global teardown replays |
+| `pii.mjs` | the one phone/email rule for every privacy check (anchored so ids never match) |
+| `pending.json` | checks waiting on an unmerged ticket |
+| `seo/` | the SEO suite (QA2-C) |
+| `mock-api/` | the mock API (QA2-B, QA2-H; its own README) |
+
+## Writing a check
+
+```ts
+import { check, expect, test } from "../fixtures/test";
+
+test(...check("seo.canonical.listing", "UAT-104 listing pages are self-canonical", async ({ request }) => {
+  const problems: string[] = [];
+  // … one entry per offending URL …
+  expect(problems).toEqual([]);
+}));
+```
+
+- The id (`seo.canonical.listing`) is stable; the title carries the UAT id it proves.
+- Assert with plain `expect`: a check collects every offending URL into one list and asserts it is empty, so
+  one failure message names them all. No `expect.soft`.
+- A check only gets the fixtures it destructures, as with `test()`.
+
+## Pending checks (DEC-31)
+
+A check whose feature has not merged is listed in `pending.json` with the ticket it waits on. It still runs
+every time; when it fails it reports **PENDING** with its failure instead of failing the run, and the title
+says `(pending FE1-04)` and carries the `@pending` tag. When it passes it reports **FIXED**: qa2 deletes its
+line. After every run the pending reporter prints both lists and writes `.results/pending-summary.json`.
+`E2E_STRICT=1` turns pending checks into ordinary ones (release candidate). Lines are only added for
+features that have not shipped, never to hide a regression.
+
+## Test data
+
+Accounts created by a run are `e2e+<runId>-<role>@nivas.test`; listing titles start `E2E <runId>`. Whatever a
+test creates is registered with the request that removes it (`registerCleanup`), and the global teardown
+replays them; anything it cannot remove fails the run. Tests that flip mock scenarios use the `scenario`
+fixture, which clears its switches after the test.

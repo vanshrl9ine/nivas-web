@@ -51,3 +51,28 @@ export function pickCityLinks(
     : active;
   return chosen.slice(0, limit).map((city) => ({ slug: city.slug, name: city.name }));
 }
+
+/** "navi-mumbai" -> "Navi Mumbai". */
+function nameFromSlug(slug: string): string {
+  return slug
+    .split("-")
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+/**
+ * The launch cities without asking the API: `NIVAS_LAUNCH_CITIES` when set,
+ * else `TOP_CITIES`. For pages that must render with no upstream at all (the
+ * 404 is part of every route's tree, so a fetch there would make every static
+ * page revalidate on its schedule).
+ */
+export function launchCityLinks(
+  launched: readonly string[] = launchCitySlugs(),
+  limit = 8,
+): CityLink[] {
+  if (launched.length === 0) return TOP_CITIES.slice(0, limit);
+  const known = new Map(TOP_CITIES.map((city) => [city.slug, city.name]));
+  return launched
+    .slice(0, limit)
+    .map((slug) => ({ slug, name: known.get(slug) ?? nameFromSlug(slug) }));
+}

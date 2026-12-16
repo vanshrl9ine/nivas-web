@@ -4,10 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { PlaceCity } from "@/lib/api/types-seo";
 import { notFoundPathType } from "@/lib/errors/path-type";
-import { launchCitySlugs, pickCityLinks, TOP_CITIES } from "@/lib/launch-cities";
-
-const getCities = vi.fn();
-vi.mock("@/lib/server/api", () => ({ getCities: () => getCities() }));
+import { launchCityLinks, launchCitySlugs, pickCityLinks, TOP_CITIES } from "@/lib/launch-cities";
 
 function city(slug: string, name: string, active = true): PlaceCity {
   return { slug, name, state: "", latitude: 0, longitude: 0, active, pincodePrefixes: [] };
@@ -25,23 +22,20 @@ const PHONE = /(\+91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}/;
 
 async function render404(): Promise<string> {
   const { default: NotFound } = await import("./not-found");
-  return renderToStaticMarkup(await NotFound());
+  return renderToStaticMarkup(createElement(NotFound));
 }
 
 describe("not-found page", () => {
   beforeEach(() => {
-    getCities.mockReset();
     vi.unstubAllEnvs();
   });
 
   it("offers search, city links and home, with one heading", async () => {
-    getCities.mockResolvedValue({ ok: true, data: REGISTRY });
     const html = await render404();
     expect(html).toContain('action="/search"');
     expect(html).toContain('role="search"');
     expect(html).toContain('href="/city/bengaluru"');
     expect(html).toContain('href="/city/mumbai"');
-    expect(html).not.toContain('href="/city/kochi"');
     expect(html).toContain('href="/"');
     expect(html.match(/<h1/g)).toHaveLength(1);
     expect(html).not.toMatch(/<title/);
@@ -49,23 +43,23 @@ describe("not-found page", () => {
     expect(html).not.toMatch(PHONE);
   });
 
-  it("links only the launch cities when they are configured", async () => {
-    vi.stubEnv("NIVAS_LAUNCH_CITIES", "mumbai, bengaluru");
-    getCities.mockResolvedValue({ ok: true, data: REGISTRY });
+  it("links the launch cities when they are configured", async () => {
+    vi.stubEnv("NIVAS_LAUNCH_CITIES", "mumbai, navi-mumbai");
     const html = await render404();
-    expect(html.indexOf("/city/mumbai")).toBeLessThan(html.indexOf("/city/bengaluru"));
+    expect(html.indexOf("/city/mumbai")).toBeLessThan(html.indexOf("/city/navi-mumbai"));
+    expect(html).toContain(">Navi Mumbai<");
     expect(html).not.toContain("/city/chennai");
-  });
-
-  it("still renders when the places API is down", async () => {
-    getCities.mockRejectedValue(new Error("down"));
-    const html = await render404();
-    expect(html).toContain('href="/city/bengaluru"');
   });
 
   it("names itself", async () => {
     const page = await import("./not-found");
     expect(page.metadata.title).toBe("Page not found");
+  });
+});
+
+describe("launchCityLinks", () => {
+  it("falls back to the top cities", () => {
+    expect(launchCityLinks([])).toEqual(TOP_CITIES);
   });
 });
 

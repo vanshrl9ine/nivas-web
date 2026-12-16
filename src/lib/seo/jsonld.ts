@@ -3,6 +3,7 @@ import type { SeoListingDetail } from "@/lib/api/types-seo";
 import { humanise } from "@/lib/format";
 
 import { listingDescription, listingHeadline } from "./listing-text";
+import { publicCoordinates } from "./listing-location";
 import { absoluteUrl, siteUrl } from "./urls";
 
 /**
@@ -154,10 +155,6 @@ export function priceString(value: number): string {
 }
 
 /** At most 3 decimals (about 100 m); never more precise than the API sent. */
-function roundGeo(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
 function imageUrl(url: string): string | null {
   if (/^https?:\/\//i.test(url)) return url;
   return url.startsWith("/") ? absoluteUrl(url) : null;
@@ -167,9 +164,10 @@ function imageUrl(url: string): string | null {
  * The listing page's nodes: RealEstateListing, the Product/home with its Offer,
  * and, given `crumbs`, the BreadcrumbList (tech-design §4.2). `path` is the
  * canonical listing path. Only fields the page itself shows are used; the
- * seller (name, agency RERA number, phone), the street address, the seller's
- * free text and view counts are left out on purpose (T-23). The project RERA
- * id is allowed.
+ * seller (name, agency RERA number, phone), the street address (even a public
+ * one), the seller's free text and view counts are left out on purpose (T-23,
+ * F-27). The project RERA id is allowed. The pin has 3 decimals for a public
+ * address and 2 (about 1 km) for a private one.
  */
 export function listingGraph(listing: SeoListingDetail, path: string, crumbs?: BreadcrumbItem[]): JsonLdNode[] {
   const url = absoluteUrl(path);
@@ -184,6 +182,7 @@ export function listingGraph(listing: SeoListingDetail, path: string, crumbs?: B
     .filter((image): image is string => image !== null)
     .slice(0, MAX_IMAGES);
   const area = listing.carpetAreaSqft ?? listing.builtUpAreaSqft;
+  const pin = publicCoordinates(listing);
 
   const offer: JsonLdNode = {
     "@type": "Offer",
@@ -224,9 +223,7 @@ export function listingGraph(listing: SeoListingDetail, path: string, crumbs?: B
       ...(listing.pincode ? { postalCode: listing.pincode } : {}),
       addressCountry: "IN",
     },
-    ...(listing.latitude != null && listing.longitude != null
-      ? { geo: { "@type": "GeoCoordinates", latitude: roundGeo(listing.latitude), longitude: roundGeo(listing.longitude) } }
-      : {}),
+    ...(pin ? { geo: { "@type": "GeoCoordinates", latitude: pin.latitude, longitude: pin.longitude } } : {}),
     ...(listing.amenities.length > 0
       ? {
           amenityFeature: listing.amenities.map((amenity) => ({

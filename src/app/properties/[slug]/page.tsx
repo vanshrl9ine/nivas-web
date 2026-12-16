@@ -53,6 +53,7 @@ import {
   ROBOTS_INDEX,
   ROBOTS_NOINDEX_FOLLOW,
 } from "@/lib/seo/metadata";
+import { areaMapHref, publicAddressLine, publicCoordinates } from "@/lib/seo/listing-location";
 import { redactContactDetails } from "@/lib/seo/redact";
 import {
   canonicalUrl,
@@ -227,12 +228,15 @@ export default async function ListingPage({ params }: { params: Params }) {
       unoptimized: !isOptimisableImage(image.url, process.env),
     }));
 
+  // F-27: the street only when the seller made it public; the pin rounded to ~1 km otherwise.
   const place = [
-    listing.addressVisibility === "PUBLIC" ? listing.addressLine : null,
+    publicAddressLine(listing),
     listing.locality?.name,
     listing.city.name,
     listing.pincode,
   ].filter(Boolean);
+
+  const pin = publicCoordinates(listing);
 
   const description = listing.description
     ? redactContactDetails(listing.description)
@@ -276,9 +280,19 @@ export default async function ListingPage({ params }: { params: Params }) {
               {redactContactDetails(listing.title)}
             </p>
 
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
               <MapPin className="size-4 shrink-0" aria-hidden />
               <span>{place.join(", ")}</span>
+              {pin && (
+                <a
+                  href={areaMapHref(pin, listing.addressVisibility === "PUBLIC")}
+                  target="_blank"
+                  rel="nofollow noopener noreferrer"
+                  className="underline underline-offset-2 hover:text-foreground"
+                >
+                  {listing.addressVisibility === "PUBLIC" ? "View on map" : "View the area on a map"}
+                </a>
+              )}
             </p>
 
             <div className="flex flex-wrap items-baseline gap-3">

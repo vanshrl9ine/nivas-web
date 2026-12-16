@@ -142,6 +142,17 @@ describe("listingGraph", () => {
     expect(listingGraph(listing({ propertyType: "PLOT", bedrooms: null }), PATH)[1]["@type"]).toEqual(["Product", "Place"]);
   });
 
+  it("keeps a private address to locality and a 2-decimal pin (F-27, FE1-17)", () => {
+    const [, home] = listingGraph(
+      listing({ addressVisibility: "PRIVATE", addressLine: "Flat 4B, 12 Main Road", latitude: 12.93512, longitude: 77.62519 }),
+      PATH,
+    );
+    expect(home.geo).toEqual({ "@type": "GeoCoordinates", latitude: 12.94, longitude: 77.63 });
+    const text = JSON.stringify(home);
+    expect(text).not.toMatch(/Main Road|streetAddress|\d+\.\d{3,}/);
+    expect(home.address).toMatchObject({ addressLocality: "Koramangala", addressRegion: "Karnataka" });
+  });
+
   it("orders images by position and keeps at most six", () => {
     const many = Array.from({ length: 9 }, (_, i) => ({
       url: `https://media.nivas.in/x/${i}.jpg`,

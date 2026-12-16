@@ -140,6 +140,12 @@ describe("orderStateView", () => {
     expect(orderStateView(order("REFUNDED"))?.actions).toEqual([]);
   });
 
+  it("does not offer a second retry on an order replaced by a retry (DEC-92)", () => {
+    const view = orderStateView(order("CANCELLED", "retried"));
+    expect(view?.title).toBe("Replaced by a newer order");
+    expect(view?.actions).toEqual([]);
+  });
+
   it("offers no way to pay with paid plans off", () => {
     expect(orderStateView(order("FAILED"), { paidPlans: false })?.actions).toEqual([]);
     expect(orderStateView(order("PENDING"), { paidPlans: false, canPay: true })?.actions).toEqual([

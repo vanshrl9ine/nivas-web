@@ -336,6 +336,12 @@ function OrderActions({
         router.push(orderPath(created.orderId));
       }
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "order_not_retryable") {
+        // Already retried (DEC-92), or no longer retryable: the page shows why.
+        toast.error("This order can't be retried. Pay the newer order in your orders.");
+        onChanged();
+        return;
+      }
       refused(caught, "Could not start a new order");
     } finally {
       setBusy(null);

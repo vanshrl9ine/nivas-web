@@ -5,13 +5,14 @@ import { describe, expect, it } from "vitest";
 import SafetyPage, { metadata } from "@/app/safety/page";
 import { SafetyLink } from "@/components/safety-link";
 import { ROBOTS_INDEX } from "@/lib/seo/metadata";
+import { canonicalUrl } from "@/lib/seo/urls";
 
 import { SAFETY } from "./safety";
 
 describe("/safety (F-29)", () => {
   it("is indexable and self-canonical", () => {
     expect(metadata.robots).toEqual(ROBOTS_INDEX);
-    expect(metadata.alternates?.canonical).toBe("/safety");
+    expect(metadata.alternates?.canonical).toBe(canonicalUrl("/safety"));
     expect((metadata.description ?? "").length).toBeLessThanOrEqual(155);
   });
 

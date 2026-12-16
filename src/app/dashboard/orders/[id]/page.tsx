@@ -17,6 +17,9 @@ import { formatDateTime, formatPaise, formatRupees, humanise } from "@/lib/forma
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
 
+/** Packages whose placement shows on a city's home page. */
+const CITY_HOME_PACKAGES = new Set(["AUDIENCE_MAXIMIZER", "BOOST_CITY_HOME"]);
+
 /** How often an unpaid order is re-read while someone is looking at it. */
 const POLL_MS = 5_000;
 
@@ -116,6 +119,16 @@ function OrderSummary({ order }: { order: OrderResponse }) {
         {order.paidAt && <Row label="Paid" value={formatDateTime(order.paidAt)} />}
         {order.refundedAt && <Row label="Refunded" value={formatDateTime(order.refundedAt)} />}
         {order.city && <Row label="Scope" value={humanise(order.city)} />}
+        {order.status === "PAID" && order.city && CITY_HOME_PACKAGES.has(order.packageCode) && (
+          <Row
+            label="Live on"
+            value={
+              <Link href={`/city/${order.city.toLowerCase()}`} className="underline underline-offset-4">
+                the {humanise(order.city)} home page
+              </Link>
+            }
+          />
+        )}
         <Row label="Order" value={<span className="font-mono text-xs">{order.id}</span>} />
 
         {order.status === "CREATED" && (

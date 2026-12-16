@@ -10,7 +10,7 @@ import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { searchApi, shortlistApi } from "@/lib/api/endpoints";
+import { localityApi, searchApi, shortlistApi } from "@/lib/api/endpoints";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/use-async";
 
@@ -108,6 +108,8 @@ export default function HomePage() {
         </div>
       </section>
 
+      <BrowseByCity />
+
       <section className="mx-auto max-w-7xl px-4 py-12">
         <div className="mb-6 flex items-baseline justify-between">
           <h2 className="text-xl font-semibold">Recently listed</h2>
@@ -196,6 +198,24 @@ function RecentlyViewed() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {data.slice(0, 8).map((listing) => (
           <ListingCardTile key={listing.id} listing={listing} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** Each city has its own home page, which is where city placements are shown. */
+function BrowseByCity() {
+  const { data: cities } = useAsync(() => localityApi.cities(), []);
+  if (!cities?.length) return null;
+  return (
+    <section className="mx-auto max-w-7xl px-4 pt-12">
+      <h2 className="mb-4 text-xl font-semibold">Browse by city</h2>
+      <div className="flex flex-wrap gap-2">
+        {cities.map((name) => (
+          <Button key={name} asChild variant="outline" size="sm">
+            <Link href={`/city/${name.toLowerCase()}`}>{name}</Link>
+          </Button>
         ))}
       </div>
     </section>

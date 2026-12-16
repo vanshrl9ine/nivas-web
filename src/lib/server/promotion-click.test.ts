@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ALERT_UTM, redirectResponse, resolveClick, targetFor } from "./promotion-click";
+import { ALERT_UTM, clientIpFrom, redirectResponse, resolveClick, targetFor } from "./promotion-click";
 
 const fetchMock = vi.fn<typeof fetch>();
 const json = (status: number, body: unknown) =>
@@ -73,3 +73,27 @@ describe("/r/[token] (FE1-12)", () => {
     expect(redirectResponse("//evil.example").headers.get("Location")).toBe("/");
   });
 });
+
+describe("visitor address on the click (DEC-88, W2-QA1-BE1-2)", () => {
+  it("sends the first X-Forwarded-For entry as X-Nivas-Client-Ip, with the edge key", async () => {
+    fetchMock.mockResolvedValue(json(200, { state: "GONE", citySlug: "pune" }));
+    await resolveClick({ ...click("v1.abc"), clientIp: clientIpFrom("203.0.113.7, 10.0.0.2") }, quiet);
+    expect(fetchMock.mock.calls[0][1]?.headers).toMatchObject({ "X-Nivas-Edge-Key": "edge-key", "X-Nivas-Client-Ip": "203.0.113.7" });
+  });
+
+  it("takes only plain IPv4 or IPv6 literals", () => {
+    expect(clientIpFrom("2001:db8::1")).toBe("2001:db8::1");
+    expect(clientIpFrom(" 198.51.100.4 ")).toBe("198.51.100.4");
+    for (const bad of [null, "", "unknown", "203.0.113.7:443", "evil.example", "203.0.113.7\r\nX-Evil: 1", "1.2.3.4.5"]) {
+      expect(clientIpFrom(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it("sends no address header when there is none or it is not an address", async () => {
+    fetchMock.mockResolvedValue(json(200, { state: "GONE", citySlug: "pune" }));
+    await resolveClick(click("v1.abc"), quiet);
+    await resolveClick({ ...click("v1.abc"), clientIp: "not-an-ip" }, quiet);
+    for (const call of fetchMock.mock.calls) expect(call[1]?.headers).not.toHaveProperty("X-Nivas-Client-Ip");
+  });
+});
+

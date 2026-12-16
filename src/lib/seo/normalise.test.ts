@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ListingResolve } from "@/lib/api/types-seo";
 
 import { decide, normalisePath, withoutFirstPage, type Resolver } from "./normalise";
+import { listingPageRedirect, parseListingSegment } from "./urls";
 
 const LIVE: ListingResolve = {
   state: "LIVE",
@@ -171,5 +172,72 @@ describe("first page of a landing (FE1-06)", () => {
     });
     expect(await decide(get("/rent/flats-in-pune", "?page=2"), none)).toEqual({ kind: "next" });
     expect(await decide(get("/search", "?page=1"), none)).toEqual({ kind: "next" });
+  });
+});
+
+describe("slug changes with two caches (wave-1 review W1-FE1-2)", () => {
+  const OLD = { ...LIVE, slug: "2-bhk-independent-house-for-sale-in-koramangala-bengaluru" } as ListingResolve;
+  const NEW = LIVE;
+  const pathOf = (listing: ListingResolve) => `/properties/${listing.slug}-${listing.ref}`;
+
+  /** The proxy's resolver: `cached` until asked for a fresh answer, which is `current`. */
+  function twoAnswers(cached: ListingResolve, current: ListingResolve | null) {
+    return vi.fn<Resolver>(async (_key, options) => (options?.fresh ? current : cached));
+  }
+
+  /**
+   * Follows one browser's redirects through proxy and page: the proxy decides,
+   * then the page (holding `pageData`) either renders or 308s. Returns the
+   * paths visited, ending at the one that rendered.
+   */
+  async function follow(start: string, resolve: Resolver, pageData: ListingResolve): Promise<string[]> {
+    const seen = [start];
+    let path = start;
+    for (let hop = 0; hop < 6; hop++) {
+      const decision = await decide(get(path), resolve);
+      if (decision.kind === "redirect") {
+        path = decision.pathname;
+      } else {
+        const segment = parseListingSegment(path.split("/")[2])!;
+        const next = listingPageRedirect(segment, pageData);
+        if (!next) return seen;
+        path = next;
+      }
+      if (seen.includes(path)) throw new Error(`redirect cycle: ${[...seen, path].join(" -> ")}`);
+      seen.push(path);
+    }
+    throw new Error(`no answer after 6 hops: ${seen.join(" -> ")}`);
+  }
+
+  it("never bounces between a stale proxy answer and a fresh page", async () => {
+    // Proxy cache still on the old slug, the page already on the new one.
+    expect(await follow(pathOf(NEW), twoAnswers(OLD, NEW), NEW)).toEqual([pathOf(NEW)]);
+    // The old URL renders (canonical to the new one) until the proxy's entry expires.
+    expect(await follow(pathOf(OLD), twoAnswers(OLD, NEW), NEW)).toEqual([pathOf(OLD)]);
+  });
+
+  it("never bounces between a fresh proxy answer and a stale page", async () => {
+    // Proxy on the new slug, the page's data cache still on the old one.
+    expect(await follow(pathOf(OLD), twoAnswers(NEW, NEW), OLD)).toEqual([pathOf(OLD), pathOf(NEW)]);
+    expect(await follow(pathOf(NEW), twoAnswers(NEW, NEW), OLD)).toEqual([pathOf(NEW)]);
+  });
+
+  it("redirects a wrong slug only on a fresh answer, and lets the page answer when that fails", async () => {
+    const resolve = twoAnswers(OLD, null);
+    expect(await decide(get(pathOf(NEW)), resolve)).toEqual({ kind: "next" });
+    expect(resolve).toHaveBeenLastCalledWith({ ref: "k7m2x9qa" }, { fresh: true });
+    const confirmed = twoAnswers(OLD, OLD);
+    expect(await decide(get(pathOf(NEW)), confirmed)).toMatchObject({ kind: "redirect", pathname: pathOf(OLD) });
+  });
+
+  it("asks for nothing fresh when the cached answer matches", async () => {
+    const resolve = twoAnswers(NEW, NEW);
+    await decide(get(pathOf(NEW)), resolve);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it("still sends a bare ref to the full URL from the page", () => {
+    expect(listingPageRedirect({ kind: "bare-ref", ref: "k7m2x9qa" }, NEW)).toBe(pathOf(NEW));
+    expect(listingPageRedirect({ kind: "slugged", slug: OLD.slug, ref: "k7m2x9qa" }, NEW)).toBeNull();
   });
 });

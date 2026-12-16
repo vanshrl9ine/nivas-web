@@ -59,6 +59,7 @@ import {
   canonicalUrl,
   cityPath,
   landingPath,
+  listingPageRedirect,
   listingPath,
   localityPath,
   parseListingSegment,
@@ -83,7 +84,7 @@ export function generateStaticParams(): { slug: string }[] {
 
 type Params = Promise<{ slug: string }>;
 
-/** The ACTIVE listing a segment names; 404 otherwise, 308 to the canonical slug. */
+/** The ACTIVE listing a segment names; 404 otherwise, 308 for a bare ref. */
 async function loadListing(segment: string): Promise<SeoListingDetail> {
   const parsed = parseListingSegment(segment);
   if (!parsed) notFound();
@@ -108,8 +109,9 @@ async function loadListing(segment: string): Promise<SeoListingDetail> {
   // 410 is the proxy's answer; a page can only fall back to 404 (tech-design §1.4).
   if (!result.ok || result.data.status !== "ACTIVE") notFound();
   const listing = result.data;
-  if (segment !== `${listing.slug}-${listing.ref}`)
-    permanentRedirect(listingPath(listing));
+  // A wrong slug renders with the canonical URL; only the proxy redirects it (W1-FE1-2).
+  const redirectTo = listingPageRedirect(parsed, listing);
+  if (redirectTo) permanentRedirect(redirectTo);
   return listing;
 }
 

@@ -106,6 +106,8 @@ export function goneInfoFrom(resolved: Extract<ListingResolve, { state: "GONE" }
 
 export interface ResolveOptions {
   requestId?: string;
+  /** Skip the cached answer (W1-FE1-2: before a slug-mismatch 301); the fresh answer is cached. */
+  fresh?: boolean;
   cache?: ResolveCache;
   timeoutMs?: number;
   /** Logs one line per failure: request id and reason only. */
@@ -165,10 +167,12 @@ export async function resolveListing(key: ResolveKey, options: ResolveOptions = 
 
   const cache = options.cache ?? sharedCache;
   const k = cacheKey(key);
-  const hit = cache.get(k);
+  const hit = options.fresh ? undefined : cache.get(k);
   if (hit) return hit;
 
-  const pending = inFlight.get(k);
+  // A fresh lookup may share only another fresh lookup's request.
+  const flight = options.fresh ? `fresh:${k}` : k;
+  const pending = inFlight.get(flight);
   if (pending) return pending;
 
   const request = fetchResolve(key, options)
@@ -180,7 +184,7 @@ export async function resolveListing(key: ResolveKey, options: ResolveOptions = 
       }
       return outcome;
     })
-    .finally(() => inFlight.delete(k));
-  inFlight.set(k, request);
+    .finally(() => inFlight.delete(flight));
+  inFlight.set(flight, request);
   return request;
 }

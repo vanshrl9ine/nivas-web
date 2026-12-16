@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
   try {
     const decision = await decide(
       { method: request.method, pathname: request.nextUrl.pathname, search: request.nextUrl.search },
-      (key) => resolveListing(key, { requestId }),
+      (key, options) => resolveListing(key, { requestId, fresh: options?.fresh }),
     );
     switch (decision.kind) {
       case "redirect": {

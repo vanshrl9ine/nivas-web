@@ -126,3 +126,20 @@ describe("resolveListing", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("resolveListing fresh (W1-FE1-2)", () => {
+  it("skips the cached answer and caches the fresh one", async () => {
+    const cache = new ResolveCache();
+    const renamed = { ...LIVE, slug: "4-bhk-independent-house-for-sale-in-koramangala-bengaluru" };
+    fetchMock.mockResolvedValueOnce(json(200, LIVE)).mockResolvedValueOnce(json(200, renamed));
+    expect(await resolveListing({ ref: "k7m2x9qa" }, { cache, warn })).toMatchObject({ slug: LIVE.slug });
+    expect(await resolveListing({ ref: "k7m2x9qa" }, { cache, warn })).toMatchObject({ slug: LIVE.slug });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(await resolveListing({ ref: "k7m2x9qa" }, { cache, warn, fresh: true })).toMatchObject({
+      slug: renamed.slug,
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(await resolveListing({ ref: "k7m2x9qa" }, { cache, warn })).toMatchObject({ slug: renamed.slug });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});

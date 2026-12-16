@@ -11,7 +11,11 @@ import { listingPath, parseListingSegment } from "./urls";
  *    `/properties` paths, are fixed in the same 301 (query kept).
  * 2. `/properties/{segment}`: a legacy UUID, a bare ref (email links, DEC-16) or
  *    a slug that isn't the current one is resolved; LIVE → 301 to
- *    `/properties/{slug}-{ref}` (query kept), GONE → 410.
+ *    `/properties/{slug}-{ref}` (query kept), GONE → 410. A wrong slug is
+ *    redirected only on a fresh (uncached) answer, so a cached answer from
+ *    before a slug-changing edit can never send a visitor back to the old
+ *    slug (wave-1 review W1-FE1-2); the page itself never redirects a slugged
+ *    URL, so the two caches can't bounce a request between them.
  * 3. Everything else, and every resolver failure, goes on to the page, which
  *    decides between 200 and 404. The proxy never produces a 5xx.
  *
@@ -34,7 +38,8 @@ export interface ProxyInput {
   search: string;
 }
 
-export type Resolver = (key: ResolveKey) => Promise<ResolveOutcome | null>;
+/** `fresh`: skip the cache (the answer still refreshes it). */
+export type Resolver = (key: ResolveKey, options?: { fresh?: boolean }) => Promise<ResolveOutcome | null>;
 
 /** Lower case where the section says so, no trailing slash, one leading slash. */
 export function normalisePath(pathname: string): string {
@@ -71,7 +76,12 @@ export async function decide(input: ProxyInput, resolve: Resolver): Promise<Prox
   if (parts.length === 3 && parts[1] === "properties" && parts[2]) {
     const segment = parseListingSegment(parts[2]);
     if (segment) {
-      const outcome = await resolve(segment.kind === "legacy-id" ? { id: segment.id } : { ref: segment.ref });
+      const key = segment.kind === "legacy-id" ? { id: segment.id } : { ref: segment.ref };
+      let outcome = await resolve(key);
+      if (segment.kind === "slugged" && outcome?.state === "LIVE" && listingPath(outcome) !== target) {
+        // The slug looks stale: confirm before redirecting. A failed check lets the page answer.
+        outcome = await resolve(key, { fresh: true });
+      }
       if (outcome?.state === "GONE") return { kind: "gone", info: goneInfoFrom(outcome) };
       if (outcome?.state === "LIVE") target = listingPath(outcome);
     }

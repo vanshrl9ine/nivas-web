@@ -62,6 +62,17 @@ export function parseListingSegment(segment: string): ListingSegment | null {
   return isRef(ref) ? { kind: "slugged", slug, ref } : null;
 }
 
+/**
+ * Where a listing page sends a segment it has loaded, or null to render it
+ * (wave-1 review W1-FE1-2). A bare ref goes to the full URL. A slugged URL is
+ * rendered whatever its slug, with the canonical from the listing: the proxy
+ * alone redirects a wrong slug, on a fresh answer, so a page whose cached
+ * listing is older or newer than the proxy's can't send the request back.
+ */
+export function listingPageRedirect(segment: ListingSegment, listing: ListingPathInput): string | null {
+  return segment.kind === "bare-ref" ? listingPath(listing) : null;
+}
+
 // -- paths ----------------------------------------------------------------------
 
 /** The fields a listing path needs; any card summary, SEO detail or sitemap item fits. */

@@ -1,5 +1,6 @@
 import type { GoneInfo } from "@/lib/api/types-seo";
 
+import type { PlaceKey, PlaceOutcome } from "./place-resolve";
 import { goneInfoFrom, type ResolveKey, type ResolveOutcome } from "./resolve-cache";
 import { listingPath, parseListingSegment } from "./urls";
 
@@ -16,7 +17,12 @@ import { listingPath, parseListingSegment } from "./urls";
  *    before a slug-changing edit can never send a visitor back to the old
  *    slug (wave-1 review W1-FE1-2); the page itself never redirects a slugged
  *    URL, so the two caches can't bounce a request between them.
- * 3. Everything else, and every resolver failure, goes on to the page, which
+ * 3. `/city/{city}` and `/city/{city}/{locality}`: a city alias or a renamed
+ *    locality is resolved and 308s to the hub's current path (query kept), in
+ *    the same hop as any case or slash fix (W2-QA2-FE1-5: a redirect thrown by
+ *    the ISR hub page itself goes out with two Location headers on a cache
+ *    miss, so the page's own redirect is only the fallback).
+ * 4. Everything else, and every resolver failure, goes on to the page, which
  *    decides between 200 and 404. The proxy never produces a 5xx.
  *
  * Only GET and HEAD are redirected; any other method passes through untouched.
@@ -27,7 +33,7 @@ export const LOWER_CASE_SECTIONS: ReadonlySet<string> = new Set(["properties", "
 
 export type ProxyDecision =
   | { kind: "next" }
-  | { kind: "redirect"; status: 301; pathname: string; search: string }
+  | { kind: "redirect"; status: 301 | 308; pathname: string; search: string }
   | { kind: "gone"; info: GoneInfo };
 
 export interface ProxyInput {
@@ -40,6 +46,9 @@ export interface ProxyInput {
 
 /** `fresh`: skip the cache (the answer still refreshes it). */
 export type Resolver = (key: ResolveKey, options?: { fresh?: boolean }) => Promise<ResolveOutcome | null>;
+
+/** A hub's current path (FOUND), NOT_FOUND, or null when the lookup failed. */
+export type PlaceResolver = (key: PlaceKey) => Promise<PlaceOutcome | null>;
 
 /** Lower case where the section says so, no trailing slash, one leading slash. */
 export function normalisePath(pathname: string): string {
@@ -66,7 +75,13 @@ export function withoutFirstPage(search: string): string {
   return rest ? `?${rest}` : "";
 }
 
-export async function decide(input: ProxyInput, resolve: Resolver): Promise<ProxyDecision> {
+/** `/city/{city}` or `/city/{city}/{locality}`, not a file route such as the share image. */
+function isHubPath(parts: string[]): boolean {
+  if (parts[1] !== "city" || (parts.length !== 3 && parts.length !== 4)) return false;
+  return parts.slice(2).every((part) => part !== "" && !/^(?:opengraph|twitter)-image/.test(part));
+}
+
+export async function decide(input: ProxyInput, resolve: Resolver, resolvePlace?: PlaceResolver): Promise<ProxyDecision> {
   const method = input.method.toUpperCase();
   if (method !== "GET" && method !== "HEAD") return { kind: "next" };
 
@@ -87,9 +102,19 @@ export async function decide(input: ProxyInput, resolve: Resolver): Promise<Prox
     }
   }
 
+  let placeMoved = false;
+  if (resolvePlace && isHubPath(parts)) {
+    const key: PlaceKey = parts.length === 3 ? { citySlug: parts[2] } : { citySlug: parts[2], localityUrlSlug: parts[3] };
+    const outcome = await resolvePlace(key);
+    if (outcome?.state === "FOUND" && outcome.path !== target) {
+      target = outcome.path;
+      placeMoved = true;
+    }
+  }
+
   const search = parts.length === 3 && PAGED_SECTIONS.has(parts[1]) ? withoutFirstPage(input.search) : input.search;
 
   return target === input.pathname && search === input.search
     ? { kind: "next" }
-    : { kind: "redirect", status: 301, pathname: target, search };
+    : { kind: "redirect", status: placeMoved ? 308 : 301, pathname: target, search };
 }

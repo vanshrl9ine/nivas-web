@@ -22,17 +22,23 @@ export const MAX_ENTRIES = 10_000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-interface Entry {
-  value: ResolveOutcome;
+interface Entry<T> {
+  value: T;
   expiresAt: number;
 }
 
-/** A small LRU with a per-entry expiry; a Map keeps insertion order. */
-export class ResolveCache {
-  private readonly entries = new Map<string, Entry>();
+/** Listing answers: LIVE for 60 s, GONE and NOT_FOUND for 300 s. */
+const listingTtl = (value: { state: string }) => (value.state === "LIVE" ? LIVE_TTL_MS : GONE_TTL_MS);
+
+/**
+ * A small LRU with a per-entry expiry; a Map keeps insertion order. Holds
+ * listing answers by default; the place resolver keeps its own (`ttl`).
+ */
+export class ResolveCache<T extends { state: string } = ResolveOutcome> {
+  private readonly entries = new Map<string, Entry<T>>();
 
   constructor(
-    private readonly options: { maxEntries?: number; now?: () => number } = {},
+    private readonly options: { maxEntries?: number; now?: () => number; ttl?: (value: T) => number } = {},
   ) {}
 
   private now(): number {
@@ -43,7 +49,7 @@ export class ResolveCache {
     return this.entries.size;
   }
 
-  get(key: string): ResolveOutcome | undefined {
+  get(key: string): T | undefined {
     const entry = this.entries.get(key);
     if (!entry) return undefined;
     if (entry.expiresAt <= this.now()) {
@@ -56,8 +62,8 @@ export class ResolveCache {
     return entry.value;
   }
 
-  set(key: string, value: ResolveOutcome): void {
-    const ttl = value.state === "LIVE" ? LIVE_TTL_MS : GONE_TTL_MS;
+  set(key: string, value: T): void {
+    const ttl = (this.options.ttl ?? listingTtl)(value);
     this.entries.delete(key);
     this.entries.set(key, { value, expiresAt: this.now() + ttl });
     const max = this.options.maxEntries ?? MAX_ENTRIES;

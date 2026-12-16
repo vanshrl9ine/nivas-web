@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   // included); pages render any other host `unoptimized` (tech-design §7.6).
   // Inlined into both bundles so server and browser agree on which images
   // next/image may optimise (src/lib/seo/images.ts). Host names, not secrets.
+  // `remotePatterns` below is read again by `next start`: set the variable to
+  // the same value at build and at run time.
   env: { NIVAS_IMAGE_HOSTS: process.env.NIVAS_IMAGE_HOSTS ?? "" },
   images: {
     remotePatterns: remotePatternsFor(process.env),

@@ -53,9 +53,10 @@ export function isOptimisableImage(src: string, env: Env): boolean {
 
 /**
  * The image hosts as built into this bundle. `next.config.ts` inlines
- * `NIVAS_IMAGE_HOSTS` (it is fixed at build anyway, like `remotePatterns`), so
- * a component rendered on the server and hydrated in the browser decides
- * `unoptimized` the same way in both places.
+ * `NIVAS_IMAGE_HOSTS`, so a component rendered on the server and hydrated in
+ * the browser decides `unoptimized` the same way in both places. `next start`
+ * evaluates next.config.ts again for `images.remotePatterns`, so the variable
+ * must hold the same value at build and at run time (.env.example).
  */
 export function bundledImageEnv(): Env {
   return { NIVAS_IMAGE_HOSTS: process.env.NIVAS_IMAGE_HOSTS };

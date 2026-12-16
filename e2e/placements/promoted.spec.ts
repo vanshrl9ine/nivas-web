@@ -221,3 +221,39 @@ test(...check("placement.similar-rail", "UAT-159, UAT-160 the similar-homes rail
   if (served === null) problems.push("GET /properties/{id}/similar failed");
   expect(problems).toEqual([]);
 }));
+
+test(...check("placement.no-seller-title", "DEC-52(b), DEC-58(a) promoted cards carry no seller title: not in the page or its RSC payload, and no item_name in the promotion events", async ({ page, api, dataLayer }) => {
+  const problems: string[] = [];
+  for (const path of [`/search?${QUERY}`, "/city/bengaluru"]) {
+    await page.goto(path);
+    await dismissConsent(page);
+    await expect.poll(async () => (await promotedCards(page)).length, { message: `${path}: promoted cards` }).toBeGreaterThan(0);
+    await dataLayer.waitFor("view_promotion");
+    const html = await page.content();
+    const events = JSON.stringify(await dataLayer.events());
+    for (const card of await promotedCards(page)) {
+      if (!card.ref) continue;
+      const { title } = await api.get<{ title: string }>(`/properties/${card.ref}`);
+      if (html.includes(title)) problems.push(`${path}: the seller's title "${title}" (${card.ref}) is in the page or its RSC payload`);
+      if (events.includes(title)) problems.push(`${path}: the seller's title "${title}" (${card.ref}) is in a GA event`);
+    }
+    for (const event of [...(await dataLayer.events("view_promotion")), ...(await dataLayer.events("select_promotion"))]) {
+      const items = (event.params.items as Array<Record<string, unknown>> | undefined) ?? [];
+      if ("item_name" in event.params || items.some((item) => "item_name" in item)) problems.push(`${path}: ${event.name} carries item_name`);
+    }
+  }
+  expect(problems).toEqual([]);
+}));
+
+test(...check("placement.select-promotion-only", "PL-8 a click on a promoted card records select_promotion and no select_item", async ({ page, dataLayer }) => {
+  await openSearch(page, QUERY);
+  await expect.poll(async () => (await promotedCards(page)).length).toBeGreaterThan(0);
+  await dataLayer.waitFor("view_promotion");
+  const first = (await promotedCards(page))[0];
+  expect(first.href, "the promoted card links to its listing").toBeTruthy();
+  await page.locator(`main a[href="${first.href}"]`).first().click();
+  await dataLayer.waitFor("select_promotion");
+  await page.waitForTimeout(500);
+  const items = await dataLayer.events("select_item");
+  expect(items.map((e) => e.params), "select_item sent for a promoted card").toEqual([]);
+}));

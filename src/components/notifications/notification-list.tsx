@@ -36,6 +36,7 @@ export function NotificationList({
     try {
       await notificationApi.markRead(item.id);
       onChanged();
+      announceNotificationsChanged();
     } catch (caught) {
       toastApiError(caught, "Could not mark that read");
     }
@@ -118,12 +119,23 @@ export function NotificationList({
   );
 }
 
+/**
+ * Tells every NotificationBell that read state changed somewhere else (the
+ * /notifications page), so the badge does not wait for its next poll.
+ */
+export const NOTIFICATIONS_CHANGED = "nivas:notifications-changed";
+
+export function announceNotificationsChanged() {
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+}
+
 /** Shared by the popover and the page header. */
 export async function markAllNotificationsRead(onChanged: () => void) {
   try {
     const { updated } = await notificationApi.markAllRead();
     if (updated > 0) toast.success(`Marked ${updated} as read`);
     onChanged();
+    announceNotificationsChanged();
   } catch (caught) {
     toastApiError(caught, "Could not mark them read");
   }

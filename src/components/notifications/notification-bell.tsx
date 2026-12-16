@@ -6,6 +6,7 @@ import { Bell } from "lucide-react";
 
 import {
   markAllNotificationsRead,
+  NOTIFICATIONS_CHANGED,
   NotificationList,
 } from "@/components/notifications/notification-list";
 import { Button } from "@/components/ui/button";
@@ -33,9 +34,11 @@ export function NotificationBell() {
   useEffect(() => {
     const interval = window.setInterval(bump, POLL_MS);
     window.addEventListener("focus", bump);
+    window.addEventListener(NOTIFICATIONS_CHANGED, bump);
     return () => {
       window.clearInterval(interval);
       window.removeEventListener("focus", bump);
+      window.removeEventListener(NOTIFICATIONS_CHANGED, bump);
     };
   }, [bump]);
 

@@ -30,8 +30,17 @@ async function hide(page: Page): Promise<void> {
 async function vitalsOf(page: Page, dataLayer: DataLayer, path: string): Promise<GaEvent[]> {
   await page.goto(path);
   await page.locator("main").first().waitFor();
-  await page.waitForLoadState("load");
-  // An interaction, so INP has something to measure and LCP stops listening.
+  // After hydration, so the Web Vitals observers are listening before the interaction.
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+  // An interaction, so INP has something to measure and LCP stops listening. web-vitals ignores interactions
+  // under 40 ms, so the click is made to take about 150 ms, as a slow handler would.
+  await page.evaluate(() => {
+    document.addEventListener("pointerdown", () => {
+      const start = performance.now();
+      while (performance.now() - start < 150) { /* a slow handler */ }
+    }, { once: true, capture: true });
+  });
   await page.locator("main h1, main h2").first().click({ trial: false }).catch(() => undefined);
   await page.keyboard.press("Tab");
   await page.waitForTimeout(500);

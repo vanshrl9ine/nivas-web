@@ -143,3 +143,42 @@ describe("titles in island props (wave-1 review W1-FE1-1)", () => {
     expect(cardSummaryProps(SUMMARY)).toMatchObject({ ref: "b1r2k0a1", price: 42000, coverImageUrl: "https://img/1.jpg" });
   });
 });
+
+describe("seller props (wave-2 gate W2-GATE-1)", () => {
+  const seller = (over: Partial<SeoListingDetail["seller"]>) => sellerProps({ ...DETAIL.seller, ...over });
+
+  it("replaces a name carrying contact details with Owner or Agent", () => {
+    for (const displayName of ["9876543210", "a@b.com", "98765 43210 S.", "priya (at) gmail (dot) com", "\u096f\u096e\u096d\u096c\u096b\u096a\u096b\u096a\u096d\u0966"]) {
+      expect(seller({ displayName, type: "OWNER" }).displayName, displayName).toBe("Owner");
+      expect(seller({ displayName, type: "AGENT" }).displayName, displayName).toBe("Agent");
+    }
+    expect(seller({ displayName: "", type: "OWNER" }).displayName).toBe("Owner");
+    expect(seller({ displayName: "Priya S." }).displayName).toBe("Priya S.");
+  });
+
+  it("drops an agency name or agent RERA number that is not one", () => {
+    const agent = seller({
+      type: "AGENT",
+      agencyName: "Homes call 98765-43210",
+      reraNumber: "ring 9876543210",
+      reraState: "Karnataka",
+    });
+    expect(agent.agencyName).toBeNull();
+    expect(agent.reraNumber).toBeNull();
+    const good = seller({ type: "AGENT", agencyName: "Sharma Realty", reraNumber: "PRM/KA/RERA/1251/446/AG/180601/001234" });
+    expect(good).toMatchObject({ agencyName: "Sharma Realty", reraNumber: "PRM/KA/RERA/1251/446/AG/180601/001234" });
+  });
+
+  it("serialises no contact details for a hostile seller", () => {
+    const props = seller({
+      displayName: "priya@gmail.com",
+      type: "AGENT",
+      agencyName: "x@y.in Realty",
+      reraNumber: "98765 43210",
+      reraState: "9876543210",
+    });
+    const text = JSON.stringify(props);
+    expect(text).not.toMatch(PHONE_RUN);
+    expect(text).not.toMatch(/@|gmail/);
+  });
+});

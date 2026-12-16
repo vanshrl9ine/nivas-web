@@ -1,4 +1,5 @@
 import { apiFetch, apiFetchBlob, toQueryString } from "./client";
+import { seg } from "./path";
 import type {
   BillingDetails,
   ChangePasswordRequest,
@@ -217,9 +218,9 @@ export const propertyApi = {
   // without the token, a signed-in buyer's trail would stay empty. A dead
   // session must not hide a public page, though, so it falls back to none.
   get: (id: string) =>
-    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`, { optionalAuth: true }),
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${seg(id)}`, { optionalAuth: true }),
 
-  getForOwner: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/manage`),
+  getForOwner: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${seg(id)}/manage`),
 
   // An explicit, total order: without one the backend's pages overlap (its
   // query has no ORDER BY), so paging showed some listings twice and others
@@ -238,35 +239,35 @@ export const propertyApi = {
     apiFetch<PropertyDetailResponse>("/api/v1/properties", { method: "POST", body }),
 
   update: (id: string, body: UpsertPropertyRequest) =>
-    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`, { method: "PUT", body }),
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${seg(id)}`, { method: "PUT", body }),
 
   /** `reason` matters only when closing (SOLD, RENTED, ARCHIVED). */
   changeStatus: (id: string, status: PropertyStatus, reason?: string | null) =>
-    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/status`, {
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${seg(id)}/status`, {
       method: "PATCH",
       body: { status, reason: reason ?? null } satisfies StatusChangeRequest,
     }),
 
   /** "Still available": extends the expiry. Refused within 24h of the last one. */
   refresh: (id: string) =>
-    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/refresh`, { method: "POST" }),
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${seg(id)}/refresh`, { method: "POST" }),
 
   /** Brings an EXPIRED listing back live with everything intact. */
   repost: (id: string) =>
-    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/repost`, { method: "POST" }),
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${seg(id)}/repost`, { method: "POST" }),
 
-  quality: (id: string) => apiFetch<ListingQuality>(`/api/v1/properties/${id}/quality`),
+  quality: (id: string) => apiFetch<ListingQuality>(`/api/v1/properties/${seg(id)}/quality`),
 
   // The reason travels as a query parameter on DELETE, not in a body.
   archive: (id: string, reason?: string | null) =>
-    apiFetch<void>(`/api/v1/properties/${id}?${toQueryString({ reason })}`, { method: "DELETE" }),
+    apiFetch<void>(`/api/v1/properties/${seg(id)}?${toQueryString({ reason })}`, { method: "DELETE" }),
 
   /**
    * Reports a listing (F-24). Anyone may report; signed in, the report counts
    * toward hiding it (DEC-15). `409 already_reported`, `429 rate_limited`.
    */
   report: (id: string, body: ReportListingRequest) =>
-    apiFetch<void>(`/api/v1/properties/${id}/reports`, {
+    apiFetch<void>(`/api/v1/properties/${seg(id)}/reports`, {
       method: "POST",
       body,
       optionalAuth: true,
@@ -279,14 +280,14 @@ export const contactApi = {
    * card can offer "Manage" instead of contact buttons. `401` anonymous.
    */
   viewer: (propertyId: string) =>
-    apiFetch<ViewerResponse>(`/api/v1/properties/${propertyId}/viewer`),
+    apiFetch<ViewerResponse>(`/api/v1/properties/${seg(propertyId)}/viewer`),
 
   /**
    * The seller's number, for a signed-in user with a verified phone (DEC-01).
    * Recorded as a lead. Never log or track the response.
    */
   reveal: (propertyId: string, body: ContactRevealRequest = {}) =>
-    apiFetch<ContactRevealResponse>(`/api/v1/properties/${propertyId}/contact-reveal`, {
+    apiFetch<ContactRevealResponse>(`/api/v1/properties/${seg(propertyId)}/contact-reveal`, {
       method: "POST",
       body,
     }),
@@ -295,7 +296,7 @@ export const contactApi = {
 export const homeApi = {
   /** A city's home page: its takeover when one is sold, otherwise promoted and organic rails. */
   city: (city: string) =>
-    apiFetch<HomePageResponse>(`/api/v1/home/${encodeURIComponent(city.toLowerCase())}`, {
+    apiFetch<HomePageResponse>(`/api/v1/home/${seg(city.toLowerCase())}`, {
       anonymous: true,
     }),
 };
@@ -328,7 +329,7 @@ export const leadApi = {
    * it and the backend returns the original lead.
    */
   create: (propertyId: string, body: CreateLeadRequest, idempotencyKey: string) =>
-    apiFetch<LeadAcceptedResponse>(`/api/v1/properties/${propertyId}/leads`, {
+    apiFetch<LeadAcceptedResponse>(`/api/v1/properties/${seg(propertyId)}/leads`, {
       method: "POST",
       body,
       headers: { "Idempotency-Key": idempotencyKey },
@@ -341,21 +342,21 @@ export const leadApi = {
 
   forProperty: (propertyId: string, page = 0, size = 20) =>
     apiFetch<PageResponse<LeadResponse>>(
-      `/api/v1/properties/${propertyId}/leads?${toQueryString({ page, size })}`,
+      `/api/v1/properties/${seg(propertyId)}/leads?${toQueryString({ page, size })}`,
     ),
 
   updateStatus: (leadId: string, status: LeadStatus) =>
-    apiFetch<LeadResponse>(`/api/v1/leads/${leadId}`, { method: "PATCH", body: { status } }),
+    apiFetch<LeadResponse>(`/api/v1/leads/${seg(leadId)}`, { method: "PATCH", body: { status } }),
 
   /** Newest first. */
-  notes: (leadId: string) => apiFetch<LeadNote[]>(`/api/v1/leads/${leadId}/notes`),
+  notes: (leadId: string) => apiFetch<LeadNote[]>(`/api/v1/leads/${seg(leadId)}/notes`),
 
   addNote: (leadId: string, body: string) =>
-    apiFetch<LeadNote>(`/api/v1/leads/${leadId}/notes`, { method: "POST", body: { body } }),
+    apiFetch<LeadNote>(`/api/v1/leads/${seg(leadId)}/notes`, { method: "POST", body: { body } }),
 
   /** `null` clears the reminder. */
   setFollowUp: (leadId: string, followUpAt: string | null) =>
-    apiFetch<LeadResponse>(`/api/v1/leads/${leadId}/follow-up`, {
+    apiFetch<LeadResponse>(`/api/v1/leads/${seg(leadId)}/follow-up`, {
       method: "PUT",
       body: { followUpAt },
     }),
@@ -373,7 +374,7 @@ export const leadApi = {
    * (F-28). `503 sms_unavailable`, `429 rate_limited`.
    */
   requestOtp: (propertyId: string, phone: string) =>
-    apiFetch<LeadOtpResponse>(`/api/v1/properties/${propertyId}/leads/otp`, {
+    apiFetch<LeadOtpResponse>(`/api/v1/properties/${seg(propertyId)}/leads/otp`, {
       method: "POST",
       body: { phone },
       anonymous: true,
@@ -403,11 +404,11 @@ export const savedSearchApi = {
     apiFetch<SavedSearchResponse>("/api/v1/saved-searches", { method: "POST", body }),
 
   update: (id: string, body: UpsertSavedSearchRequest) =>
-    apiFetch<SavedSearchResponse>(`/api/v1/saved-searches/${id}`, { method: "PUT", body }),
+    apiFetch<SavedSearchResponse>(`/api/v1/saved-searches/${seg(id)}`, { method: "PUT", body }),
 
-  run: (id: string) => apiFetch<SearchResponse>(`/api/v1/saved-searches/${id}/results`),
+  run: (id: string) => apiFetch<SearchResponse>(`/api/v1/saved-searches/${seg(id)}/results`),
 
-  remove: (id: string) => apiFetch<void>(`/api/v1/saved-searches/${id}`, { method: "DELETE" }),
+  remove: (id: string) => apiFetch<void>(`/api/v1/saved-searches/${seg(id)}`, { method: "DELETE" }),
 
   /** What an alert email's unsubscribe link would turn off. Changes nothing (DEC-16). */
   unsubscribePreview: (token: string) =>
@@ -434,7 +435,7 @@ export const notificationApi = {
 
   unreadCount: () => apiFetch<UnreadCountResponse>("/api/v1/notifications/unread-count"),
 
-  markRead: (id: string) => apiFetch<void>(`/api/v1/notifications/${id}/read`, { method: "POST" }),
+  markRead: (id: string) => apiFetch<void>(`/api/v1/notifications/${seg(id)}/read`, { method: "POST" }),
 
   markAllRead: () =>
     apiFetch<{ updated: number }>("/api/v1/notifications/read-all", { method: "POST" }),
@@ -467,12 +468,12 @@ export const mediaApi = {
 
   /** After the PUT: queues processing. `409 upload_missing`. */
   completeUpload: (uploadId: string) =>
-    apiFetch<{ status: UploadStatus }>(`/api/v1/media/uploads/${uploadId}/complete`, {
+    apiFetch<{ status: UploadStatus }>(`/api/v1/media/uploads/${seg(uploadId)}/complete`, {
       method: "POST",
     }),
 
   status: (uploadId: string) =>
-    apiFetch<UploadStatusResponse>(`/api/v1/media/uploads/${uploadId}`),
+    apiFetch<UploadStatusResponse>(`/api/v1/media/uploads/${seg(uploadId)}`),
 };
 
 export const billingApi = {
@@ -507,32 +508,32 @@ export const billingApi = {
   orders: (page = 0, size = 20) =>
     apiFetch<PageResponse<OrderResponse>>(`/api/v1/orders?${toQueryString({ page, size })}`),
 
-  order: (id: string) => apiFetch<OrderResponse>(`/api/v1/orders/${id}`),
+  order: (id: string) => apiFetch<OrderResponse>(`/api/v1/orders/${seg(id)}`),
 
   /** 404 until the order is paid; only a paid order is invoiced. */
-  invoice: (id: string) => apiFetch<InvoiceResponse>(`/api/v1/orders/${id}/invoice`),
+  invoice: (id: string) => apiFetch<InvoiceResponse>(`/api/v1/orders/${seg(id)}/invoice`),
 
   /**
    * Hands the gateway's checkout result to the server, which verifies the
    * signature and reconciles; it never fulfils from this alone. `400 invalid_signature`.
    */
   confirmOrder: (id: string, body: ConfirmPaymentRequest) =>
-    apiFetch<{ status: OrderStatus }>(`/api/v1/orders/${id}/confirm`, { method: "POST", body }),
+    apiFetch<{ status: OrderStatus }>(`/api/v1/orders/${seg(id)}/confirm`, { method: "POST", body }),
 
   /** PENDING only; releases the slot. `409 order_not_pending`. */
   cancelOrder: (id: string) =>
-    apiFetch<{ status: OrderStatus }>(`/api/v1/orders/${id}/cancel`, { method: "POST" }),
+    apiFetch<{ status: OrderStatus }>(`/api/v1/orders/${seg(id)}/cancel`, { method: "POST" }),
 
   /** A new order for a FAILED, EXPIRED or CANCELLED one. */
   retryOrder: (id: string) =>
-    apiFetch<CheckoutResponse>(`/api/v1/orders/${id}/retry`, { method: "POST" }),
+    apiFetch<CheckoutResponse>(`/api/v1/orders/${seg(id)}/retry`, { method: "POST" }),
 
   /** What the order's placements delivered (F-08). */
-  delivery: (id: string) => apiFetch<DeliveryReport>(`/api/v1/orders/${id}/delivery`),
+  delivery: (id: string) => apiFetch<DeliveryReport>(`/api/v1/orders/${seg(id)}/delivery`),
 
-  deliveryCsv: (id: string) => apiFetchBlob(`/api/v1/orders/${id}/delivery.csv`),
+  deliveryCsv: (id: string) => apiFetchBlob(`/api/v1/orders/${seg(id)}/delivery.csv`),
 
-  invoicePdf: (id: string) => apiFetchBlob(`/api/v1/orders/${id}/invoice.pdf`),
+  invoicePdf: (id: string) => apiFetchBlob(`/api/v1/orders/${seg(id)}/invoice.pdf`),
 
   /** Undefined (204) until the buyer saves some. */
   billingDetails: () => apiFetch<BillingDetails | undefined>("/api/v1/me/billing-details"),
@@ -554,7 +555,7 @@ export const placementApi = {
    * `400 listing_not_eligible`, `409 scope_mismatch|already_promoted`.
    */
   move: (placementId: string, targetListingId: string) =>
-    apiFetch<OrderPlacement>(`/api/v1/placements/${placementId}/move`, {
+    apiFetch<OrderPlacement>(`/api/v1/placements/${seg(placementId)}/move`, {
       method: "POST",
       body: { targetListingId },
     }),
@@ -562,7 +563,7 @@ export const placementApi = {
   /** Ends a boost early, with a pro-rata credit note. */
   end: (placementId: string) =>
     apiFetch<OrderPlacement & { creditNote: CreditNote | null }>(
-      `/api/v1/placements/${placementId}/end`,
+      `/api/v1/placements/${seg(placementId)}/end`,
       { method: "POST" },
     ),
 };
@@ -595,17 +596,17 @@ export const adminApi = {
     ),
 
   acknowledge: (listingId: string) =>
-    apiFetch<void>(`/api/v1/admin/listings/${listingId}/acknowledge`, { method: "POST" }),
+    apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/acknowledge`, { method: "POST" }),
 
   /** Closes the listing (410 publicly) and tells the seller and reporters. */
   takedown: (listingId: string, body: TakedownRequest) =>
-    apiFetch<void>(`/api/v1/admin/listings/${listingId}/takedown`, { method: "POST", body }),
+    apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/takedown`, { method: "POST", body }),
 
   restore: (listingId: string) =>
-    apiFetch<void>(`/api/v1/admin/listings/${listingId}/restore`, { method: "POST" }),
+    apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/restore`, { method: "POST" }),
 
   dismissReports: (listingId: string, note: string) =>
-    apiFetch<void>(`/api/v1/admin/listings/${listingId}/reports/dismiss`, {
+    apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/reports/dismiss`, {
       method: "POST",
       body: { note },
     }),
@@ -616,16 +617,16 @@ export const adminApi = {
     ),
 
   deactivateUser: (userId: string) =>
-    apiFetch<void>(`/api/v1/admin/users/${userId}/deactivate`, { method: "POST" }),
+    apiFetch<void>(`/api/v1/admin/users/${seg(userId)}/deactivate`, { method: "POST" }),
 
   setSellerType: (userId: string, body: SellerTypeChangeRequest) =>
-    apiFetch<UserResponse>(`/api/v1/admin/users/${userId}/seller-type`, {
+    apiFetch<UserResponse>(`/api/v1/admin/users/${seg(userId)}/seller-type`, {
       method: "POST",
       body,
     }),
 
   cancelPlacement: (placementId: string) =>
-    apiFetch<void>(`/api/v1/admin/placements/${placementId}/cancel`, { method: "POST" }),
+    apiFetch<void>(`/api/v1/admin/placements/${seg(placementId)}/cancel`, { method: "POST" }),
 };
 
 export const compareApi = {
@@ -641,13 +642,13 @@ export const shortlistApi = {
 
   /** PUT because saving is idempotent: a double-tapped heart is harmless. */
   save: (propertyId: string, note?: string | null) =>
-    apiFetch<void>(`/api/v1/shortlist/${propertyId}`, {
+    apiFetch<void>(`/api/v1/shortlist/${seg(propertyId)}`, {
       method: "PUT",
       body: { note: note ?? null },
     }),
 
   remove: (propertyId: string) =>
-    apiFetch<void>(`/api/v1/shortlist/${propertyId}`, { method: "DELETE" }),
+    apiFetch<void>(`/api/v1/shortlist/${seg(propertyId)}`, { method: "DELETE" }),
 
   /**
    * Works signed out too — the backend falls back to a fingerprint of the

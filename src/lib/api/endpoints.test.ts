@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  adminApi,
   billingApi,
   contactApi,
   leadApi,
@@ -37,6 +38,24 @@ describe("contract endpoints", () => {
   });
 
   const path = () => calls[0].url.replace("http://localhost:8080", "");
+
+  it("keeps a hostile id inside its own path segment (W1-FE2-2)", async () => {
+    await adminApi.acknowledge("../users/x/deactivate?");
+    const sent = new URL(calls[0].url);
+    expect(sent.pathname).toBe("/api/v1/admin/listings/..%2Fusers%2Fx%2Fdeactivate%3F/acknowledge");
+    expect(sent.pathname.startsWith("/api/v1/admin/listings/")).toBe(true);
+    expect(sent.search).toBe("");
+  });
+
+  it("never lets an id collapse to a parent path", async () => {
+    for (const id of ["", ".", "..", "%2e%2E", ".%2e"]) {
+      calls = [];
+      await adminApi.restore(id);
+      expect(new URL(calls[0].url).pathname, JSON.stringify(id)).toBe(
+        "/api/v1/admin/listings/-/restore",
+      );
+    }
+  });
   const auth = () => new Headers(calls[0].init.headers).get("Authorization");
 
   it("asks for promoted cards with the surfaces comma-separated and no token", async () => {

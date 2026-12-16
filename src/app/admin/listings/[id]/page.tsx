@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { use, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
@@ -14,13 +15,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { adminApi, propertyApi } from "@/lib/api/endpoints";
 import { humanise } from "@/lib/format";
+import { adminListingKey, isListingUuid } from "@/lib/admin-listing-id";
 import { useAsync } from "@/lib/use-async";
 
 export default function AdminListingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
+  // Only a listing UUID or ref; never decoded a second time (W1-FE2-2).
+  const key = adminListingKey(id);
+  if (!key) notFound();
   return (
     <RequireAdmin>
-      <AdminListing id={decodeURIComponent(id)} />
+      <AdminListing id={key} />
     </RequireAdmin>
   );
 }
@@ -35,11 +40,16 @@ function AdminListing({ id }: { id: string }) {
   const refresh = () => setVersion((current) => current + 1);
   const live = listing?.status === "ACTIVE";
   const title = listing?.title ?? `Listing ${id}`;
-  const listingId = listing?.id ?? id;
+  // Actions only ever go to a UUID: the one the API answered with, or the
+  // segment itself when it is one (a taken-down listing the public view no
+  // longer shows). A ref that no longer resolves gets no actions.
+  const listingId =
+    listing && isListingUuid(listing.id) ? listing.id : isListingUuid(id) ? id : null;
 
   async function acknowledge() {
     setAcknowledging(true);
     try {
+      if (!listingId) return;
       await adminApi.acknowledge(listingId);
       toast.success("Acknowledged");
       refresh();
@@ -76,31 +86,38 @@ function AdminListing({ id }: { id: string }) {
           ) : error ? (
             <p className="text-muted-foreground">
               Not on the public site ({error.status === 410 ? "taken down or closed" : "not found"}
-              ). Restore brings a taken-down listing back.
+              ).{listingId ? " Restore brings a taken-down listing back." : ""}
             </p>
           ) : null}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={acknowledging}
-              onClick={() => void acknowledge()}
-            >
-              {acknowledging ? "Acknowledging…" : "Acknowledge reports"}
-            </Button>
-            {live ? (
-              <Button size="sm" variant="destructive" onClick={() => setAction("takedown")}>
-                Take down
+          {!listingId && !loading && (
+            <p className="text-muted-foreground">
+              Open it from a moderation queue, or look it up by its id, to act on it.
+            </p>
+          )}
+          {listingId && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={acknowledging}
+                onClick={() => void acknowledge()}
+              >
+                {acknowledging ? "Acknowledging…" : "Acknowledge reports"}
               </Button>
-            ) : (
-              <Button size="sm" variant="outline" onClick={() => setAction("restore")}>
-                Restore
+              {live ? (
+                <Button size="sm" variant="destructive" onClick={() => setAction("takedown")}>
+                  Take down
+                </Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => setAction("restore")}>
+                  Restore
+                </Button>
+              )}
+              <Button size="sm" variant="outline" onClick={() => setAction("dismiss")}>
+                Dismiss reports
               </Button>
-            )}
-            <Button size="sm" variant="outline" onClick={() => setAction("dismiss")}>
-              Dismiss reports
-            </Button>
-          </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -109,16 +126,24 @@ function AdminListing({ id }: { id: string }) {
           <CardTitle className="text-base">Audit log</CardTitle>
         </CardHeader>
         <CardContent>
-          <AuditLog listingId={listingId} version={version} />
+          {listingId ? (
+            <AuditLog listingId={listingId} version={version} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No audit log without the listing&apos;s id.
+            </p>
+          )}
         </CardContent>
       </Card>
 
-      <ListingActionDialog
-        action={action}
-        listing={{ id: listingId, title }}
-        onClose={() => setAction(null)}
-        onDone={refresh}
-      />
+      {listingId && (
+        <ListingActionDialog
+          action={action}
+          listing={{ id: listingId, title }}
+          onClose={() => setAction(null)}
+          onDone={refresh}
+        />
+      )}
     </div>
   );
 }

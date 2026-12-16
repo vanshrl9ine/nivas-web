@@ -29,12 +29,16 @@ const result: ContactRevealResponse = {
 function phoneHrefs(markup: string): string[] {
   return [...markup.matchAll(/href="([^"]*)"/g)]
     .map((match) => match[1])
-    .filter((href) => /tel:|sms:|wa\.me|whatsapp|\d{10}/i.test(href.replace(/[\s().+-]/g, "")));
+    .filter((href) =>
+      /tel:|sms:|wa\.me|whatsapp|\d{10}/i.test(href.replace(/[\s().+-]/g, "")),
+    );
 }
 
 describe("RevealResult", () => {
   it("shows the number with call and WhatsApp buttons, and no anchor carries it", () => {
-    const markup = renderToStaticMarkup(createElement(RevealResult, { result }));
+    const markup = renderToStaticMarkup(
+      createElement(RevealResult, { result }),
+    );
     expect(markup).toContain("+91 98450 12345");
     expect(markup).toMatch(/<button[^>]*type="button"[^>]*>[\s\S]*WhatsApp/);
     expect(phoneHrefs(markup)).toEqual([]);
@@ -70,7 +74,10 @@ describe("openContactLink", () => {
     const { open, assign } = stubWindow();
     openContactLink("tel:+919845012345");
     openContactLink("mailto:buyer@example.com");
-    expect(assign.mock.calls).toEqual([["tel:+919845012345"], ["mailto:buyer@example.com"]]);
+    expect(assign.mock.calls).toEqual([
+      ["tel:+919845012345"],
+      ["mailto:buyer@example.com"],
+    ]);
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -86,7 +93,13 @@ describe("openContactLink", () => {
 describe("source", () => {
   const SRC = join(__dirname, "../..");
   // Fixed company mailboxes (privacy@, grievance@) are not personal data.
-  const COMPANY_MAILTO = new Set(["app/account/page.tsx", "components/legal/legal-page.tsx"]);
+  const COMPANY_MAILTO = new Set([
+    "app/account/page.tsx",
+    "components/legal/legal-page.tsx",
+  ]);
+  // The share button's WhatsApp link is `wa.me/?text=` (headline + page URL) and never names a number;
+  // the separate test below pins that.
+  const SHARE_LINKS = new Set(["components/share/share-button.tsx"]);
 
   function files(dir: string): string[] {
     return readdirSync(dir).flatMap((name) => {
@@ -101,12 +114,30 @@ describe("source", () => {
     for (const path of files(SRC)) {
       const rel = relative(SRC, path).split("\\").join("/");
       const source = readFileSync(path, "utf8");
-      if (/href=\{`(tel|sms):/.test(source)) offenders.push(`${rel}: tel/sms href`);
-      if (/href=\{[^}]*(whatsapp|wa\.me)/i.test(source)) offenders.push(`${rel}: WhatsApp href`);
+      if (/href=\{`(tel|sms):/.test(source))
+        offenders.push(`${rel}: tel/sms href`);
+      if (
+        /href=\{[^}]*(whatsapp|wa\.me)/i.test(source) &&
+        !SHARE_LINKS.has(rel)
+      ) {
+        offenders.push(`${rel}: WhatsApp href`);
+      }
       if (/href=\{`mailto:/.test(source) && !COMPANY_MAILTO.has(rel)) {
         offenders.push(`${rel}: mailto href`);
       }
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("share links", () => {
+  it("share to WhatsApp without naming any number", async () => {
+    const { whatsappHref } = await import("@/components/share/share-url");
+    const href = whatsappHref(
+      "2 BHK flat for rent in Koramangala",
+      "https://nivas.example/properties/x-h2kdp001",
+    );
+    expect(href.startsWith("https://wa.me/?text=")).toBe(true);
+    expect(href).not.toMatch(/wa\.me\/\d/);
   });
 });

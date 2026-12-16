@@ -1,20 +1,77 @@
+import Link from "next/link";
+
 import { Button } from "@/components/ui/button";
 
 /**
- * Previous / "Page n of m" / Next under a paged list. `page` is zero-based,
- * as the API's pages are. Renders nothing for a single page.
+ * Previous / "Page n of m" / Next under a paged list. Renders nothing for a
+ * single page. Two modes (backlog §1.4):
+ *
+ * - **Anchor mode** `<Pager page total hrefFor />`: real `<a href>` links that
+ *   crawlers follow, for every public list (landings, hubs, `/search`). `page`
+ *   is 1-based, `total` is the number of pages and `hrefFor(n)` the URL of page
+ *   n (1-based; page 1 must be the clean URL without `?page=`). A server component.
+ * - **Button mode** `<Pager page totalPages onPage />`: buttons for client
+ *   lists such as the dashboard. `page` is zero-based, as the API's pages are.
  */
-export function Pager({
-  page,
-  totalPages,
-  onPage,
-  className = "mt-6",
-}: {
+export type PagerProps = AnchorPagerProps | ButtonPagerProps;
+
+export interface AnchorPagerProps {
+  /** 1-based current page. */
+  page: number;
+  /** Number of pages. */
+  total: number;
+  /** URL of page `n` (1-based). */
+  hrefFor: (page: number) => string;
+  className?: string;
+}
+
+export interface ButtonPagerProps {
+  /** Zero-based current page. */
   page: number;
   totalPages: number;
   onPage: (page: number) => void;
   className?: string;
-}) {
+}
+
+export function Pager(props: PagerProps) {
+  return "hrefFor" in props ? <AnchorPager {...props} /> : <ButtonPager {...props} />;
+}
+
+function AnchorPager({ page, total, hrefFor, className = "mt-6" }: AnchorPagerProps) {
+  if (total <= 1) return null;
+  const current = Math.min(Math.max(page, 1), total);
+  return (
+    <nav aria-label="Pages" className={`${className} flex items-center justify-center gap-2`}>
+      {current > 1 ? (
+        <Button asChild variant="outline" size="sm">
+          <Link href={hrefFor(current - 1)} rel="prev">
+            Previous
+          </Link>
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" disabled>
+          Previous
+        </Button>
+      )}
+      <span className="px-3 text-sm text-muted-foreground" aria-current="page">
+        Page {current} of {total}
+      </span>
+      {current < total ? (
+        <Button asChild variant="outline" size="sm">
+          <Link href={hrefFor(current + 1)} rel="next">
+            Next
+          </Link>
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" disabled>
+          Next
+        </Button>
+      )}
+    </nav>
+  );
+}
+
+function ButtonPager({ page, totalPages, onPage, className = "mt-6" }: ButtonPagerProps) {
   if (totalPages <= 1) return null;
   return (
     <nav aria-label="Pages" className={`${className} flex items-center justify-center gap-2`}>

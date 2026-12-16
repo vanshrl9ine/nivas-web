@@ -97,7 +97,7 @@ function spellsMobile(text: string): boolean {
  * A RERA registration as it may be shown (W2-GATE-2, rule DEC-82), or null.
  * The field is seller free text, so it is shown only when it has the shape of
  * a registration: 5–40 characters of letters, digits, "/", "-" and spaces,
- * with at least one letter, and no digits that spell an Indian mobile. So
+ * with at least one letter and one digit (DEC-82a), and no digits that spell an Indian mobile. So
  * Maharashtra's "P51800012345" and Karnataka's
  * "PRM/KA/RERA/1251/309/PR/171014/000287" show, while "98765/43210",
  * "RERA 98765 43210" and "+91 9876543210" do not. Checked after
@@ -109,7 +109,7 @@ export function publicReraId(value: string | null | undefined): string | null {
   if (!value) return null;
   const text = normaliseForContactCheck(value).trim();
   if (text.length < 5 || text.length > 40) return null;
-  if (!/^[\p{L}\d/\- ]+$/u.test(text) || !/\p{L}/u.test(text)) return null;
+  if (!/^[\p{L}\d/\- ]+$/u.test(text) || !/\p{L}/u.test(text) || !/\d/.test(text)) return null;
   if (spellsMobile(text)) return null;
   return text;
 }

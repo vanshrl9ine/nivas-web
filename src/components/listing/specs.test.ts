@@ -48,7 +48,7 @@ describe("Project RERA row (W2-GATE-2, DEC-82)", () => {
     }
   });
 
-  it("drops anything outside the shape: other characters, no letter, wrong length", () => {
+  it("drops anything outside the shape: other characters, no letter, no digit, wrong length", () => {
     for (const id of [
       "Call 98765 43210 x@y.in",
       "RERA 98765.43210",
@@ -56,6 +56,8 @@ describe("Project RERA row (W2-GATE-2, DEC-82)", () => {
       "rera(at)gmail.com",
       "9876543210",
       "1234/5678",
+      "call me",
+      "Ready to move",
       "P5",
       `P${"1".repeat(40)}`,
     ]) {

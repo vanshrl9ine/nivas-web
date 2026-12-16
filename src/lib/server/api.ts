@@ -199,6 +199,11 @@ export const MAX_BUCKET_PAGES = 50;
 /**
  * Every sitemap bucket (§3.4), following the cursor. The web rolls them up into
  * city, locality and landing counts (`src/lib/seo/indexability.ts`).
+ *
+ * A page that fails throws (wave-1 review W1-FE1-8): a partial roll-up would
+ * serve sitemaps with cities and landings missing, so the sitemap answers 5xx
+ * instead and crawlers come back. Running past MAX_BUCKET_PAGES is logged; it
+ * means the landings sitemap needs sharding.
  */
 export const getSitemapBuckets = cache(async (): Promise<SitemapBucket[]> => {
   const buckets: SitemapBucket[] = [];
@@ -209,11 +214,12 @@ export const getSitemapBuckets = cache(async (): Promise<SitemapBucket[]> => {
       `/api/v1/seo/sitemap/buckets${query}`,
       { revalidate: 900, tags: ["sitemap"] },
     );
-    if (!result.ok) break;
+    if (!result.ok) throw new UpstreamError(`/api/v1/seo/sitemap/buckets (page ${page + 1})`, result.status);
     buckets.push(...(result.data.buckets ?? []));
     after = result.data.after;
-    if (!after) break;
+    if (!after) return buckets;
   }
+  console.warn(`[sitemap] more than ${MAX_BUCKET_PAGES} bucket pages; the roll-up is partial`);
   return buckets;
 });
 

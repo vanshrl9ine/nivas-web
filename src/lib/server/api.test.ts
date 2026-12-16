@@ -197,6 +197,15 @@ describe("hub getters (FE1-05)", () => {
   });
 });
 
+describe("getSitemapBuckets failures (W1-FE1-8)", () => {
+  it("throws instead of returning a partial roll-up when a page fails", async () => {
+    fetchMock
+      .mockResolvedValueOnce(json(200, { buckets: [{ citySlug: "pune", count: 1 }], after: "c/1" }))
+      .mockResolvedValueOnce(json(404, { code: "not_found" }));
+    await expect(getSitemapBuckets()).rejects.toBeInstanceOf(UpstreamError);
+  });
+});
+
 describe("getSimilar (FE1-11)", () => {
   it("asks for 8 similar homes with a 1 s budget, and skips non-ids", async () => {
     fetchMock.mockResolvedValue(json(200, [{ id: "a" }]));

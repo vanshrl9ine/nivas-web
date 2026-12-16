@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ListingCard } from "@/lib/api/types";
 import { formatBedrooms, formatPrice, formatPriceFor, humanise } from "@/lib/format";
+import { generatedHeadline } from "@/lib/listing-headline";
 import { listingPath, type ListingPathInput } from "@/lib/seo/urls";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,8 @@ export function ListingCardTile({
   children?: React.ReactNode;
 }) {
   const known = listing.title !== null;
+  // Built from fields, never the seller's free-text title (W2-GATE-5).
+  const headline = generatedHeadline(listing);
   const priceLabel =
     listing.listingType !== null
       ? formatPriceFor(listing.price, listing.listingType)
@@ -38,7 +41,7 @@ export function ListingCardTile({
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={listing.coverImageUrl}
-            alt={listing.title ?? ""}
+            alt={known ? headline : ""}
             // A gone home is dimmed by its photo only, so the text keeps full contrast.
             className={cn("size-full object-cover", !listing.available && "opacity-60 grayscale")}
             loading="lazy"
@@ -63,7 +66,7 @@ export function ListingCardTile({
         {known ? (
           <>
             <div className="text-lg font-semibold">{priceLabel}</div>
-            <h3 className="line-clamp-2 text-sm font-medium leading-snug">{listing.title}</h3>
+            <h3 className="line-clamp-2 text-sm font-medium leading-snug">{headline}</h3>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               <span className="flex items-center gap-1">
                 <MapPin className="size-3" />

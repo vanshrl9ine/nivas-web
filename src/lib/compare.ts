@@ -5,6 +5,7 @@
  */
 import type { CompareResponse, CompareRow } from "@/lib/api/types";
 import { formatArea, formatBedrooms, formatPrice, formatPriceFor, humanise } from "@/lib/format";
+import { generatedHeadline, type HeadlineSource } from "@/lib/listing-headline";
 
 export const MAX_COMPARE = 4;
 export const MIN_COMPARE = 2;
@@ -58,4 +59,16 @@ export function compareRows(data: CompareResponse): CompareRow[] {
     .filter((row) => !COVERED.test(row.label) && row.values.length === data.listings.length)
     .map((row) => ({ ...row, values: row.values.map(readable) }));
   return [...own, ...extra];
+}
+
+/**
+ * The short name a shortlisted home is ticked by: "2 BHK · Koramangala", or
+ * the generated headline when neither is known. Never the seller's title:
+ * /compare is open to anyone with the link (W2-GATE-4).
+ */
+export function compareShortName(home: HeadlineSource): string {
+  const parts = [formatBedrooms(home.bedrooms), home.localityName].filter(
+    (part) => part && part !== "—",
+  );
+  return parts.length > 0 ? parts.join(" · ") : generatedHeadline(home);
 }

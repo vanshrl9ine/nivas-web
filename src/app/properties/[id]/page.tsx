@@ -18,12 +18,11 @@ import {
   Sofa,
 } from "lucide-react";
 
-import { LeadForm } from "@/components/lead-form";
+import { ContactCard } from "@/components/contact-card";
 import { ShortlistButton } from "@/components/shortlist-button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { propertyApi } from "@/lib/api/endpoints";
@@ -50,6 +49,11 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
   const { data: property, error, loading } = useAsync(() => propertyApi.get(id), [id]);
 
   const analyticsListing = useMemo(() => (property ? listingParams(property) : null), [property]);
+
+  // The layout's title is generic; once the listing loads, the tab names it.
+  useEffect(() => {
+    if (property) document.title = `${property.title} — Nivas`;
+  }, [property]);
   useEffect(() => {
     if (analyticsListing) track("view_item", analyticsListing);
   }, [analyticsListing]);
@@ -142,6 +146,8 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
                   <button
                     key={image.id}
                     type="button"
+                    aria-label={`Show photo ${index + 1} of ${images.length}`}
+                    aria-pressed={index === activeImage}
                     onClick={() => setActiveImage(index)}
                     className={`size-16 shrink-0 overflow-hidden rounded border-2 ${
                       index === activeImage ? "border-primary" : "border-transparent"
@@ -265,20 +271,9 @@ export default function PropertyDetailPage({ params }: { params: Promise<{ id: s
 
         {/* Contact */}
         <aside className="lg:sticky lg:top-20 lg:self-start">
-          <Card id="contact" className="scroll-mt-20">
-            <CardHeader>
-              <CardTitle className="text-base">Contact the owner</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-md bg-muted/50 p-3 text-sm">
-                <div className="font-medium">{property.owner.fullName ?? "Owner"}</div>
-                {property.owner.phone && (
-                  <div className="text-muted-foreground">{property.owner.phone}</div>
-                )}
-              </div>
-              <LeadForm propertyId={property.id} listing={analyticsListing ?? undefined} />
-            </CardContent>
-          </Card>
+          <div id="contact" className="scroll-mt-20">
+            <ContactCard property={property} listing={analyticsListing ?? undefined} />
+          </div>
         </aside>
       </div>
     </div>

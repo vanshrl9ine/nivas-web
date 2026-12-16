@@ -20,8 +20,8 @@ function barColour(score: number): string {
  * The listing's quality score and what would raise it.
  *
  * The tips are the useful half: "add 3 more photos (+15)" gets a listing fixed
- * where a bare number gets ignored. The score also feeds search ranking, which
- * is the reason to care.
+ * where a bare number gets ignored. Search does not rank by it (yet), so the
+ * card promises only what completeness does: more enquiries.
  *
  * @param version changes whenever the listing is saved, so the score is
  *                re-read rather than left describing the previous version
@@ -33,7 +33,7 @@ export function ListingQualityCard({ id, version }: { id: string; version?: stri
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Listing quality</CardTitle>
-        <CardDescription>Higher-scoring listings rank higher in search.</CardDescription>
+        <CardDescription>Complete listings get more enquiries.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {error ? (

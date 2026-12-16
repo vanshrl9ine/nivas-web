@@ -91,6 +91,8 @@ function OrderView({ id }: { id: string }) {
         </Link>
       </Button>
 
+      <h1 className="text-2xl font-semibold print:hidden">Order</h1>
+
       <OrderSummary order={order} />
 
       {order.status === "PAID" && <Invoice orderId={order.id} />}

@@ -13,3 +13,16 @@ export function safeInternalHref(value: string | null | undefined): string | nul
   if (trimmed.startsWith("//") || trimmed.startsWith("/\\")) return null;
   return trimmed;
 }
+
+/**
+ * A WhatsApp chat link for a phone number, or null. wa.me wants the full
+ * international number as digits only; a bare 10-digit Indian mobile gets
+ * the 91 country code.
+ */
+export function whatsappLink(phone: string | null | undefined): string | null {
+  if (!phone) return null;
+  let digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) digits = `91${digits}`;
+  if (digits.length < 11 || digits.length > 15) return null;
+  return `https://wa.me/${digits}`;
+}

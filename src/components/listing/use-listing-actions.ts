@@ -40,7 +40,8 @@ export function useListingActions(onChanged: (updated?: PropertyDetailResponse) 
         onChanged(updated);
         return true;
       } catch (caught) {
-        toast.error(failure(caught));
+        // An expired session has been announced already; see toastApiError.
+        if (!(caught instanceof ApiError && caught.isSessionExpired)) toast.error(failure(caught));
         return false;
       } finally {
         setBusyId(null);

@@ -35,8 +35,9 @@ function LoginView() {
   // cannot turn the login page into an open redirect.
   const next = safeInternalHref(searchParams.get("next")) ?? "/search";
 
-  function signedIn() {
-    toast.success("Welcome back");
+  /** A phone code can create the account; "Welcome back" would be wrong then. */
+  function signedIn(created = false) {
+    toast.success(created ? "Account created. Welcome to Nivas" : "Welcome back");
     router.push(next);
   }
 
@@ -76,7 +77,7 @@ function LoginView() {
   );
 }
 
-function PasswordForm({ onSignedIn }: { onSignedIn: () => void }) {
+function PasswordForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
   const { login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -144,7 +145,7 @@ function PasswordForm({ onSignedIn }: { onSignedIn: () => void }) {
  * says they are only used if the number is new. It cannot say whether the
  * number is new: the request step answers identically either way, on purpose.
  */
-function OtpForm({ onSignedIn }: { onSignedIn: () => void }) {
+function OtpForm({ onSignedIn }: { onSignedIn: (created?: boolean) => void }) {
   const { loginWithOtp } = useAuth();
   const [phone, setPhone] = useState("");
   const [code, setCode] = useState("");
@@ -176,13 +177,13 @@ function OtpForm({ onSignedIn }: { onSignedIn: () => void }) {
     setError(null);
     setBusy(true);
     try {
-      await loginWithOtp({
+      const created = await loginWithOtp({
         phone: phone.trim(),
         code: code.trim(),
         fullName: fullName.trim() || undefined,
         role,
       });
-      onSignedIn();
+      onSignedIn(created);
     } catch (caught) {
       setError(signInErrorMessage(caught, "otp"));
       track("otp_failed", {

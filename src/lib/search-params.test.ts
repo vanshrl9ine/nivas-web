@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { SearchCriteria } from "@/lib/api/types";
 import {
+  canonicalCity,
   countActiveFilters,
   criteriaFromSearchParams,
   criteriaToSearchParams,
+  describeSearch,
   hasActiveFilters,
+  parseBound,
 } from "@/lib/search-params";
 
 /**
@@ -164,5 +167,68 @@ describe("active filter counting", () => {
 
   it("counts a boolean filter once", () => {
     expect(countActiveFilters(parse("verifiedOnly=true"))).toBe(1);
+  });
+});
+
+describe("canonicalCity", () => {
+  const cities = ["Bengaluru", "Pune"];
+
+  it("uses the reference spelling whatever the URL's case", () => {
+    expect(canonicalCity(cities, "pune")).toBe("Pune");
+    expect(canonicalCity(cities, "PUNE")).toBe("Pune");
+  });
+
+  it("keeps a city the list does not know, so the filter still shows", () => {
+    expect(canonicalCity(cities, "Kochi")).toBe("Kochi");
+    expect(canonicalCity([], "pune")).toBe("pune");
+    expect(canonicalCity(cities, undefined)).toBeUndefined();
+  });
+});
+
+describe("parseBound", () => {
+  it("reads digits, ignoring grouping", () => {
+    expect(parseBound("45000")).toBe(45000);
+    expect(parseBound("45,000")).toBe(45000);
+    expect(parseBound(" 1 00 000 ")).toBe(100000);
+  });
+
+  it("treats empty or non-numeric text as no bound", () => {
+    expect(parseBound("")).toBeUndefined();
+    expect(parseBound("abc")).toBeUndefined();
+    expect(parseBound("-5")).toBeUndefined();
+    expect(parseBound("4.5")).toBeUndefined();
+  });
+
+  it("keeps zero, which is a real bound", () => {
+    expect(parseBound("0")).toBe(0);
+  });
+});
+
+describe("describeSearch", () => {
+  const price = (value: number) => `₹${value}`;
+
+  it("reads like a sentence", () => {
+    expect(
+      describeSearch(
+        { bedrooms: [2], listingType: "RENT", city: "Bengaluru", maxPrice: 45000 },
+        price,
+      ),
+    ).toBe("2 BHK to rent in Bengaluru under ₹45000");
+  });
+
+  it("names studios, ranges and property types", () => {
+    expect(describeSearch({ bedrooms: [0, 1] }, price)).toBe("Studio or 1 BHK");
+    expect(describeSearch({ bedrooms: [4, 3] }, price)).toBe("3 or 4+ BHK");
+    expect(describeSearch({ bedrooms: [0] }, price)).toBe("Studio");
+    expect(describeSearch({ propertyTypes: ["VILLA"], listingType: "SALE" }, price)).toBe(
+      "Villas for sale",
+    );
+    expect(describeSearch({ minPrice: 1, maxPrice: 2, city: "pune" }, price)).toBe(
+      "Homes in Pune ₹1–₹2",
+    );
+  });
+
+  it("falls back to Homes", () => {
+    expect(describeSearch({}, price)).toBe("Homes");
   });
 });

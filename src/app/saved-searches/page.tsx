@@ -17,13 +17,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { savedSearchApi } from "@/lib/api/endpoints";
 import type { AlertFrequency, SavedSearchResponse } from "@/lib/api/types";
 import { ALERT_FREQUENCIES } from "@/lib/api/types";
 import { formatPrice, formatRelative, humanise } from "@/lib/format";
 import { criteriaToSearchParams } from "@/lib/search-params";
 import { useAsync } from "@/lib/use-async";
+
+/** Alerts in words: "Daily alerts" rather than a bare "Daily" or "None". */
+const ALERT_LABELS: Record<AlertFrequency, string> = {
+  NONE: "No alerts",
+  INSTANT: "Instant alerts",
+  DAILY: "Daily alerts",
+  WEEKLY: "Weekly alerts",
+};
 
 export default function SavedSearchesPage() {
   return (
@@ -46,7 +54,7 @@ function SavedSearchesView() {
       toast.success(frequency === "NONE" ? "Alerts turned off" : "Alert preference saved");
       reload();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not update that search");
+      toastApiError(caught, "Could not update that search");
     }
   }
 
@@ -56,7 +64,7 @@ function SavedSearchesView() {
       toast.success(`Deleted "${saved.name}"`);
       reload();
     } catch (caught) {
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not delete that search");
+      toastApiError(caught, "Could not delete that search");
     }
   }
 
@@ -100,7 +108,12 @@ function SavedSearchesView() {
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
                       {describe(saved)} · saved {formatRelative(saved.createdAt)}
-                      {saved.lastAlertedAt && ` · last alerted ${formatRelative(saved.lastAlertedAt)}`}
+                      {/* The backend's watermark moves whenever matches are
+                          checked, whether or not an alert went out, so it is
+                          called what it is. */}
+                      {saved.alertFrequency !== "NONE" &&
+                        saved.lastAlertedAt &&
+                        ` · checked for new homes ${formatRelative(saved.lastAlertedAt)}`}
                     </p>
                   </div>
 
@@ -109,7 +122,11 @@ function SavedSearchesView() {
                       value={saved.alertFrequency}
                       onValueChange={(value) => void setFrequency(saved, value as AlertFrequency)}
                     >
-                      <SelectTrigger size="sm" className="w-[130px]">
+                      <SelectTrigger
+                        size="sm"
+                        className="w-[150px]"
+                        aria-label={`Alerts for ${saved.name}`}
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -121,7 +138,7 @@ function SavedSearchesView() {
                               ) : (
                                 <Bell className="size-3" />
                               )}
-                              {humanise(frequency)}
+                              {ALERT_LABELS[frequency]}
                             </span>
                           </SelectItem>
                         ))}

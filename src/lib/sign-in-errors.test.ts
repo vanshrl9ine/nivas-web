@@ -26,14 +26,14 @@ describe("signInErrorMessage", () => {
 
   it("keeps rate-limit and validation messages as the API sent them", () => {
     const limited = new ApiError({ status: 429, detail: "Slow down", code: "rate_limited" }, 30);
-    expect(signInErrorMessage(limited, "otp")).toBe("Too many requests. Try again in 30s.");
+    expect(signInErrorMessage(limited, "otp")).toBe("Too many requests. Try again in 30 seconds.");
 
     const invalid = new ApiError({
       status: 400,
       code: "validation_failed",
       errors: [{ field: "code", message: "The code is 6 digits" }],
     });
-    expect(signInErrorMessage(invalid, "otp")).toBe("code: The code is 6 digits");
+    expect(signInErrorMessage(invalid, "otp")).toBe("Code: The code is 6 digits");
   });
 
   it("falls back for anything that is not an API error", () => {

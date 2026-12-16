@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
-import { Badge } from "@/components/ui/badge";
+import { ToggleChip } from "@/components/toggle-chip";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -20,24 +20,34 @@ import { localityApi } from "@/lib/api/endpoints";
 import type {
   Amenity,
   FacetBucket,
+  Furnishing,
   ListingType,
+  LocalityResponse,
   PropertyType,
   SearchCriteria,
 } from "@/lib/api/types";
-import { AMENITIES, PROPERTY_TYPES } from "@/lib/api/types";
+import { AMENITIES, FURNISHINGS, PROPERTY_TYPES } from "@/lib/api/types";
 import { humanise } from "@/lib/format";
+import { canonicalCity, parseBound } from "@/lib/search-params";
 
 interface Props {
   criteria: SearchCriteria;
   facets: Record<string, FacetBucket[]>;
   onChange: (patch: Partial<SearchCriteria>) => void;
   onClear: () => void;
+  /** Keeps ids unique when the panel is rendered twice (sidebar and sheet). */
+  idPrefix?: string;
 }
 
-const BEDROOM_OPTIONS = [1, 2, 3, 4] as const;
+/** 0 is a studio (1RK); 4 means "4 or more", matching the backend's bucketing. */
+const BEDROOM_OPTIONS = [0, 1, 2, 3, 4] as const;
 
-export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
+export function SearchFilters({ criteria, facets, onChange, onClear, idPrefix = "filters" }: Props) {
   const [cities, setCities] = useState<string[]>([]);
+  const [localities, setLocalities] = useState<{ city: string; list: LocalityResponse[] }>({
+    city: "",
+    list: [],
+  });
 
   useEffect(() => {
     localityApi
@@ -47,6 +57,18 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
       // city select simply stays empty and every other filter still works.
       .catch(() => setCities([]));
   }, []);
+
+  const city = canonicalCity(cities, criteria.city);
+
+  useEffect(() => {
+    if (!city) return;
+    localityApi
+      .byCity(city)
+      .then((list) => setLocalities({ city, list }))
+      .catch(() => setLocalities({ city, list: [] }));
+  }, [city]);
+
+  const cityLocalities = city && localities.city === city ? localities.list : [];
 
   /** Facet counts, so each option can show how many results it would leave. */
   const countFor = (facet: string, key: string): number | undefined =>
@@ -60,6 +82,8 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
     return next.length > 0 ? next : undefined;
   };
 
+  const id = (name: string) => `${idPrefix}-${name}`;
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -71,8 +95,8 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
       </div>
 
       {/* Listing type */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium text-muted-foreground">I want to</Label>
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">I want to</legend>
         <div className="flex gap-2">
           {(["RENT", "SALE"] as ListingType[]).map((type) => (
             <Button
@@ -80,6 +104,7 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
               variant={criteria.listingType === type ? "default" : "outline"}
               size="sm"
               className="flex-1"
+              aria-pressed={criteria.listingType === type}
               onClick={() =>
                 onChange({ listingType: criteria.listingType === type ? undefined : type })
               }
@@ -88,18 +113,23 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
             </Button>
           ))}
         </div>
-      </div>
+      </fieldset>
 
       <Separator />
 
-      {/* City */}
+      {/* City, then its localities */}
       <div className="space-y-2">
-        <Label className="text-xs font-medium text-muted-foreground">City</Label>
+        <Label htmlFor={id("city")} className="text-xs font-medium text-muted-foreground">
+          City
+        </Label>
         <Select
-          value={criteria.city ?? "__any"}
-          onValueChange={(value) => onChange({ city: value === "__any" ? undefined : value })}
+          value={city ?? "__any"}
+          // Localities belong to a city, so a new city starts with none.
+          onValueChange={(value) =>
+            onChange({ city: value === "__any" ? undefined : value, localitySlugs: undefined })
+          }
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger id={id("city")} className="w-full">
             <SelectValue placeholder="Any city" />
           </SelectTrigger>
           <SelectContent>
@@ -107,50 +137,57 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
             {/* The city from the URL is always an option, even if the reference
                 data failed to load — a Select whose value matches no item
                 renders blank, silently hiding an active filter. */}
-            {Array.from(new Set([...cities, criteria.city].filter(Boolean) as string[])).map(
-              (city) => (
-                <SelectItem key={city} value={city}>
-                  {humanise(city)}
-                </SelectItem>
-              ),
-            )}
+            {Array.from(new Set([...cities, city].filter(Boolean) as string[])).map((option) => (
+              <SelectItem key={option} value={option}>
+                {humanise(option)}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
 
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Localities</legend>
+        {!city ? (
+          <p className="text-xs text-muted-foreground">Pick a city to choose localities.</p>
+        ) : (
+          <div className="flex flex-wrap gap-1.5">
+            {/* Selected slugs stay listed even before the city's list loads. */}
+            {mergeLocalities(cityLocalities, criteria.localitySlugs).map((locality) => {
+              const selected = criteria.localitySlugs?.includes(locality.slug) ?? false;
+              const count = countFor("localityName", locality.name);
+              return (
+                <ToggleChip
+                  key={locality.slug}
+                  pressed={selected}
+                  onPressedChange={() =>
+                    onChange({ localitySlugs: toggle(criteria.localitySlugs, locality.slug) })
+                  }
+                >
+                  {locality.name}
+                  {count !== undefined && <span className="opacity-70">{count}</span>}
+                </ToggleChip>
+              );
+            })}
+          </div>
+        )}
+      </fieldset>
+
       <Separator />
 
-      {/* Budget */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium text-muted-foreground">Budget (₹)</Label>
-        <div className="flex items-center gap-2">
-          <Input
-            type="number"
-            inputMode="numeric"
-            placeholder="Min"
-            value={criteria.minPrice ?? ""}
-            onChange={(event) =>
-              onChange({ minPrice: event.target.value ? Number(event.target.value) : undefined })
-            }
-          />
-          <span className="text-muted-foreground">–</span>
-          <Input
-            type="number"
-            inputMode="numeric"
-            placeholder="Max"
-            value={criteria.maxPrice ?? ""}
-            onChange={(event) =>
-              onChange({ maxPrice: event.target.value ? Number(event.target.value) : undefined })
-            }
-          />
-        </div>
-      </div>
+      <RangeFilter
+        id={id("budget")}
+        label="Budget (₹)"
+        min={criteria.minPrice}
+        max={criteria.maxPrice}
+        onApply={(minPrice, maxPrice) => onChange({ minPrice, maxPrice })}
+      />
 
       <Separator />
 
-      {/* Bedrooms — 4 means "4 or more", matching the backend's bucketing */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium text-muted-foreground">Bedrooms</Label>
+      {/* Bedrooms */}
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Bedrooms</legend>
         <div className="flex flex-wrap gap-2">
           {BEDROOM_OPTIONS.map((count) => {
             const selected = criteria.bedrooms?.includes(count) ?? false;
@@ -160,10 +197,10 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
                 key={count}
                 variant={selected ? "default" : "outline"}
                 size="sm"
+                aria-pressed={selected}
                 onClick={() => onChange({ bedrooms: toggle(criteria.bedrooms, count) })}
               >
-                {count}
-                {count === 4 ? "+" : ""} BHK
+                {count === 0 ? "Studio" : `${count}${count === 4 ? "+" : ""} BHK`}
                 {facetCount !== undefined && (
                   <span className="ml-1 text-xs opacity-70">{facetCount}</span>
                 )}
@@ -171,13 +208,13 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
             );
           })}
         </div>
-      </div>
+      </fieldset>
 
       <Separator />
 
       {/* Property type */}
-      <div className="space-y-2">
-        <Label className="text-xs font-medium text-muted-foreground">Property type</Label>
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Property type</legend>
         <div className="space-y-1.5">
           {PROPERTY_TYPES.map((type) => {
             const count = countFor("propertyType", type);
@@ -187,34 +224,63 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
             if (count === undefined && !selected) return null;
 
             return (
-              <label
+              <CheckRow
                 key={type}
-                className="flex cursor-pointer items-center gap-2 text-sm"
-                htmlFor={`type-${type}`}
-              >
-                <Checkbox
-                  id={`type-${type}`}
-                  checked={selected}
-                  onCheckedChange={() =>
-                    onChange({ propertyTypes: toggle(criteria.propertyTypes, type as PropertyType) })
-                  }
-                />
-                <span className="flex-1">{humanise(type)}</span>
-                {count !== undefined && (
-                  <span className="text-xs text-muted-foreground">{count}</span>
-                )}
-              </label>
+                id={id(`type-${type}`)}
+                checked={selected}
+                label={humanise(type)}
+                count={count}
+                onToggle={() =>
+                  onChange({ propertyTypes: toggle(criteria.propertyTypes, type as PropertyType) })
+                }
+              />
             );
           })}
         </div>
-      </div>
+      </fieldset>
+
+      <Separator />
+
+      {/* Furnishing */}
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-xs font-medium text-muted-foreground">Furnishing</legend>
+        <div className="space-y-1.5">
+          {FURNISHINGS.map((option) => {
+            const count = countFor("furnishing", option);
+            const selected = criteria.furnishing?.includes(option) ?? false;
+            if (count === undefined && !selected) return null;
+            return (
+              <CheckRow
+                key={option}
+                id={id(`furnishing-${option}`)}
+                checked={selected}
+                label={humanise(option)}
+                count={count}
+                onToggle={() =>
+                  onChange({ furnishing: toggle(criteria.furnishing, option as Furnishing) })
+                }
+              />
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <Separator />
+
+      <RangeFilter
+        id={id("area")}
+        label="Area (sq.ft)"
+        min={criteria.minAreaSqft}
+        max={criteria.maxAreaSqft}
+        onApply={(minAreaSqft, maxAreaSqft) => onChange({ minAreaSqft, maxAreaSqft })}
+      />
 
       <Separator />
 
       {/* Amenities — the backend requires ALL of these, not any */}
-      <div className="space-y-2">
+      <fieldset className="space-y-2">
         <div className="flex items-center justify-between">
-          <Label className="text-xs font-medium text-muted-foreground">Amenities</Label>
+          <legend className="text-xs font-medium text-muted-foreground">Amenities</legend>
           <span className="text-[10px] text-muted-foreground">all must match</span>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -224,34 +290,142 @@ export function SearchFilters({ criteria, facets, onChange, onClear }: Props) {
             if (count === undefined && !selected) return null;
 
             return (
-              <Badge
+              <ToggleChip
                 key={amenity}
-                variant={selected ? "default" : "outline"}
-                className="cursor-pointer font-normal"
-                onClick={() =>
+                pressed={selected}
+                onPressedChange={() =>
                   onChange({ amenities: toggle(criteria.amenities, amenity as Amenity) })
                 }
               >
                 {humanise(amenity)}
-                {count !== undefined && <span className="ml-1 opacity-70">{count}</span>}
-              </Badge>
+                {count !== undefined && <span className="opacity-70">{count}</span>}
+              </ToggleChip>
             );
           })}
         </div>
-      </div>
+      </fieldset>
 
       <Separator />
 
       {/* Verified */}
-      <label className="flex cursor-pointer items-center gap-2 text-sm" htmlFor="verified-only">
-        <Checkbox
-          id="verified-only"
-          checked={criteria.verifiedOnly ?? false}
-          onCheckedChange={(checked) => onChange({ verifiedOnly: checked === true ? true : undefined })}
-        />
-        <span className="flex-1">Verified listings only</span>
-        <span className="text-xs text-muted-foreground">{countFor("verified", "true") ?? ""}</span>
-      </label>
+      <CheckRow
+        id={id("verified-only")}
+        checked={criteria.verifiedOnly ?? false}
+        label="Verified listings only"
+        count={countFor("verified", "true")}
+        onToggle={(checked) => onChange({ verifiedOnly: checked ? true : undefined })}
+      />
+    </div>
+  );
+}
+
+function CheckRow({
+  id,
+  checked,
+  label,
+  count,
+  onToggle,
+}: {
+  id: string;
+  checked: boolean;
+  label: string;
+  count: number | undefined;
+  onToggle: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center gap-2 text-sm" htmlFor={id}>
+      <Checkbox id={id} checked={checked} onCheckedChange={(value) => onToggle(value === true)} />
+      <span className="flex-1">{label}</span>
+      {count !== undefined && <span className="text-xs text-muted-foreground">{count}</span>}
+    </label>
+  );
+}
+
+/** A selected slug whose locality has not loaded yet still gets a chip. */
+function mergeLocalities(
+  list: LocalityResponse[],
+  selected: string[] | undefined,
+): Pick<LocalityResponse, "slug" | "name">[] {
+  const known = new Set(list.map((locality) => locality.slug));
+  const missing = (selected ?? [])
+    .filter((slug) => !known.has(slug))
+    .map((slug) => ({ slug, name: humanise(slug.replace(/-/g, "_")) }));
+  return [...list, ...missing];
+}
+
+/** How long typing must pause before a bound is applied. */
+const APPLY_AFTER_MS = 600;
+
+/**
+ * A min/max pair that searches once typing stops (or on Enter, or on leaving
+ * the field), not on every keystroke: each change is a navigation, so typing
+ * "45000" used to leave five history entries and fire five searches.
+ */
+function RangeFilter({
+  id,
+  label,
+  min,
+  max,
+  onApply,
+}: {
+  id: string;
+  label: string;
+  min: number | undefined;
+  max: number | undefined;
+  onApply: (min: number | undefined, max: number | undefined) => void;
+}) {
+  const [draft, setDraft] = useState<{ min: string; max: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shown = draft ?? { min: min?.toString() ?? "", max: max?.toString() ?? "" };
+
+  // A pending apply must not fire after the panel has gone (the mobile sheet).
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current);
+  }, []);
+
+  function apply(next: { min: string; max: string }) {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setDraft(null);
+    const nextMin = parseBound(next.min);
+    const nextMax = parseBound(next.max);
+    if (nextMin !== min || nextMax !== max) onApply(nextMin, nextMax);
+  }
+
+  function edit(key: "min" | "max", value: string) {
+    const next = { ...shown, [key]: value };
+    setDraft(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => apply(next), APPLY_AFTER_MS);
+  }
+
+  const field = (key: "min" | "max") => (
+    <Input
+      id={`${id}-${key}`}
+      inputMode="numeric"
+      aria-label={`${label}, ${key === "min" ? "minimum" : "maximum"}`}
+      placeholder={key === "min" ? "Min" : "Max"}
+      value={shown[key]}
+      onChange={(event) => edit(key, event.target.value)}
+      onBlur={() => draft && apply(draft)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && draft) apply(draft);
+      }}
+    />
+  );
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={`${id}-min`} className="text-xs font-medium text-muted-foreground">
+        {label}
+      </Label>
+      <div className="flex items-center gap-2">
+        {field("min")}
+        <span className="text-muted-foreground" aria-hidden>
+          –
+        </span>
+        {field("max")}
+      </div>
     </div>
   );
 }

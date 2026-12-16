@@ -21,11 +21,14 @@ import type {
   OwnerListingResponse,
   PackageResponse,
   PageResponse,
+  PortfolioOverview,
   PropertyDetailResponse,
   PropertyStatus,
+  PropertySummary,
   RegisterRequest,
   SavedListing,
   SavedSearchResponse,
+  SentEnquiry,
   SearchCriteria,
   SearchResponse,
   StatusChangeRequest,
@@ -74,6 +77,12 @@ export const authApi = {
 };
 
 export const searchApi = {
+  /** Listings most viewed today, for the home page. */
+  trending: (limit = 6) =>
+    apiFetch<PropertySummary[]>(`/api/v1/search/trending?${toQueryString({ limit })}`, {
+      anonymous: true,
+    }),
+
   search: (criteria: SearchCriteria) =>
     apiFetch<SearchResponse>(`/api/v1/search?${toQueryString({ ...criteria })}`, {
       // Search is public. Sending a token anyway would mean a stale one triggers
@@ -85,14 +94,24 @@ export const searchApi = {
 export const propertyApi = {
   // Not anonymous, unlike search: the view this records feeds "recently
   // viewed", which is keyed by the signed-in user when there is one. Sent
-  // without the token, a signed-in buyer's trail would stay empty.
-  get: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`),
+  // without the token, a signed-in buyer's trail would stay empty. A dead
+  // session must not hide a public page, though, so it falls back to none.
+  get: (id: string) =>
+    apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}`, { optionalAuth: true }),
 
   getForOwner: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/manage`),
 
+  // An explicit, total order: without one the backend's pages overlap (its
+  // query has no ORDER BY), so paging showed some listings twice and others
+  // never. Most recently changed first, the id breaking ties.
   listMine: (status?: PropertyStatus, page = 0, size = 20) =>
     apiFetch<PageResponse<OwnerListingResponse>>(
-      `/api/v1/properties/mine?${toQueryString({ status, page, size })}`,
+      `/api/v1/properties/mine?${toQueryString({
+        status,
+        page,
+        size,
+        sort: ["updatedAt,desc", "id,asc"],
+      })}`,
     ),
 
   create: (body: UpsertPropertyRequest) =>
@@ -145,6 +164,12 @@ export const localityApi = {
     }),
 };
 
+export const analyticsApi = {
+  /** The seller's views and enquiries over the last `days`, against the days before. */
+  overview: (days = 30) =>
+    apiFetch<PortfolioOverview>(`/api/v1/analytics/overview?${toQueryString({ days })}`),
+};
+
 export const leadApi = {
   /**
    * The idempotency key makes a double-submitted enquiry safe. It is generated
@@ -156,6 +181,8 @@ export const leadApi = {
       method: "POST",
       body,
       headers: { "Idempotency-Key": idempotencyKey },
+      // Enquiring needs no account; a stale session must not block it.
+      optionalAuth: true,
     }),
 
   inbox: (page = 0, size = 20) =>
@@ -190,6 +217,10 @@ export const leadApi = {
 
   stats: () => apiFetch<LeadStats>("/api/v1/leads/stats"),
 
+  /** Enquiries the signed-in user has sent, newest first. */
+  sent: (page = 0, size = 20) =>
+    apiFetch<PageResponse<SentEnquiry>>(`/api/v1/me/enquiries?${toQueryString({ page, size })}`),
+
   exportCsv: () => apiFetchBlob("/api/v1/leads/export.csv"),
 };
 
@@ -223,7 +254,14 @@ export const notificationApi = {
 };
 
 export const billingApi = {
-  packages: () => apiFetch<PackageResponse[]>("/api/v1/packages", { anonymous: true }),
+  /**
+   * With a scope (a city), placement packages also report how many slots are
+   * free there.
+   */
+  packages: (scope?: string) =>
+    apiFetch<PackageResponse[]>(`/api/v1/packages${scope ? `?${toQueryString({ scope })}` : ""}`, {
+      anonymous: true,
+    }),
 
   entitlements: () => apiFetch<EntitlementsResponse>("/api/v1/me/entitlements"),
 
@@ -261,5 +299,6 @@ export const shortlistApi = {
    * Works signed out too — the backend falls back to a fingerprint of the
    * client — so the token is sent when there is one, not required.
    */
-  recentlyViewed: () => apiFetch<ListingCard[]>("/api/v1/me/recently-viewed"),
+  recentlyViewed: () =>
+    apiFetch<ListingCard[]>("/api/v1/me/recently-viewed", { optionalAuth: true }),
 };

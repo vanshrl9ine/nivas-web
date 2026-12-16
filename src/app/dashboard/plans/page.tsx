@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BadgeCheck, Info } from "lucide-react";
-import { toast } from "sonner";
+import { AlertTriangle, BadgeCheck, Info } from "lucide-react";
 
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -37,7 +36,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { billingApi, propertyApi } from "@/lib/api/endpoints";
-import type { CheckoutResponse, PackageResponse } from "@/lib/api/types";
+import type { CheckoutResponse, EntitlementsResponse, PackageResponse } from "@/lib/api/types";
+import {
+  listingPackNotice,
+  onPaidPlan,
+  slotAvailability,
+  type CheckoutNotice,
+} from "@/lib/checkout-notice";
 import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
@@ -128,18 +133,25 @@ function PlansView() {
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {packages.data.map((salesPackage) => (
-            <PackageCard
-              key={salesPackage.id}
-              salesPackage={salesPackage}
-              current={salesPackage.code === entitlements.data?.packageCode}
-              onBuy={() => setBuying(salesPackage)}
-            />
-          ))}
+          {packages.data
+            // On a paid plan the free one is not something to choose.
+            .filter((entry) => !(entry.pricePaise === 0 && onPaidPlan(entitlements.data)))
+            .map((salesPackage) => (
+              <PackageCard
+                key={salesPackage.id}
+                salesPackage={salesPackage}
+                current={salesPackage.code === entitlements.data?.packageCode}
+                onBuy={() => setBuying(salesPackage)}
+              />
+            ))}
         </div>
       )}
 
-      <CheckoutDialog salesPackage={buying} onOpenChange={(open) => !open && setBuying(null)} />
+      <CheckoutDialog
+        salesPackage={buying}
+        current={entitlements.data}
+        onOpenChange={(open) => !open && setBuying(null)}
+      />
     </div>
   );
 }
@@ -200,7 +212,8 @@ function PackageCard({
       <CardFooter>
         {!free && (
           <Button className="w-full" onClick={onBuy}>
-            Buy
+            {/* Buying the plan you are on extends it; say so. */}
+            {current && salesPackage.packageType === "LISTING" ? "Extend" : "Buy"}
           </Button>
         )}
       </CardFooter>
@@ -219,9 +232,11 @@ function PackageCard({
  */
 function CheckoutDialog({
   salesPackage,
+  current,
   onOpenChange,
 }: {
   salesPackage: PackageResponse | null;
+  current: EntitlementsResponse | null;
   onOpenChange: (open: boolean) => void;
 }) {
   return (
@@ -230,6 +245,7 @@ function CheckoutDialog({
         <CheckoutForm
           key={salesPackage.id}
           salesPackage={salesPackage}
+          notice={listingPackNotice(salesPackage, current)}
           onClose={() => onOpenChange(false)}
         />
       )}
@@ -239,9 +255,11 @@ function CheckoutDialog({
 
 function CheckoutForm({
   salesPackage,
+  notice,
   onClose,
 }: {
   salesPackage: PackageResponse;
+  notice: CheckoutNotice | null;
   onClose: () => void;
 }) {
   // Boosts and takeovers promote one live listing, so they need to know which.
@@ -251,12 +269,26 @@ function CheckoutForm({
     [needsListing],
   );
   const [propertyId, setPropertyId] = useState<string>("");
+  // Slots are sold per city: once a listing is picked, ask how many are left
+  // in its city, so a sold-out slot is seen here rather than at checkout.
+  const city = live.data?.content.find((listing) => listing.id === propertyId)?.city ?? null;
+  const inventory = useAsync(
+    () => (needsListing && city ? billingApi.packages(city) : Promise.resolve(null)),
+    [needsListing, city],
+  );
+  const scoped = city ? inventory.data?.find((entry) => entry.code === salesPackage.code) : null;
+  const slots = scoped ? slotAvailability(scoped) : null;
   const [couponCode, setCouponCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<CheckoutResponse | null>(null);
+  // A refusal (a pack too small for what is live, a sold-out slot, a bad
+  // coupon) is shown in the dialog, where the buyer is deciding, not as a
+  // toast that is gone before it is read.
+  const [refusal, setRefusal] = useState<{ message: string; tooSmall: boolean } | null>(null);
 
   async function checkout() {
     setSubmitting(true);
+    setRefusal(null);
     try {
       const created = await billingApi.checkout({
         packageCode: salesPackage.code,
@@ -272,9 +304,14 @@ function CheckoutForm({
         items: [planItem({ ...created, packageType: salesPackage.packageType }, created.amountPaise / 100)],
       });
     } catch (caught) {
-      // Sold-out inventory, a used-up coupon or a listing that is not live all
-      // come back as readable refusals.
-      toast.error(caught instanceof ApiError ? caught.userMessage : "Could not start checkout");
+      // Sold-out inventory, a used-up coupon, a listing that is not live, or a
+      // listing pack smaller than what is live (409) all come back as
+      // readable refusals.
+      if (caught instanceof ApiError && caught.isSessionExpired) return;
+      setRefusal({
+        message: caught instanceof ApiError ? caught.userMessage : "Could not start checkout",
+        tooSmall: caught instanceof ApiError && caught.status === 409,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -353,6 +390,39 @@ function CheckoutForm({
           </div>
         )}
 
+        {slots?.kind === "left" && (
+          <p className="text-sm text-muted-foreground">
+            {slots.count === 1 ? "1 slot" : `${slots.count} slots`} left in {city}.
+          </p>
+        )}
+        {slots?.kind === "sold-out" && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" />
+            <AlertTitle>Sold out in {city}</AlertTitle>
+            <AlertDescription>
+              Every slot for this package in {city} is taken. Pick a listing in another city, or try
+              again when a slot frees up.
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {notice && <PlanChangeNotice notice={notice} />}
+
+        {refusal && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" />
+            <AlertTitle>Checkout refused</AlertTitle>
+            <AlertDescription>
+              <p>{refusal.message}</p>
+              {refusal.tooSmall && (
+                <Link className="underline" href="/dashboard">
+                  Go to my listings
+                </Link>
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+
         <div className="space-y-2">
           <Label htmlFor="checkout-coupon">Coupon (optional)</Label>
           <Input
@@ -370,11 +440,69 @@ function CheckoutForm({
         </Button>
         <Button
           onClick={() => void checkout()}
-          disabled={submitting || (needsListing && !propertyId)}
+          disabled={
+            submitting ||
+            (needsListing && !propertyId) ||
+            notice?.kind === "too-small" ||
+            slots?.kind === "sold-out"
+          }
         >
           {submitting ? "Creating order…" : "Create order"}
         </Button>
       </DialogFooter>
     </DialogContent>
   );
+}
+
+/** What this listing pack does to the current plan, before any money moves. */
+function PlanChangeNotice({ notice }: { notice: CheckoutNotice }) {
+  switch (notice.kind) {
+    case "extend":
+      return (
+        <Alert>
+          <Info className="size-4" />
+          <AlertTitle>Extends your current plan</AlertTitle>
+          <AlertDescription>
+            Your plan runs on until {formatDate(notice.until.toISOString())}, counted from its
+            current end date.
+          </AlertDescription>
+        </Alert>
+      );
+    case "replace":
+      return (
+        <Alert>
+          <Info className="size-4" />
+          <AlertTitle>Replaces {notice.currentName}</AlertTitle>
+          <AlertDescription>
+            {notice.daysLeft > 0
+              ? `${notice.currentName} has ${notice.daysLeft} day${notice.daysLeft === 1 ? "" : "s"} left. They are not carried over: this pack starts when the payment is confirmed.`
+              : "This pack starts when the payment is confirmed."}
+          </AlertDescription>
+        </Alert>
+      );
+    case "upgrade-from-free":
+      return (
+        <Alert>
+          <Info className="size-4" />
+          <AlertTitle>Replaces the {notice.currentName} plan</AlertTitle>
+          <AlertDescription>This pack starts when the payment is confirmed.</AlertDescription>
+        </Alert>
+      );
+    case "too-small":
+      return (
+        <Alert variant="destructive">
+          <AlertTriangle className="size-4" />
+          <AlertTitle>Too small for your live listings</AlertTitle>
+          <AlertDescription>
+            <p>
+              You have {notice.live} live listings; this pack allows {notice.allowed}. Archive some
+              first or choose a bigger pack.
+            </p>
+            <Link className="underline" href="/dashboard">
+              Go to my listings
+            </Link>
+          </AlertDescription>
+        </Alert>
+      );
+  }
 }

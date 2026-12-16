@@ -7,7 +7,7 @@ import { Heart } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { ApiError } from "@/lib/api/client";
+import { toastApiError } from "@/lib/api/toast-error";
 import { shortlistApi } from "@/lib/api/endpoints";
 import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/use-async";
@@ -73,9 +73,7 @@ function SignedInShortlistButton({
       }
       setOverride(!saved);
     } catch (caught) {
-      toast.error(
-        caught instanceof ApiError ? caught.userMessage : "Could not update your shortlist",
-      );
+      toastApiError(caught, "Could not update your shortlist");
     } finally {
       setBusy(false);
     }

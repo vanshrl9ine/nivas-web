@@ -99,8 +99,8 @@ export function PropertyCard({
             )}
             {property.bathrooms != null && (
               <span className="flex items-center gap-1">
-                <Bath className="size-3" />
-                {property.bathrooms}
+                <Bath className="size-3" aria-hidden />
+                {property.bathrooms} bath{property.bathrooms === 1 ? "" : "s"}
               </span>
             )}
             {property.areaSqft && (
@@ -113,9 +113,10 @@ export function PropertyCard({
 
           <div className="flex items-center justify-between border-t pt-2 text-xs text-muted-foreground">
             <span>{formatRelative(property.publishedAt)}</span>
-            <span className="flex items-center gap-1">
-              <Eye className="size-3" />
-              {formatNumber(property.viewCount ?? 0)}
+            <span className="flex items-center gap-1" title="Views">
+              <Eye className="size-3" aria-hidden />
+              {formatNumber(property.viewCount ?? 0)}{" "}
+              {(property.viewCount ?? 0) === 1 ? "view" : "views"}
             </span>
           </div>
         </CardContent>

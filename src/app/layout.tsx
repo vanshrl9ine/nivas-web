@@ -18,7 +18,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nivas — find your next home",
+  // Each page names itself (WEB-17); the brand follows.
+  title: { default: "Nivas — find your next home", template: "%s — Nivas" },
   description:
     "Property search over Elasticsearch, backed by Postgres. Faceted, geo-aware listing search with saved-search alerts.",
 };
@@ -39,7 +40,7 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <footer className="border-t py-6">
             <div className="mx-auto max-w-7xl px-4 text-sm text-muted-foreground">
-              Nivas — Spring Boot · Postgres · Elasticsearch · Redis · Kafka
+              © Nivas. Homes to rent and buy across India.
             </div>
           </footer>
           <Toaster richColors position="top-center" />

@@ -22,16 +22,17 @@ async function fillRegister(page: import("@playwright/test").Page, data: { fullN
   await page.getByRole("button", { name: /create (an )?account|sign up|register/i }).click();
 }
 
-test(...check("journey.auth.sign-in-next", "UAT-020 wrong password shows a readable error; the right one lands on next=", async ({ page }) => {
-  const seeker = ACCOUNTS.seeker;
+test(...check("journey.auth.sign-in-next", "UAT-020 wrong password shows a readable error; the right one lands on next=", async ({ page, api }) => {
+  // A run account: wrong passwords count towards a sign-in lockout, which must never hit the shared demo accounts.
+  const account = await createRunAccount(api, "SEEKER", "wrong-password");
   await page.goto("/login?next=/shortlist");
   await dismissConsent(page);
-  await emailField(page).fill(seeker.email!);
+  await emailField(page).fill(account.email);
   await page.getByLabel(/^password$/i).fill("not-the-password-123");
   await page.getByRole("button", { name: /^sign in$/i }).click();
   await expect(page.getByText(/(invalid|wrong|incorrect) (email or password|password)|email or password (is )?(wrong|incorrect)/i).first()).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
-  await page.getByLabel(/^password$/i).fill(seeker.password);
+  await page.getByLabel(/^password$/i).fill(account.password);
   await page.getByRole("button", { name: /^sign in$/i }).click();
   await expect(page).toHaveURL((url) => url.pathname === "/shortlist");
 }));

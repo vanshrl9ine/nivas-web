@@ -7,14 +7,13 @@ import { usePathname, useSearchParams } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import {
+  ANALYTICS_CONSENT_KEY as CONSENT_KEY,
   ANALYTICS_DEBUG,
   GA_MEASUREMENT_ID,
   pageView,
   setAnalyticsConsent,
   untrackedPath,
 } from "@/lib/analytics";
-
-const CONSENT_KEY = "nivas.analytics.consent";
 
 /** The window event the footer's "Cookie settings" sends to reopen the banner. */
 export const COOKIE_SETTINGS_EVENT = "nivas:cookie-settings";

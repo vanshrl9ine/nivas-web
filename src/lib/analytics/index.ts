@@ -42,6 +42,19 @@ declare global {
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "";
 export const ANALYTICS_DEBUG = process.env.NEXT_PUBLIC_ANALYTICS_DEBUG === "true";
 
+/** Where the cookie banner keeps the visitor's answer: "granted" or "denied". */
+export const ANALYTICS_CONSENT_KEY = "nivas.analytics.consent";
+
+/** True only once the visitor has allowed analytics cookies on this browser. */
+export function analyticsConsentGranted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ANALYTICS_CONSENT_KEY) === "granted";
+  } catch {
+    return false;
+  }
+}
+
 function gtag(): Gtag | null {
   if (typeof window === "undefined") return null;
   return window.gtag ?? null;

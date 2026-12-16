@@ -1,25 +1,37 @@
 import { ContactCard } from "@/components/contact/contact-card";
 import { StickyContactBar } from "@/components/contact/sticky-contact-bar";
 import { ReportListingButton } from "@/components/report/report-listing-button";
-import type { SeoListingDetail } from "@/lib/api/types-seo";
+import type { ContactListing } from "@/components/contact/contact-listing";
+import type { SeoSeller } from "@/lib/api/types-seo";
 
 /**
  * Where the listing page mounts fe2's contact islands (backlog §1.4). They are
- * server-rendered shells that hydrate; the props are SEO-detail fields only, so
- * no personal data reaches the HTML or the RSC payload (DEC-01).
- *
- * FE1-00 fixes the mount point and the props; FE1-04 places it on
- * `/properties/[slug]` (the contact card beside the specs, the report button
- * under them, the sticky bar at the end of the page for phones, T-14).
+ * server-rendered shells that hydrate. The page builds their props field by
+ * field (`contactListingProps`, `sellerProps` in ./island-props), so only those
+ * fields reach the RSC payload; none of them is personal data (DEC-01).
  */
-export function ListingContactCard({ listing }: { listing: SeoListingDetail }) {
-  return <ContactCard listing={listing} seller={listing.seller} />;
+export function ListingContactCard({
+  listing,
+  seller,
+}: {
+  listing: ContactListing;
+  seller: SeoSeller;
+}) {
+  return <ContactCard listing={listing} seller={seller} />;
 }
 
-export function ListingReportButton({ listing }: { listing: SeoListingDetail }) {
-  return <ReportListingButton listingId={listing.id} />;
+export function ListingReportButton({ listingId }: { listingId: string }) {
+  return <ReportListingButton listingId={listingId} />;
 }
 
-export function ListingStickyContactBar({ listing }: { listing: SeoListingDetail }) {
-  return <StickyContactBar listing={listing} />;
+export function ListingStickyContactBar({
+  listing,
+  seller,
+  slug,
+}: {
+  listing: ContactListing;
+  seller: SeoSeller;
+  slug: string;
+}) {
+  return <StickyContactBar listing={{ ...listing, seller, slug }} />;
 }

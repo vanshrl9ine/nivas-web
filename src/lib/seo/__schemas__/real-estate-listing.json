@@ -1,0 +1,12 @@
+{
+  "$id": "https://nivas.example/schemas/real-estate-listing.json",
+  "title": "RealEstateListing",
+  "type": "object",
+  "required": ["@type", "@id", "url", "name", "mainEntity"],
+  "properties": {
+    "@type": { "const": "RealEstateListing" },
+    "url": { "type": "string", "pattern": "^https://[^\\s]+/properties/" },
+    "datePosted": { "type": "string" },
+    "mainEntity": { "type": "object", "required": ["@id"] }
+  }
+}

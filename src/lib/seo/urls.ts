@@ -23,6 +23,15 @@ export function absoluteUrl(path: string): string {
   return `${siteUrl()}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
+/**
+ * A page's canonical URL exactly as the page's `<link rel="canonical">` shows
+ * it: Next writes the site root as the bare origin ("https://www.nivas.in"),
+ * so sitemaps do the same and the two strings always match.
+ */
+export function canonicalUrl(path: string): string {
+  return path === "/" ? siteUrl() : absoluteUrl(path);
+}
+
 // -- listing refs ---------------------------------------------------------------
 
 /** 8 characters of lower-case Crockford base32 (no i, l, o, u). */
@@ -67,21 +76,39 @@ export interface ListingPathInput {
  * ref yet: it gets `/properties/{id}`, which the proxy 301s to the canonical URL.
  */
 export function listingPath(listing: ListingPathInput): string {
-  if (listing.ref) {
-    return listing.slug
+  if (listing.ref && isRef(listing.ref)) {
+    return isSlug(listing.slug)
       ? `/properties/${listing.slug}-${listing.ref}`
       : `/properties/${listing.ref}`;
   }
-  if (listing.id) return `/properties/${listing.id}`;
-  throw new Error("listingPath needs a ref or an id");
+  if (listing.id && UUID_PATTERN.test(listing.id)) return `/properties/${listing.id.toLowerCase()}`;
+  throw new Error("listingPath needs a valid ref or id");
 }
 
+/** Slugs are lower-case words joined by single hyphens (§3.0.1). */
+export const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export function isSlug(value: string | null | undefined): value is string {
+  return typeof value === "string" && SLUG_PATTERN.test(value);
+}
+
+function slugOrThrow(value: string, what: string): string {
+  const slug = value.toLowerCase();
+  if (!isSlug(slug)) {
+    // A city *name* ("New Delhi") is not a slug: link through searchPathFor instead.
+    throw new Error(`${what} must be a slug, got ${JSON.stringify(value)}`);
+  }
+  return slug;
+}
+
+/** `/city/{slug}`. Throws on anything that isn't a slug (use `searchPathFor` for names). */
 export function cityPath(citySlug: string): string {
-  return `/city/${citySlug.toLowerCase()}`;
+  return `/city/${slugOrThrow(citySlug, "citySlug")}`;
 }
 
+/** `/city/{city}/{locality}`. Throws on anything that isn't a slug. */
 export function localityPath(citySlug: string, localityUrlSlug: string): string {
-  return `${cityPath(citySlug)}/${localityUrlSlug.toLowerCase()}`;
+  return `${cityPath(citySlug)}/${slugOrThrow(localityUrlSlug, "localityUrlSlug")}`;
 }
 
 /**
@@ -93,9 +120,20 @@ export function landingPath(criteria: LandingCriteria): string | null {
   return facet === null ? null : `/${sectionFor(criteria.listingType)}/${facet}`;
 }
 
+/**
+ * The `/search` query for criteria. `sellerType` is set here when the shared
+ * serialiser leaves it out (fe2 added it there after wave 1; until that merges
+ * a by-owner landing would otherwise list agents too). A no-op once it does.
+ */
+export function searchQuery(criteria: SearchCriteria): URLSearchParams {
+  const params = criteriaToSearchParams(criteria);
+  if (criteria.sellerType && !params.has("sellerType")) params.set("sellerType", criteria.sellerType);
+  return params;
+}
+
 /** `/search?…` for criteria (noindex, disallowed): for filters a landing can't express. */
 export function searchPathFor(criteria: SearchCriteria): string {
-  const query = criteriaToSearchParams(criteria).toString();
+  const query = searchQuery(criteria).toString();
   return query ? `/search?${query}` : "/search";
 }
 
@@ -109,4 +147,18 @@ export function canonicalPath(path: string, page?: number | null): string {
   if (clean.length > 1) clean = clean.replace(/\/+$/, "");
   if (clean === "") clean = "/";
   return page != null && Number.isInteger(page) && page >= 2 ? `${clean}?page=${page}` : clean;
+}
+
+/**
+ * Canonical paths of organic result cards, for `itemList()`; a card without a
+ * usable ref or id is skipped rather than breaking the page.
+ */
+export function organicListingPaths(cards: readonly ListingPathInput[]): string[] {
+  return cards.flatMap((card) => {
+    try {
+      return [listingPath(card)];
+    } catch {
+      return [];
+    }
+  });
 }

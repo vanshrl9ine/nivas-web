@@ -5,6 +5,7 @@ import { PUBLIC, PRIVATE, empty, fieldErrors, json, ok, problem } from "../lib/h
 import { isSeller, requireUser } from "../lib/auth.mjs";
 import { goneInfo, isGone, isLive, ownerDetail, ownerListing, page, publicDetail, sellerOf, seoDetail, summary } from "../lib/project.mjs";
 import { median } from "../lib/search.mjs";
+import { alertInstantMatches } from "./engagement.mjs";
 import { REF_PATTERN, UUID_PATTERN, httpDate, isoNow, listingSlug, newId, newRef } from "../lib/util.mjs";
 
 export const BOT_PATTERN = /googlebot|bingbot|adsbot-google|facebookexternalhit|whatsapp|slurp|duckduckbot|yandexbot|applebot|lighthouse|bot|crawler|spider|preview/i;
@@ -177,9 +178,11 @@ export function register(router) {
       listing.closedAt = null;
       listing.closedReason = null;
     }
+    const wentLive = status === "ACTIVE" && listing.status !== "ACTIVE";
     listing.status = status;
     listing.updatedAt = now;
     listing.version += 1;
+    if (wentLive) alertInstantMatches(ctx.state, listing);
     return ok(ownerDetail(ctx.state, listing), PRIVATE);
   }, { group: "properties" });
 
@@ -202,6 +205,7 @@ export function register(router) {
     listing.closedAt = null;
     listing.updatedAt = isoNow();
     listing.version += 1;
+    alertInstantMatches(ctx.state, listing);
     return ok(ownerDetail(ctx.state, listing), PRIVATE);
   }, { group: "properties" });
 
@@ -369,6 +373,7 @@ function upsert(ctx, existing) {
   if (!existing) {
     state.listings.push(listing);
     state.record("listing_created", { ref: listing.ref, id: listing.id, flagged: confirmed && Boolean(m) });
+    alertInstantMatches(state, listing); // post-moderation (DEC-08): a new listing is live at once
   }
   if (!cityBySlug(listing.citySlug)) throw new Error("city vanished");
   return json(existing ? 200 : 201, ownerDetail(state, listing), PRIVATE);

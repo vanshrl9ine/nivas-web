@@ -37,11 +37,25 @@ export function Pager(props: PagerProps) {
   return "hrefFor" in props ? <AnchorPager {...props} /> : <ButtonPager {...props} />;
 }
 
+/**
+ * Page numbers the anchor pager links to: the first, the last and two either
+ * side of the current one; null marks a gap. Every page stays within a few
+ * hops of page 1, which keeps deep pages crawlable.
+ */
+export function pageWindow(current: number, total: number, radius = 2): (number | null)[] {
+  const pages: (number | null)[] = [];
+  for (let n = 1; n <= total; n += 1) {
+    if (n === 1 || n === total || Math.abs(n - current) <= radius) pages.push(n);
+    else if (pages[pages.length - 1] !== null) pages.push(null);
+  }
+  return pages;
+}
+
 function AnchorPager({ page, total, hrefFor, className = "mt-6" }: AnchorPagerProps) {
   if (total <= 1) return null;
   const current = Math.min(Math.max(page, 1), total);
   return (
-    <nav aria-label="Pages" className={`${className} flex items-center justify-center gap-2`}>
+    <nav aria-label="Pages" className={`${className} flex flex-wrap items-center justify-center gap-2`}>
       {current > 1 ? (
         <Button asChild variant="outline" size="sm">
           <Link href={hrefFor(current - 1)} rel="prev">
@@ -53,7 +67,32 @@ function AnchorPager({ page, total, hrefFor, className = "mt-6" }: AnchorPagerPr
           Previous
         </Button>
       )}
-      <span className="px-3 text-sm text-muted-foreground" aria-current="page">
+      <ol className="flex items-center gap-1">
+        {pageWindow(current, total).map((n, index) =>
+          n === null ? (
+            <li key={`gap-${index}`} aria-hidden className="px-1 text-muted-foreground">
+              …
+            </li>
+          ) : (
+            <li key={n}>
+              {n === current ? (
+                <span aria-current="page" className="inline-flex min-w-8 justify-center rounded-md bg-primary px-2 py-1 text-sm text-primary-foreground">
+                  {n}
+                </span>
+              ) : (
+                <Link
+                  href={hrefFor(n)}
+                  aria-label={`Page ${n}`}
+                  className="inline-flex min-w-8 justify-center rounded-md px-2 py-1 text-sm hover:bg-accent"
+                >
+                  {n}
+                </Link>
+              )}
+            </li>
+          ),
+        )}
+      </ol>
+      <span className="sr-only">
         Page {current} of {total}
       </span>
       {current < total ? (

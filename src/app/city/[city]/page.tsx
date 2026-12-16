@@ -1,219 +1,187 @@
-"use client";
-
+import type { Metadata } from "next";
 import Link from "next/link";
-import { use, useEffect, useRef } from "react";
-import { ArrowRight, Bed, ImageOff, MapPin, Maximize } from "lucide-react";
+import { notFound, permanentRedirect } from "next/navigation";
+import { cache } from "react";
+import { ArrowRight } from "lucide-react";
 
-import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Badge } from "@/components/ui/badge";
+import { AtAGlance } from "@/components/city/guide/at-a-glance";
+import { GuideFaq } from "@/components/city/guide/guide-faq";
+import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
+import { CitySwitcher } from "@/components/city/city-switcher";
+import { HomeSections } from "@/components/city/home-sections";
+import { JsonLd } from "@/components/seo/json-ld";
 import { Button } from "@/components/ui/button";
-import { homeApi, localityApi } from "@/lib/api/endpoints";
-import type { HomePageResponse, HomeSection, PropertySummary } from "@/lib/api/types";
-import { promotionParams, track } from "@/lib/analytics";
-import { formatArea, formatBedrooms, formatPriceFor, humanise } from "@/lib/format";
-import { useAsync } from "@/lib/use-async";
+import type { ListingType } from "@/lib/api/types";
+import type { LocalityFacetBucket } from "@/lib/api/types-seo";
+import { getCities, getCityHome, getPlace, getSearchStats, searchListings } from "@/lib/server/api";
+import type { FacetGroup } from "@/lib/seo/facets";
+import { cityHubDescription, cityHubTitle, landingLinkLabel } from "@/lib/seo/hub-text";
+import { isCityIndexable } from "@/lib/seo/indexability";
+import { breadcrumbs, faqPage, graph, itemList } from "@/lib/seo/jsonld";
+import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
+import { cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
 
-export default function CityHomePage({ params }: { params: Promise<{ city: string }> }) {
-  const { city: slug } = use(params);
-  const home = useAsync(() => homeApi.city(slug), [slug]);
-  const cities = useAsync(() => localityApi.cities(), []);
+export const revalidate = 300;
 
-  // The search page filters on the city's display name ("Bengaluru"), not the slug.
-  const cityName =
-    cities.data?.find((name) => name.toLowerCase() === slug.toLowerCase()) ?? humanise(slug);
+/** No city is pre-rendered at build; each is rendered on first request and kept for 300 s. */
+export function generateStaticParams(): { city: string }[] {
+  return [];
+}
+
+type Params = Promise<{ city: string }>;
+
+const LANDING_LINKS: { listingType: ListingType; group: FacetGroup }[] = [
+  { listingType: "RENT", group: "properties" },
+  { listingType: "RENT", group: "flats" },
+  { listingType: "SALE", group: "properties" },
+  { listingType: "SALE", group: "flats" },
+];
+
+/**
+ * The city and everything the page shows, resolved before any JSX so 404 and
+ * 308 are real status codes (no `loading.tsx` on this route). Shared by
+ * `generateMetadata` and the page: one set of requests per render.
+ */
+const loadCity = cache(async (segment: string) => {
+  const place = await getPlace(segment);
+  if (!place.ok) notFound();
+  if (place.data.state === "MOVED") permanentRedirect(cityPath(place.data.city.slug));
+  const city = place.data.city;
+  if (city.slug !== segment) permanentRedirect(cityPath(city.slug));
+
+  const [home, search, cities, stats] = await Promise.all([
+    getCityHome(city.slug),
+    searchListings({ city: city.slug, size: 1 }),
+    getCities(),
+    // The guide (FE1-14) is secondary: on error the hub renders without it.
+    getSearchStats(city.slug).catch(() => null),
+  ]);
+  if (!home.ok) notFound();
+  if (!search.ok) throw new Error(`search for city ${city.slug} answered ${search.status}`);
+
+  const localities = (search.data.facets.localities ?? []).filter(
+    (bucket: LocalityFacetBucket) => bucket.count > 0 && isSlug(bucket.urlSlug),
+  );
+  return {
+    city,
+    home: home.data,
+    activeCount: search.data.results.totalElements,
+    localities,
+    cities: cities.ok ? cities.data.filter((c) => c.active) : [],
+    stats,
+  };
+});
+
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const { city: segment } = await params;
+  const { city, activeCount, localities } = await loadCity(segment);
+  return pageMetadata({
+    title: cityHubTitle(city.name),
+    description: cityHubDescription(
+      city.name,
+      activeCount,
+      localities.map((l) => l.label),
+    ),
+    path: cityPath(city.slug),
+    robots: isCityIndexable(activeCount) ? ROBOTS_INDEX : ROBOTS_NOINDEX_FOLLOW,
+  });
+}
+
+/**
+ * `/city/{c}`: the city hub, server-rendered (ISR 300). The takeover and
+ * featured homes render through fe2's `PromotedSlot`, which labels them and
+ * counts impressions and clicks on the shared beacon.
+ */
+export default async function CityHubPage({ params }: { params: Params }) {
+  const { city: segment } = await params;
+  const { city, home, activeCount, localities, cities, stats } = await loadCity(segment);
+  const guidePlace: GuidePlace = { name: city.name, fullName: city.name, kind: "city" };
+  const faq = stats ? guideFaq(guidePlace, stats) : [];
+  const hasHomes = home.sections.some((section) => section.listings.length > 0);
+  // ItemList: organic rails only; promoted homes never reach structured data.
+  const organic = home.sections.filter((section) => section.kind === "ORGANIC").flatMap((section) => section.listings);
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-8">
+      <JsonLd
+        data={graph(
+          breadcrumbs([{ name: "Home", path: "/" }, { name: city.name }]),
+          itemList([...new Set(organicListingPaths(organic))]),
+          faq.length > 0 ? faqPage(faq) : null,
+        )}
+      />
       <header className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm text-muted-foreground">Homes in</p>
-            <h1 className="text-3xl font-bold tracking-tight">{cityName}</h1>
+            <h1 className="text-3xl font-bold tracking-tight">{city.name}</h1>
+            {activeCount > 0 && (
+              <p className="mt-1 text-sm text-muted-foreground">
+                {activeCount.toLocaleString("en-IN")} {activeCount === 1 ? "home" : "homes"} for rent and sale
+              </p>
+            )}
           </div>
           <Button asChild variant="outline">
-            <Link href={`/search?city=${encodeURIComponent(cityName)}`}>
-              See all homes in {cityName}
-              <ArrowRight className="size-4" />
+            <Link href={searchPathFor({ city: city.name })}>
+              See all homes in {city.name}
+              <ArrowRight className="size-4" aria-hidden />
             </Link>
           </Button>
         </div>
-        {cities.data && <CitySwitcher cities={cities.data} current={slug} />}
+        <CitySwitcher cities={cities} current={city.slug} />
       </header>
 
-      {home.error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Couldn&apos;t load {cityName}</AlertTitle>
-          <AlertDescription>{home.error.message}</AlertDescription>
-        </Alert>
-      ) : !home.data ? (
-        <RailSkeleton />
+      {hasHomes ? (
+        <HomeSections sections={home.sections} listName="city_hub" />
       ) : (
-        <CityHome page={home.data} city={slug} cityName={cityName} />
+        <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
+          No homes are listed in {city.name} yet.
+        </p>
       )}
-    </div>
-  );
-}
 
-function CityHome({ page, city, cityName }: { page: HomePageResponse; city: string; cityName: string }) {
-  usePromotionImpressions(page, city);
-
-  if (page.sections.every((section) => section.listings.length === 0)) {
-    return (
-      <p className="rounded-lg border border-dashed p-10 text-center text-muted-foreground">
-        No homes are listed in {cityName} yet.
-      </p>
-    );
-  }
-
-  return (
-    <>
-      {page.sections.map((section) =>
-        section.listings.length === 0 ? null : section.id === "takeover" ? (
-          <TakeoverHero key={section.id} section={section} city={city} />
-        ) : (
-          <Rail key={section.id} section={section} city={city} />
-        ),
+      {localities.length > 0 && (
+        <section aria-labelledby="localities" className="space-y-4">
+          <h2 id="localities" className="text-xl font-semibold">
+            Localities in {city.name}
+          </h2>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            {localities.map((locality) => (
+              <li key={locality.key}>
+                <Link
+                  href={localityPath(city.slug, locality.urlSlug)}
+                  className="flex justify-between gap-2 rounded-md border px-3 py-2 text-sm hover:bg-accent"
+                >
+                  <span>{locality.label}</span>
+                  <span className="text-muted-foreground">{locality.count.toLocaleString("en-IN")}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-    </>
-  );
-}
 
-/**
- * Reports each paid section once per page load. A seeker who switches city
- * and comes back sees the placement again, so that is a second impression.
- */
-function usePromotionImpressions(page: HomePageResponse, city: string) {
-  const reported = useRef<HomePageResponse | null>(null);
-  useEffect(() => {
-    if (reported.current === page) return;
-    reported.current = page;
-    for (const section of page.sections) {
-      if (section.kind === "PROMOTED" && section.listings.length > 0) {
-        track("view_promotion", promotionParams(section, city));
-      }
-    }
-  }, [page, city]);
-}
+      {stats && <AtAGlance place={guidePlace} stats={stats} />}
 
-function selectPromotion(section: HomeSection, city: string, listing: PropertySummary) {
-  const params = promotionParams(section, city);
-  track("select_promotion", {
-    ...params,
-    items: params.items.filter((item) => item.item_id === listing.id),
-  });
-}
+      <nav aria-labelledby="browse-landings" className="space-y-3">
+        <h2 id="browse-landings" className="text-xl font-semibold">
+          Rent or buy in {city.name}
+        </h2>
+        <ul className="flex flex-wrap gap-2">
+          {LANDING_LINKS.map((link) => {
+            const href = landingPath({ ...link, citySlug: city.slug });
+            if (!href) return null;
+            return (
+              <li key={href}>
+                <Button asChild variant="outline" size="sm">
+                  <Link href={href}>{landingLinkLabel(link, city.name)}</Link>
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
 
-/** The Audience Maximizer: one advertiser owns the top of the city page. */
-function TakeoverHero({ section, city }: { section: HomeSection; city: string }) {
-  const listing = section.listings[0];
-  const href = `/properties/${listing.id}`;
-  const onSelect = () => selectPromotion(section, city, listing);
-
-  return (
-    <section aria-label={section.title} className="overflow-hidden rounded-2xl border bg-card shadow-sm">
-      <div className="grid md:grid-cols-[3fr_2fr]">
-        <Link href={href} onClick={onSelect} className="relative block aspect-[16/10] bg-muted md:aspect-auto md:min-h-[24rem]">
-          {listing.coverImageUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={listing.coverImageUrl} alt={listing.title} className="size-full object-cover" />
-          ) : (
-            <div className="flex size-full items-center justify-center text-muted-foreground">
-              <ImageOff className="size-10" />
-            </div>
-          )}
-        </Link>
-
-        <div className="flex flex-col justify-between gap-6 p-6 md:p-8">
-          <div className="space-y-4">
-            <div className="flex items-center gap-2">
-              <Badge className="bg-amber-500 text-white hover:bg-amber-500">Promoted</Badge>
-              <span className="text-xs uppercase tracking-wide text-muted-foreground">{section.title}</span>
-            </div>
-            <h2 className="text-2xl font-semibold leading-tight">{listing.title}</h2>
-            <p className="text-3xl font-bold">{formatPriceFor(listing.price, listing.listingType)}</p>
-            <div className="space-y-2 text-sm text-muted-foreground">
-              <p className="flex items-center gap-2">
-                <MapPin className="size-4 shrink-0" />
-                {[listing.localityName, humanise(listing.city)].filter(Boolean).join(", ")}
-              </p>
-              <p className="flex flex-wrap gap-x-4 gap-y-1">
-                {listing.bedrooms != null && (
-                  <span className="flex items-center gap-1">
-                    <Bed className="size-4" />
-                    {formatBedrooms(listing.bedrooms)}
-                  </span>
-                )}
-                {listing.areaSqft && (
-                  <span className="flex items-center gap-1">
-                    <Maximize className="size-4" />
-                    {formatArea(listing.areaSqft)}
-                  </span>
-                )}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            <Button asChild size="lg">
-              <Link href={href} onClick={onSelect}>
-                View home
-              </Link>
-            </Button>
-            <Button asChild size="lg" variant="outline">
-              <Link href={`${href}#contact`} onClick={onSelect}>
-                Enquire
-              </Link>
-            </Button>
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Rail({ section, city }: { section: HomeSection; city: string }) {
-  const promoted = section.kind === "PROMOTED";
-  return (
-    <section aria-label={section.title} className="space-y-4">
-      <h2 className="text-xl font-semibold">{section.title}</h2>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-        {section.listings.map((listing) => (
-          <PropertyCard
-            key={listing.id}
-            property={listing}
-            promoted={promoted}
-            onSelect={promoted ? () => selectPromotion(section, city, listing) : undefined}
-          />
-        ))}
-      </div>
-    </section>
-  );
-}
-
-function CitySwitcher({ cities, current }: { cities: string[]; current: string }) {
-  return (
-    <nav aria-label="Cities" className="flex flex-wrap gap-2">
-      {cities.map((name) => {
-        const slug = name.toLowerCase();
-        const active = slug === current.toLowerCase();
-        return (
-          <Button key={name} asChild size="sm" variant={active ? "default" : "outline"}>
-            <Link href={`/city/${slug}`} aria-current={active ? "page" : undefined}>
-              {name}
-            </Link>
-          </Button>
-        );
-      })}
-    </nav>
-  );
-}
-
-function RailSkeleton() {
-  return (
-    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-      {Array.from({ length: 4 }, (_, i) => (
-        <PropertyCardSkeleton key={i} />
-      ))}
+      <GuideFaq name={city.name} pageType="city" entries={faq} />
     </div>
   );
 }

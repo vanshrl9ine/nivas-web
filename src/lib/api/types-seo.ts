@@ -236,7 +236,8 @@ export interface SitemapBucket {
   listingType: ListingType;
   propertyType: PropertyType;
   bedrooms: number | null;
-  sellerType: SellerType;
+  /** Null until the seller type is known (be2, BE2-03): never counts as an owner. */
+  sellerType: SellerType | null;
   citySlug: string;
   /** Null: listings with no locality. */
   localitySlug: string | null;

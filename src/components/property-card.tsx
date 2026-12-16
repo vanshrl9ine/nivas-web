@@ -1,7 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BadgeCheck, Bath, Bed, Eye, ImageOff, MapPin, Maximize, Navigation } from "lucide-react";
 
+import { summaryParams } from "@/components/listing/island-props";
 import { TrackedLink } from "@/components/listing/tracked-link";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +16,8 @@ import {
   humanise,
 } from "@/lib/format";
 import type { PropertySummary } from "@/lib/api/types";
+import { bundledImageEnv, isOptimisableImage } from "@/lib/seo/images";
+import { listingHeadline } from "@/lib/seo/listing-text";
 import { listingPath, type ListingPathInput } from "@/lib/seo/urls";
 
 /**
@@ -40,6 +44,12 @@ export interface PropertyCardProps {
   label?: ReactNode;
   /** The cover is the page's LCP candidate: load it eagerly at high priority. */
   priority?: boolean;
+  /**
+   * Report `select_item` when the card is followed (default). fe2's
+   * `PromotedSlot` passes false: it reports the promotion click itself, and a
+   * second `select_item` would double-count the card in list reports.
+   */
+  trackSelect?: boolean;
 }
 
 /** @deprecated The pre-round-2 client form; use `summary`, `position` and `listName`. */
@@ -54,20 +64,21 @@ export interface LegacyPropertyCardProps {
 export function PropertyCard(props: PropertyCardProps | LegacyPropertyCardProps) {
   if ("property" in props) return <LegacyPropertyCard {...props} />;
 
-  const { summary, position, listName, label, priority = false } = props;
+  const { summary, position, listName, label, priority = false, trackSelect = true } = props;
   return (
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
       <TrackedLink
         href={listingPath(summary)}
-        listing={summary}
+        params={summaryParams(summary)}
         listName={listName}
         position={position}
+        track={trackSelect}
         className="block"
       >
-        <Cover property={summary} priority={priority} />
+        <Cover property={summary} priority={priority} alt={cardHeadline(summary)} />
         <CardContent className="space-y-3 p-4">
           <PriceRow property={summary} label={label} />
-          <Details property={summary} />
+          <Details property={summary} heading={cardHeadline(summary)} />
           <div className="border-t pt-2 text-xs text-muted-foreground">
             {formatRelative(summary.publishedAt)}
           </div>
@@ -81,10 +92,10 @@ function LegacyPropertyCard({ property, onSelect, promoted = false }: LegacyProp
   return (
     <Card className="overflow-hidden py-0 transition-shadow hover:shadow-md">
       <Link href={`/properties/${property.id}`} className="block" onClick={onSelect}>
-        <Cover property={property} priority={false} promoted={promoted} showVerified />
+        <Cover property={property} priority={false} alt={cardHeadline(property)} promoted={promoted} showVerified />
         <CardContent className="space-y-3 p-4">
           <PriceRow property={property} />
-          <Details property={property} />
+          <Details property={property} heading={property.title} />
           <div className="flex items-center justify-between border-t pt-2 text-xs text-muted-foreground">
             <span>{formatRelative(property.publishedAt)}</span>
             <span className="flex items-center gap-1" title="Views">
@@ -99,28 +110,35 @@ function LegacyPropertyCard({ property, onSelect, promoted = false }: LegacyProp
   );
 }
 
+/** Grid columns: 1 below 640 px, 2 to 1024 px, then 3 (4 on wide rails, served the 3-column size). */
+const CARD_SIZES = "(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw";
+
 function Cover({
   property,
   priority,
+  alt,
   promoted = false,
   showVerified = false,
 }: {
   property: PropertySummary;
   priority: boolean;
+  /** Generated from fields; never the seller's free-text title. */
+  alt: string;
   promoted?: boolean;
   showVerified?: boolean;
 }) {
   return (
     <div className="relative aspect-[4/3] bg-muted">
       {property.coverImageUrl ? (
-        // Plain <img> until FE1-09 configures next/image for the image hosts.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <Image
           src={property.coverImageUrl}
-          alt={property.title}
-          className="size-full object-cover"
-          loading={priority ? "eager" : "lazy"}
-          fetchPriority={priority ? "high" : undefined}
+          alt={alt}
+          fill
+          sizes={CARD_SIZES}
+          quality={60}
+          className="object-cover"
+          preload={priority}
+          unoptimized={!isOptimisableImage(property.coverImageUrl, bundledImageEnv())}
         />
       ) : (
         <div className="flex size-full items-center justify-center text-muted-foreground">
@@ -177,10 +195,25 @@ function PriceRow({ property, label }: { property: PropertySummary; label?: Reac
   );
 }
 
-function Details({ property }: { property: PropertySummary }) {
+/**
+ * "2 BHK Apartment for Rent in Koramangala, Bengaluru": the card heading and
+ * image alt on server-rendered lists. The seller's title is free text that can
+ * carry a phone number, so it never reaches public HTML (§3.2).
+ */
+export function cardHeadline(property: PropertySummary): string {
+  return listingHeadline({
+    propertyType: property.propertyType,
+    bedrooms: property.bedrooms,
+    listingType: property.listingType,
+    city: { name: property.city?.trim() || "India" },
+    locality: property.localityName ? { name: property.localityName } : null,
+  });
+}
+
+function Details({ property, heading }: { property: PropertySummary; heading: string }) {
   return (
     <>
-      <h3 className="line-clamp-2 text-sm font-medium leading-snug">{property.title}</h3>
+      <h3 className="line-clamp-2 text-sm font-medium leading-snug">{heading}</h3>
 
       <div className="flex items-center gap-1 text-xs text-muted-foreground">
         <MapPin className="size-3 shrink-0" />

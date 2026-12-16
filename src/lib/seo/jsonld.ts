@@ -1,5 +1,8 @@
+import type { PropertyType } from "@/lib/api/types";
 import type { SeoListingDetail } from "@/lib/api/types-seo";
+import { humanise } from "@/lib/format";
 
+import { listingDescription, listingHeadline } from "./listing-text";
 import { absoluteUrl, siteUrl } from "./urls";
 
 /**
@@ -10,9 +13,8 @@ import { absoluteUrl, siteUrl } from "./urls";
  * seller contact data. Never pass seller names, phones, emails, street addresses
  * or agent RERA numbers in (T-23).
  *
- * Wave 0 (FE1-00): the signatures are final. `organization`, `webSite`,
- * `breadcrumbs`, `itemList` and `faqPage` are complete; `listingGraph` is a
- * minimal stub that FE1-07 fills in.
+ * The node shapes are checked against the JSON Schemas in `__schemas__/`
+ * (Google's required fields), in the builder tests and qa2's HTML crawl.
  */
 
 export type JsonLdValue = string | number | boolean | null | JsonLdNode | JsonLdValue[];
@@ -131,25 +133,129 @@ export function faqPage(qa: FaqEntry[]): JsonLdNode {
   };
 }
 
+/** schema.org type of the home itself; every one is paired with Product (§4.2). */
+const HOME_TYPES: Readonly<Record<PropertyType, string>> = {
+  APARTMENT: "Apartment",
+  STUDIO: "Apartment",
+  PENTHOUSE: "Apartment",
+  INDEPENDENT_HOUSE: "SingleFamilyResidence",
+  VILLA: "House",
+  PLOT: "Place",
+  OFFICE: "Place",
+  SHOP: "Place",
+};
+
+const MAX_IMAGES = 6;
+
+/** A plain decimal string with no grouping or exponent: "63500", "9500000.5". */
+export function priceString(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  return Number.isInteger(rounded) ? rounded.toFixed(0) : rounded.toFixed(2).replace(/0$/, "");
+}
+
+/** At most 3 decimals (about 100 m); never more precise than the API sent. */
+function roundGeo(value: number): number {
+  return Math.round(value * 1000) / 1000;
+}
+
+function imageUrl(url: string): string | null {
+  if (/^https?:\/\//i.test(url)) return url;
+  return url.startsWith("/") ? absoluteUrl(url) : null;
+}
+
 /**
  * The listing page's nodes: RealEstateListing, the Product/home with its Offer,
- * and the breadcrumb (tech-design §4.2). `path` is the canonical listing path.
- *
- * Stub (FE1-00): returns the RealEstateListing node only. FE1-07 adds the
- * Product/Offer node, geo and amenities.
+ * and, given `crumbs`, the BreadcrumbList (tech-design §4.2). `path` is the
+ * canonical listing path. Only fields the page itself shows are used; the
+ * seller (name, agency RERA number, phone), the street address, the seller's
+ * free text and view counts are left out on purpose (T-23). The project RERA
+ * id is allowed.
  */
-export function listingGraph(listing: SeoListingDetail, path: string): JsonLdNode[] {
+export function listingGraph(listing: SeoListingDetail, path: string, crumbs?: BreadcrumbItem[]): JsonLdNode[] {
   const url = absoluteUrl(path);
-  return [
+  const name = listingHeadline(listing);
+  const rent = listing.listingType === "RENT";
+  const homeType = HOME_TYPES[listing.propertyType] ?? "Place";
+  const price = priceString(listing.price);
+
+  const images = [...listing.images]
+    .sort((a, b) => a.position - b.position)
+    .map((image) => imageUrl(image.url))
+    .filter((image): image is string => image !== null)
+    .slice(0, MAX_IMAGES);
+  const area = listing.carpetAreaSqft ?? listing.builtUpAreaSqft;
+
+  const offer: JsonLdNode = {
+    "@type": "Offer",
+    url,
+    price,
+    priceCurrency: "INR",
+    availability: "https://schema.org/InStock",
+    businessFunction: rent ? "http://purl.org/goodrelations/v1#LeaseOut" : "http://purl.org/goodrelations/v1#Sell",
+    ...(listing.availableFrom ? { availabilityStarts: listing.availableFrom } : {}),
+    ...(listing.publishedAt ? { validFrom: listing.publishedAt } : {}),
+    ...(rent
+      ? {
+          priceSpecification: {
+            "@type": "UnitPriceSpecification",
+            price,
+            priceCurrency: "INR",
+            unitCode: "MON",
+            referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" },
+          },
+        }
+      : {}),
+  };
+
+  const home: JsonLdNode = {
+    "@type": ["Product", homeType],
+    "@id": `${url}#home`,
+    name,
+    description: listingDescription(listing),
+    ...(images.length > 0 ? { image: images } : {}),
+    category: `${humanise(listing.propertyType)} ${rent ? "for rent" : "for sale"}`,
+    ...(listing.bedrooms != null ? { numberOfRooms: listing.bedrooms, numberOfBedrooms: listing.bedrooms } : {}),
+    ...(listing.bathrooms != null ? { numberOfBathroomsTotal: listing.bathrooms } : {}),
+    ...(area ? { floorSize: { "@type": "QuantitativeValue", value: area, unitCode: "FTK" } } : {}),
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: listing.locality?.name ?? listing.city.name,
+      addressRegion: listing.city.state,
+      ...(listing.pincode ? { postalCode: listing.pincode } : {}),
+      addressCountry: "IN",
+    },
+    ...(listing.latitude != null && listing.longitude != null
+      ? { geo: { "@type": "GeoCoordinates", latitude: roundGeo(listing.latitude), longitude: roundGeo(listing.longitude) } }
+      : {}),
+    ...(listing.amenities.length > 0
+      ? {
+          amenityFeature: listing.amenities.map((amenity) => ({
+            "@type": "LocationFeatureSpecification",
+            name: humanise(amenity),
+            value: true,
+          })),
+        }
+      : {}),
+    ...(listing.reraId ? { identifier: { "@type": "PropertyValue", propertyID: "RERA", value: listing.reraId } } : {}),
+    offers: offer,
+  };
+
+  const nodes: JsonLdNode[] = [
     {
       "@type": "RealEstateListing",
       "@id": `${url}#listing`,
       url,
+      name,
       ...(listing.publishedAt ? { datePosted: listing.publishedAt } : {}),
       ...(listing.updatedAt ? { dateModified: listing.updatedAt } : {}),
       inLanguage: "en-IN",
+      mainEntity: { "@id": `${url}#home` },
+      ...(crumbs && crumbs.length > 0 ? { breadcrumb: { "@id": `${url}#breadcrumb` } } : {}),
     },
+    home,
   ];
+  if (crumbs && crumbs.length > 0) nodes.push(breadcrumbs(crumbs, `${url}#breadcrumb`));
+  return nodes;
 }
 
 /**

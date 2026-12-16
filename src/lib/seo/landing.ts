@@ -96,7 +96,10 @@ function clip(text: string): string {
 
 const purposeWord = (listingType: ListingType) => (listingType === "RENT" ? "for rent" : "for sale");
 
-/** "{n} 2 BHK flats for rent in {place} from ₹{min}/month. Verified listings from owners and agents." */
+/**
+ * "{n} 2 BHK flats for rent in {place} from ₹{min}/month. Listings from owners
+ * and agents." No "verified": DEC-05 withdrew the claim (wave-1 review W1-FE1-4).
+ */
 export function landingDescription(
   criteria: LandingCriteria,
   place: string,
@@ -112,7 +115,7 @@ export function landingDescription(
   }
   const from = minPrice != null && minPrice > 0 ? ` from ${listingPriceText(minPrice, criteria.listingType)}` : "";
   return clip(
-    `${count.toLocaleString("en-IN")} ${subject} ${purposeWord(criteria.listingType)} in ${place}${from}. Verified listings from ${sellers}.`,
+    `${count.toLocaleString("en-IN")} ${subject} ${purposeWord(criteria.listingType)} in ${place}${from}. Listings from ${sellers}.`,
   );
 }
 

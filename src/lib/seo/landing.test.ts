@@ -63,7 +63,7 @@ describe("landing words", () => {
 
   it("describes from counts and the organic minimum price, within 155 characters", () => {
     expect(landingDescription(TWO_BHK, "Bengaluru", 12, 21000)).toBe(
-      "12 2 BHK flats for rent in Bengaluru from ₹21,000/month. Verified listings from owners and agents.",
+      "12 2 BHK flats for rent in Bengaluru from ₹21,000/month. Listings from owners and agents.",
     );
     expect(landingDescription({ ...TWO_BHK, listingType: "SALE" }, "Pune", 3, 9_500_000)).toContain("from ₹95 Lakh");
     expect(landingDescription(TWO_BHK, "Pune", 0, null)).toMatch(/^No 2 BHK flats for rent in Pune right now\./);

@@ -57,7 +57,7 @@ export default function PostPropertyPage() {
             FREE_LIVE_LISTINGS === 1 ? "One live listing at a time" : `${FREE_LIVE_LISTINGS} live listings at a time`,
             `${LIVE_DAYS} days in search, then refresh it for ${LIVE_DAYS} more`,
             "Unlimited enquiries and phone leads",
-            "Your number hidden behind a verified reveal",
+            "Your number shown only to people who confirm their own phone",
           ].map((item) => (
             <li key={item} className="flex items-start gap-2">
               <Check className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
@@ -150,7 +150,7 @@ export default function PostPropertyPage() {
             Need more?
           </h2>
           <p className="text-sm text-muted-foreground">
-            Plans add more live listings, a verified badge and ways to put your home in front of more people. Free
+            Plans add more live listings and ways to put your home in front of more people. Free
             listing stays free.
           </p>
           <Link href="/dashboard/plans" className="text-sm font-medium underline underline-offset-4">

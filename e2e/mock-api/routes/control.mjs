@@ -33,6 +33,7 @@ export const SCENARIO_KEYS = {
     "trending", "home", "promoted", "relaxations", "stats", "nearby", "map", "beacon", "clicks", "analytics", "reveal", "leadOtp", "leads",
     "enquiries", "crm", "auth", "otp", "account", "media", "moderation", "adminUsers", "placements", "packages", "entitlements", "checkout",
     "orders", "delivery", "billingDetails", "savedSearches", "unsubscribe", "shortlist", "compare", "notifications", "preferences",
+    "webhook",
   ],
   special: {
     promoted: "empty | failopen (empty with max-age=10)",
@@ -47,6 +48,7 @@ export const SCENARIO_KEYS = {
     media: "disabled | quota | reject | slow-processing",
     paidPlans: "off (409 paid_plans_disabled)",
     gateway: "mock (checkout names the mock gateway instead of razorpay)",
+    webhook: "too-large (413 payload_too_large) | flood (429 rate_limited, Retry-After: 60)",
     surfacesLive: "comma list of surfaces on sale, or 'all' / 'default'",
     sitemap: "small-shards (shard size 10)",
     buckets: "paged (5 buckets a page)",
@@ -212,6 +214,7 @@ export function register(router, { startedAt }) {
     const user = state.userByKey(params.who) ?? state.userById(params.who);
     if (!user) return problem(404, "user_not_found", "No such account");
     for (const key of ["fullName", "sellerType", "agencyName", "agentReraNumber", "agentReraState"]) if (body && key in body) user[key] = body[key];
+    user.sourceVersion = (user.sourceVersion ?? 1) + 1;
     return ok({ id: user.id, fullName: user.fullName, agencyName: user.agencyName ?? null, agentReraNumber: user.agentReraNumber ?? null });
   });
 

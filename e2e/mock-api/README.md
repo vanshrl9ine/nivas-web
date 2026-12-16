@@ -61,6 +61,22 @@ stand-in for the gateway checkout script: it defines `window.Razorpay` and
 shows Pay / Decline / Close buttons (`data-testid="test-gateway-pay"`, `-decline`,
 `-close`). Point `NEXT_PUBLIC_RAZORPAY_CHECKOUT_URL` at it.
 
+These follow qa1's fixtures at eca4c08:
+- `POST /api/v1/payments/webhook` checks the hex HMAC-SHA256 of the raw body, keyed with the dev webhook secret
+  `dev-only-razorpay-webhook-secret-change-me`, in `X-Razorpay-Signature` (or `X-Nivas-Signature`).
+  - A good `payment.captured` pays its order, once per `X-Razorpay-Event-Id`.
+  - A bad signature is 401 `invalid_signature`, recorded as `webhook-rejected` with hashes only.
+  - A body over 64 KiB is 413 `payload_too_large`.
+  - More than 30 bad signatures a minute from one address is 429 `rate_limited` with `Retry-After: 60`. The `webhook`
+    scenario (`too-large` | `flood`) forces the last two.
+- `POST /api/v1/checkout`: the same `Idempotency-Key` with the same purchase answers the first order again; with
+  another purchase it is 409 `idempotency_key_reused`. A key that is not 1–128 visible ASCII characters is 400.
+- `POST /api/v1/admin/billing/jobs/order-expiry/run` (admin) is 202 `{job: "order-expiry", expired: n}`.
+- The SEO listing ETag is listing-service's `W/"{ref}-v{version}-p{placesVersion}-s{sellerProfileVersion}"`. The
+  seller part changes when the seller's profile does.
+- `POST /api/v1/analytics/promotion-events` checks the batch shape before its tokens: 11 events, one of them forged,
+  is 400 `invalid_parameter`. Contract mode picks fixtures the same way.
+
 ## Test controls
 
 | Route | What |

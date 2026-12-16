@@ -142,6 +142,8 @@ export function createState() {
     state.counts = new Map();
     state.otpRequests = [];
     state.idempotency = new Map();
+    state.webhookBadSignatures = new Map(); // address -> times of bad signatures in the last minute
+    state.webhookEvents = new Set(); // gateway event ids already applied
     state.scenarios = {};
     state.recorded = [];
     state.liveSurfaces = [...ALL_SURFACES];

@@ -112,6 +112,7 @@ export function register(router, { tokens }) {
     if (b.agentReraNumber && !RERA.test(b.agentReraNumber)) return problem(400, "invalid_rera_number", "Check the RERA number");
     if (b.sellerType && !["OWNER", "AGENT"].includes(b.sellerType)) return fieldErrors([{ field: "sellerType", code: "invalid", message: "OWNER or AGENT" }]);
     for (const f of ["fullName", "sellerType", "agencyName", "agentReraNumber", "agentReraState"]) if (b[f] !== undefined) user[f] = b[f];
+    user.sourceVersion = (user.sourceVersion ?? 1) + 1; // the seller profile version in the SEO ETag
     ctx.state.record("profile-updated", { fields: Object.keys(b) });
     return ok(publicUser(user), PRIVATE);
   }, { group: "account" });

@@ -12,7 +12,8 @@
 //    The role comes from the `fixture.<role>` token handed out at sign-in;
 // 3. X-Nivas-Fixture: <id> forces a fixture; scenario fixtures only that way;
 // 4. conditional headers must match when a fixture names them;
-// 5. a signed token that does not verify picks the invalid_token fixture;
+// 5. a signed token that does not verify picks the invalid_token fixture, unless the body fits no
+//    request shape of the pool (shape before tokens, DEC-44);
 // 6. every fixture query parameter must match, none of `absent` be sent, and
 //    the most specific fixture wins;
 // 7. the request body must fit the fixture's requestShape, then the fixture
@@ -183,7 +184,11 @@ function choose(cands, { query, headers, body, role, edgeKey }) {
   const sent = tokensIn(query, body);
   if (sent.length) {
     const expected = purposes(pool);
-    if (!sent.every((t) => tokenOk(t, expected))) {
+    // The request's shape is checked before its tokens (DEC-44): a malformed batch (11 events) is
+    // invalid_parameter even when it also carries a bad token.
+    const shapes = pool.map(([, f]) => f.requestShape).filter(Boolean);
+    const wellFormed = body === undefined || !shapes.length || shapes.some((name) => fitsShape(name, body));
+    if (wellFormed && !sent.every((t) => tokenOk(t, expected))) {
       const bad = pool.find(([, f]) => codeOf(f) === "invalid_token");
       if (bad) return { fixture: bad[1] };
     } else {

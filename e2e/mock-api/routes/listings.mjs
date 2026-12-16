@@ -1,6 +1,6 @@
 // §3.2 listing identity and SEO detail, the public detail, view beacon,
 // viewer, similar homes (§3.4), the seller's listing CRUD and reports (§3.13).
-import { cityBySlug, findCity, localityBySlug, LOCALITIES } from "../data/places.mjs";
+import { PLACES_VERSION, cityBySlug, findCity, localityBySlug, LOCALITIES } from "../data/places.mjs";
 import { PUBLIC, PRIVATE, empty, fieldErrors, json, ok, problem } from "../lib/http.mjs";
 import { isSeller, requireUser } from "../lib/auth.mjs";
 import { goneInfo, isGone, isLive, ownerDetail, ownerListing, page, publicDetail, sellerOf, seoDetail, summary } from "../lib/project.mjs";
@@ -53,7 +53,8 @@ export function register(router) {
     const listing = state.listingByRef(params.ref);
     if (listing && isLive(listing)) {
       return ok(seoDetail(state, listing), {
-        ETag: `W/"${listing.ref}-v${listing.version}"`,
+        // listing-service's form: the listing's version, the places registry's and its seller's profile (§3.2).
+        ETag: `W/"${listing.ref}-v${listing.version}-p${PLACES_VERSION}-s${state.userByKey(listing.ownerKey)?.sourceVersion ?? 1}"`,
         "Last-Modified": httpDate(listing.updatedAt),
         "Cache-Control": "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
       });

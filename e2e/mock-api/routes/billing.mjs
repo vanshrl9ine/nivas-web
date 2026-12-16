@@ -8,7 +8,17 @@ import { cityBySlug, localityBySlug } from "../data/places.mjs";
 import { isSeller, requireUser } from "../lib/auth.mjs";
 import { PRIVATE, PUBLIC, empty, fieldErrors, json, ok, problem, raw } from "../lib/http.mjs";
 import { isLive, paginate } from "../lib/project.mjs";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { addDays, checkoutSignature, isValidGstin, istDay, isoNow, newId } from "../lib/util.mjs";
+
+/** The gateway webhook secret of a dev stack (qa1's contract fixtures sign their example with it). */
+export const WEBHOOK_DEV_SECRET = "dev-only-razorpay-webhook-secret-change-me";
+const WEBHOOK_MAX_BYTES = 64 * 1024;
+/** More bad signatures than this from one address in a minute answer 429 (DEC-63, BE2-08). */
+const WEBHOOK_BAD_PER_MINUTE = 30;
+/** An Idempotency-Key is 1 to 128 visible ASCII characters; anything else is 400. */
+const IDEMPOTENCY_KEY = /^[\x21-\x7e]{1,128}$/;
+const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 const pkgByCode = (code) => PACKAGES.find((p) => p.code === code) ?? null;
 const isPlacementPackage = (p) => p.surfaces.length > 0;
@@ -239,12 +249,64 @@ export function register(router) {
     if (error) return error;
     if (!isSeller(user)) return problem(403, "forbidden", "Sellers only");
     const idem = ctx.headers["idempotency-key"];
+    if (idem !== undefined && !IDEMPOTENCY_KEY.test(idem)) return problem(400, "invalid_parameter", "The Idempotency-Key is malformed");
     const cacheKey = idem ? `${user.key}:${idem}` : null;
-    if (cacheKey && ctx.state.idempotency.has(cacheKey)) return ctx.state.idempotency.get(cacheKey);
-    const result = createOrder(ctx, user, ctx.body ?? {});
-    if (cacheKey && result.status === 201) ctx.state.idempotency.set(cacheKey, result);
+    // The same key with the same purchase answers the first order again; with another purchase it is 409.
+    const b = ctx.body ?? {};
+    const purchase = JSON.stringify([b.packageCode ?? null, b.listingId ?? b.propertyId ?? null, b.couponCode ?? null]);
+    if (cacheKey && ctx.state.idempotency.has(cacheKey)) {
+      const first = ctx.state.idempotency.get(cacheKey);
+      if (first.purchase !== undefined && first.purchase !== purchase) {
+        return problem(409, "idempotency_key_reused", "This Idempotency-Key was already used for a different checkout");
+      }
+      return first.result ?? first;
+    }
+    const result = createOrder(ctx, user, b);
+    if (cacheKey && result.status === 201) ctx.state.idempotency.set(cacheKey, { purchase, result });
     return result;
   }, { group: "checkout" });
+
+  // The gateway's webhook (DEC-63, BE2-08): hex HMAC-SHA256 of the raw body with the webhook secret, in
+  // X-Razorpay-Signature (or X-Nivas-Signature for the mock gateway). A bad signature is 401 and is kept only as
+  // hashes; the body is capped at 64 KiB (413); over 30 bad signatures a minute from one address is 429.
+  // Scenario `webhook`: too-large | flood force those answers.
+  router.add("POST", "/api/v1/payments/webhook", (ctx) => {
+    const { state, mode } = ctx;
+    const raw = ctx.rawBody ?? Buffer.alloc(0);
+    if (mode === "too-large" || ctx.tooLarge || (ctx.bodySize ?? raw.length) > WEBHOOK_MAX_BYTES) {
+      return problem(413, "payload_too_large", "The webhook body is larger than 64 KiB");
+    }
+    const from = ctx.req?.socket?.remoteAddress ?? "unknown";
+    const now = Date.now();
+    state.webhookBadSignatures ??= new Map();
+    const recent = (state.webhookBadSignatures.get(from) ?? []).filter((t) => now - t < 60_000);
+    if (mode === "flood" || recent.length >= WEBHOOK_BAD_PER_MINUTE) {
+      return problem(429, "rate_limited", "Too many requests", {}, { "Retry-After": "60" });
+    }
+    const sent = String(ctx.headers["x-razorpay-signature"] ?? ctx.headers["x-nivas-signature"] ?? "");
+    const want = createHmac("sha256", WEBHOOK_DEV_SECRET).update(raw).digest("hex");
+    const good = /^[0-9a-f]{64}$/.test(sent) && timingSafeEqual(Buffer.from(sent), Buffer.from(want));
+    if (!good) {
+      recent.push(now);
+      state.webhookBadSignatures.set(from, recent);
+      state.record("webhook-rejected", { bodySha256: sha256(raw), bodyBytes: raw.length, signatureSha256: sent ? sha256(sent) : null });
+      return problem(401, "invalid_signature", "The webhook signature is not valid");
+    }
+    const eventId = ctx.headers["x-razorpay-event-id"] ?? null;
+    state.webhookEvents ??= new Set();
+    if (eventId && state.webhookEvents.has(eventId)) return empty(200);
+    if (eventId) state.webhookEvents.add(eventId);
+    const event = ctx.body ?? {};
+    const payment = event?.payload?.payment?.entity;
+    if (event.event === "payment.captured" && payment) {
+      const order = state.orders.find((o) => o.gatewayOrderId === payment.order_id);
+      const p = order ? pkgByCode(order.packageCode) : null;
+      const amountPaise = p ? p.pricePaise - order.discountPaise : null;
+      if (order && order.status === "PENDING" && payment.amount === amountPaise && payment.currency === "INR") fulfil(state, order);
+      state.record("webhook", { event: event.event, orderId: order?.id ?? null, status: order?.status ?? null });
+    }
+    return empty(200);
+  }, { group: "webhook" });
 
   const buyerOrder = (ctx) => {
     const { user, error } = requireUser(ctx);

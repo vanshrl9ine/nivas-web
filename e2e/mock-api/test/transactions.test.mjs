@@ -3,6 +3,7 @@
 // saved searches (§3.15) and notifications (§3.16).
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
+import { createHmac } from "node:crypto";
 import { checkoutSignature } from "../lib/util.mjs";
 import { sleep, startTestMock } from "./helpers.mjs";
 
@@ -442,5 +443,56 @@ describe("notifications (§3.16)", () => {
     assert.equal((await mock.api("/api/v1/notifications/preferences/unsubscribe", { method: "POST", body: { token: byId } })).status, 204);
     assert.equal((await mock.api("/api/v1/notifications/preferences", { as: "owner" })).json.categories.find((c) => c.key === "ALERTS").email, false);
     assert.equal((await mock.api("/__tokens?purpose=unsub&category=ALERTS&user=nobody")).status, 404);
+  });
+});
+
+describe("billing: webhook, idempotency conflicts and the order-expiry job (qa1 eca4c08 fixtures)", () => {
+  const sign = (raw, secret = "dev-only-razorpay-webhook-secret-change-me") => createHmac("sha256", secret).update(raw).digest("hex");
+  const post = (raw, headers = {}) => fetch(`${mock.url}/api/v1/payments/webhook`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: raw });
+
+  it("a signed payment.captured webhook pays the order; a bad signature is 401 and kept only as hashes", async () => {
+    const order = (await mock.api("/api/v1/checkout", { method: "POST", as: "owner", body: { packageCode: "BOOST_LOCALITY", listingId: "b1r3h5r3" } })).json;
+    const raw = JSON.stringify({ entity: "event", event: "payment.captured", payload: { payment: { entity: {
+      id: "pay_test1", entity: "payment", amount: order.gateway.amountPaise, currency: "INR", status: "captured", order_id: order.gateway.gatewayOrderId } } } });
+    const bad = await post(raw, { "X-Razorpay-Signature": "0".repeat(64) });
+    assert.equal(bad.status, 401);
+    assert.equal((await bad.json()).code, "invalid_signature");
+    const rejected = await mock.recorded("webhook-rejected");
+    assert.deepEqual(Object.keys(rejected.at(-1)).filter((k) => !["kind", "at"].includes(k)).sort(), ["bodyBytes", "bodySha256", "signatureSha256"]);
+    assert.equal((await post(raw, { "X-Razorpay-Signature": sign(raw), "X-Razorpay-Event-Id": "evt_test1" })).status, 200);
+    assert.equal((await mock.api(`/api/v1/orders/${order.orderId}`, { as: "owner" })).json.status, "PAID");
+    assert.equal((await post(raw, { "X-Razorpay-Signature": sign(raw), "X-Razorpay-Event-Id": "evt_test1" })).status, 200, "a repeated event is 200");
+  });
+
+  it("413 over 64 KiB, 429 with Retry-After: 60 after 30 bad signatures a minute", async () => {
+    const big = JSON.stringify({ pad: "x".repeat(65 * 1024) });
+    const tooLarge = await post(big, { "X-Razorpay-Signature": sign(big) });
+    assert.equal(tooLarge.status, 413);
+    assert.equal((await tooLarge.json()).code, "payload_too_large");
+    for (let i = 0; i < 30; i++) assert.equal((await post("{}", { "X-Razorpay-Signature": "0".repeat(64) })).status, 401);
+    const limited = await post("{}", { "X-Razorpay-Signature": "0".repeat(64) });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+    assert.equal((await limited.json()).code, "rate_limited");
+  });
+
+  it("an Idempotency-Key reused for another purchase is 409; a malformed one is 400", async () => {
+    const headers = { "Idempotency-Key": "reuse-key-1" };
+    const first = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", headers, body: { packageCode: "BOOST_LOCALITY", listingId: "b1r3h5r3" } });
+    assert.equal(first.status, 201);
+    const same = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", headers, body: { packageCode: "BOOST_LOCALITY", listingId: "b1r3h5r3" } });
+    assert.equal(same.json.orderId, first.json.orderId);
+    const other = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", headers, body: { packageCode: "LISTING_5" } });
+    assert.equal(other.status, 409);
+    assert.equal(other.json.code, "idempotency_key_reused");
+    const malformed = await mock.api("/api/v1/checkout", { method: "POST", as: "owner", headers: { "Idempotency-Key": "x".repeat(129) }, body: { packageCode: "LISTING_5" } });
+    assert.equal(malformed.status, 400);
+  });
+
+  it("the order-expiry job answers 202 {job, expired}", async () => {
+    const r = await mock.api("/api/v1/admin/billing/jobs/order-expiry/run", { method: "POST", as: "admin" });
+    assert.equal(r.status, 202);
+    assert.equal(r.json.job, "order-expiry");
+    assert.ok(Number.isInteger(r.json.expired) && r.json.expired >= 0);
   });
 });

@@ -102,10 +102,10 @@ describe("SEO listing detail (§3.2)", () => {
 
   it("sets ETag, Last-Modified and the public cache header, and answers 304", async () => {
     const r = await mock.api("/api/v1/seo/listings/k7m2x9qa");
-    assert.equal(r.headers.get("etag"), 'W/"k7m2x9qa-v3"');
+    assert.equal(r.headers.get("etag"), 'W/"k7m2x9qa-v3-p12-s1"');
     assert.equal(r.headers.get("last-modified"), "Wed, 16 Dec 2026 14:06:43 GMT");
     assert.equal(r.headers.get("cache-control"), "public, max-age=60, s-maxage=300, stale-while-revalidate=600");
-    assert.equal((await mock.api("/api/v1/seo/listings/k7m2x9qa", { headers: { "If-None-Match": 'W/"k7m2x9qa-v3"' } })).status, 304);
+    assert.equal((await mock.api("/api/v1/seo/listings/k7m2x9qa", { headers: { "If-None-Match": 'W/"k7m2x9qa-v3-p12-s1"' } })).status, 304);
   });
 
   it("shows the address and agency fields only where the contract allows", async () => {

@@ -184,7 +184,16 @@ export function register(router) {
     if (error) return error;
     if (ctx.options.production || !["plan-expiry", "order-expiry"].includes(ctx.params.job)) return problem(404, "not_found", "Not available");
     if (ctx.params.job === "order-expiry") {
-      for (const o of ctx.state.orders) if (o.status === "PENDING" && Date.parse(o.expiresAt) < Date.now()) o.status = "EXPIRED";
+      // BillingJob: {job, expired} with the number of pending orders this run expired.
+      let expired = 0;
+      for (const o of ctx.state.orders) {
+        if (o.status === "PENDING" && Date.parse(o.expiresAt) < Date.now()) {
+          o.status = "EXPIRED";
+          o.failureReason = o.failureReason ?? "order_expired";
+          expired += 1;
+        }
+      }
+      return json(202, { job: "order-expiry", expired });
     }
     return empty(202);
   }, { group: "billingAdmin" });

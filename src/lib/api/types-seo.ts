@@ -1,11 +1,14 @@
 /**
- * LOCAL STUB, written by fe2 in FE2-00. fe1 owns this file (FE1-00, commit
- * 38f05a1 on round2/fe1); at integration take fe1's version and drop this one.
+ * Wire types for every API shape the website's *server* reads: the SEO detail,
+ * resolvers, places, sitemap feeds, buckets, promoted serve items, stats,
+ * nearby localities, relaxations and the map. Contracts: backlog §3.1–§3.12.
  *
- * It holds only the declarations fe2's code imports, copied unchanged from
- * fe1's file, so fe2's branch compiles against the same shapes: the shared
- * enums, the SEO detail and seller, GoneInfo, the card summary fields, the
- * promoted serve items, relaxations, the map and places cities.
+ * Owned by fe1. Browser-side shapes stay in `types.ts` (fe2). Where a shape is
+ * shared (a card's summary fields, promoted serve items), it is defined here
+ * once and `types.ts` builds on it, so the two can never drift apart.
+ *
+ * Nothing here carries personal data: the endpoints these mirror return no
+ * seller phone, email, owner id or view count (DEC-01).
  */
 
 import type {
@@ -32,9 +35,21 @@ export const CONTACT_PREFERENCES = ["PHONE_AND_ENQUIRY", "ENQUIRY_ONLY"] as cons
 export type ContactPreference = (typeof CONTACT_PREFERENCES)[number];
 
 /** The statuses a once-published listing can be closed with; each one is a 410 (DEC-02). */
-/** The statuses a once-published listing can be closed with; each one is a 410 (DEC-02). */
 export const GONE_STATUSES = ["SOLD", "RENTED", "ARCHIVED", "EXPIRED"] as const;
 export type GoneStatus = (typeof GONE_STATUSES)[number];
+
+/** Error codes the server pages branch on (problem+json `code`, §3.0.1). */
+export type SeoErrorCode =
+  | "listing_not_found"
+  | "listing_gone"
+  | "place_not_found"
+  | "city_not_found"
+  | "shard_not_found"
+  | "invalid_parameter"
+  | "result_window_exceeded"
+  | "invalid_token";
+
+// -- places (§3.1) -------------------------------------------------------------
 
 /** `GET /api/v1/places/cities` item. Only active cities, sorted by name. */
 export interface PlaceCity {
@@ -47,6 +62,41 @@ export interface PlaceCity {
   /** Empty until BE1-17 lands. */
   pincodePrefixes: string[];
 }
+
+export interface ResolvedCity {
+  slug: string;
+  name: string;
+  state: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface ResolvedLocality {
+  /** Global key, e.g. "bengaluru-koramangala"; what search filters on. */
+  slug: string;
+  /** City-relative URL slug, e.g. "koramangala"; what the website puts in paths. */
+  urlSlug: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** `GET /api/v1/places/resolve?city=&locality=`: the canonical place. */
+export interface PlaceResolveOk {
+  state: "OK";
+  city: ResolvedCity;
+  /** Null when no locality was asked for. */
+  locality: ResolvedLocality | null;
+}
+
+/** An alias or renamed place: the page answers with a 308 to these slugs. */
+export interface PlaceResolveMoved {
+  state: "MOVED";
+  city: { slug: string };
+  locality: { urlSlug: string } | null;
+}
+
+export type PlaceResolve = PlaceResolveOk | PlaceResolveMoved;
 
 // -- listing identity and the public SEO detail (§3.2) --------------------------
 
@@ -139,6 +189,72 @@ export interface GoneInfo {
   bedrooms: number | null;
 }
 
+interface ListingResolveBase {
+  id: string;
+  ref: string;
+  slug: string;
+  citySlug: string;
+  localityUrlSlug: string | null;
+  listingType: ListingType;
+  propertyType: PropertyType;
+  bedrooms: number | null;
+}
+
+/** `GET /api/v1/seo/listings/resolve?ref=|id=` (BE1-04); used by the proxy. */
+export type ListingResolve =
+  | (ListingResolveBase & { state: "LIVE" })
+  | (ListingResolveBase & { state: "GONE"; status: GoneStatus; closedAt: string | null });
+
+// -- sitemap feeds (§3.3, §3.4) -------------------------------------------------
+
+/** `GET /api/v1/seo/sitemap/listings`. Empty shards are omitted. */
+export interface SitemapListingIndex {
+  shardSize: number;
+  shards: { shard: number; count: number; lastModified: string }[];
+}
+
+export interface SitemapListingItem {
+  ref: string;
+  slug: string;
+  propertyType: PropertyType;
+  listingType: ListingType;
+  sellerType: SellerType;
+  /** Content `updatedAt`, not view activity. */
+  lastModified: string;
+  /** At most 5. */
+  images: string[];
+}
+
+/** `GET /api/v1/seo/sitemap/listings/{shard}`. */
+export interface SitemapListingShard {
+  shard: number;
+  items: SitemapListingItem[];
+}
+
+/** One group of active listings that share every facet a landing can express. */
+export interface SitemapBucket {
+  listingType: ListingType;
+  propertyType: PropertyType;
+  bedrooms: number | null;
+  sellerType: SellerType;
+  citySlug: string;
+  /** Null: listings with no locality. */
+  localitySlug: string | null;
+  localityUrlSlug: string | null;
+  count: number;
+  minPrice: number;
+  lastModified: string;
+}
+
+/** `GET /api/v1/seo/sitemap/buckets?after=`: 1,000 buckets a page. */
+export interface SitemapBucketsPage {
+  buckets: SitemapBucket[];
+  /** Opaque cursor for the next page; null on the last. */
+  after: string | null;
+}
+
+// -- search, home, similar (§3.4) ------------------------------------------------
+
 /**
  * The fields BE2-01 adds to every card summary (`/search`, `/home`, `/similar`,
  * `/search/promoted`, ...). Nullable where the API can omit them for a listing
@@ -156,6 +272,40 @@ export interface PropertySummarySeoFields {
 
 /** A card summary as the server pages read it. */
 export type SeoPropertySummary = PropertySummary & PropertySummarySeoFields;
+
+/** `facets.localities` bucket on `GET /api/v1/search`. */
+export interface LocalityFacetBucket {
+  key: string;
+  urlSlug: string;
+  label: string;
+  count: number;
+}
+
+export interface SeoPriceStats {
+  min: number | null;
+  max: number | null;
+  avg: number | null;
+  median: number | null;
+}
+
+export interface SeoPage<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  hasNext: boolean;
+}
+
+/** `GET /api/v1/search` as the landing pages read it. */
+export interface SeoSearchResponse {
+  results: SeoPage<SeoPropertySummary>;
+  facets: Record<string, { key: string; label: string; count: number; urlSlug?: string }[]> & {
+    localities?: LocalityFacetBucket[];
+  };
+  priceStats: SeoPriceStats | null;
+  tookMillis: number;
+}
 
 // -- promoted serving (§3.10) ----------------------------------------------------
 
@@ -197,6 +347,50 @@ export interface PromotedServeResponse {
   rail: PromotedServeItem[];
 }
 
+/** A home rail item on `/home` and `/home/{city}`; promoted items carry `promotion`. */
+export type SeoHomeListing = SeoPropertySummary & { promotion?: PromotionInfo | null };
+
+export interface SeoHomeSection {
+  /** "takeover", "hero", "featured", "trending", "recent" or "also-here". */
+  id: string;
+  title: string;
+  kind: "PROMOTED" | "ORGANIC";
+  listings: SeoHomeListing[];
+}
+
+/** `GET /api/v1/home` and `GET /api/v1/home/{citySlug}` (BE2-02). */
+export interface SeoHomePage {
+  /** Null for the all-India page. */
+  city: { slug: string; name: string } | null;
+  takeover: boolean;
+  sections: SeoHomeSection[];
+}
+
+// -- discovery (§3.12) -----------------------------------------------------------
+
+/** `GET /api/v1/search/stats?citySlug=&localitySlug=` (BE2-23). */
+export interface SearchStats {
+  /** IST date the numbers are as of. */
+  asOf: string;
+  live: { rent: number; sale: number };
+  /** Rows only for BHKs with ≥ 3 listings. */
+  medianRentByBhk: { bedrooms: number; median: number; count: number }[];
+  /** Null with fewer than 3 sale listings. */
+  salePrice: { min: number; max: number; count: number } | null;
+  typeMix: { propertyType: PropertyType; count: number }[];
+  ownerListings: { rent: number; sale: number };
+}
+
+/** `GET /api/v1/search/nearby-localities?localitySlug=&size=` item. */
+export interface NearbyLocality {
+  slug: string;
+  urlSlug: string;
+  name: string;
+  distanceKm: number;
+  liveListings: number;
+  medianRent2Bhk: number | null;
+}
+
 /** `GET /api/v1/search/relaxations?{search params}` (BE2-24). */
 export interface Relaxations {
   total: number;
@@ -226,3 +420,9 @@ export interface MapPin {
 export type MapResponse =
   | { total: number; clusters: MapCluster[]; pins?: undefined }
   | { total: number; pins: MapPin[]; clusters?: undefined };
+
+// -- promotion clicks (§3.11), used by `/r/[token]` --------------------------------
+
+export type PromotionClickResult =
+  | { state: "LIVE"; ref: string; slug: string; citySlug: string }
+  | { state: "GONE"; citySlug: string };

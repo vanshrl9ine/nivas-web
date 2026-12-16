@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { track, type ListingParams } from "@/lib/analytics";
+import { track, type ItemListName, type ListingParams } from "@/lib/analytics";
 
 /**
  * A link to a listing that reports `select_item` when followed. The client
@@ -23,7 +23,7 @@ export function TrackedLink({
   href: string;
   params: ListingParams;
   /** GA `item_list_name`, e.g. "search_results", "similar_homes". */
-  listName: string;
+  listName: ItemListName | (string & {});
   /** Zero-based position in the list, as GA's `index`. */
   position: number;
   /** False: a plain link that reports nothing (the promoted card reports its own click). */

@@ -13,8 +13,8 @@ import { useAuth } from "@/lib/auth-context";
 
 import { alertCriteria, filterCount, parsePendingAlert, PENDING_ALERT_KEY, type PendingAlert } from "./alert-criteria";
 
-/** Where the alert was created from (GA `saved_search_created.source`). */
-export type AlertSource = "landing" | "locality_hub" | "city_hub" | "search" | "no_results" | "city_waitlist";
+/** Where the alert was created from (GA `saved_search_created.source`); fe2's union, DEC-31. */
+export type AlertSource = SavedSearchSource;
 
 /**
  * "Get alerts for these homes" (F-18): saves a search for the criteria;
@@ -72,8 +72,7 @@ export function GetAlertsButton({
           has_search_term: Boolean(body.criteria.q),
           filter_count: filterCount(body.criteria),
           frequency: body.frequency,
-          // fe2 widens SavedSearchSource to every AlertSource at integration.
-          source: body.source as SavedSearchSource,
+          source: body.source as AlertSource,
         });
       } catch {
         setState("error");

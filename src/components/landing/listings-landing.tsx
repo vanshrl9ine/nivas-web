@@ -7,6 +7,7 @@ import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ShareButton, type ShareButtonProps } from "@/components/share/share-button";
+import type { ItemListName } from "@/lib/analytics";
 import type { PromotedServeItem, SeoPropertySummary } from "@/lib/api/types-seo";
 import { breadcrumbs, graph, itemList, type JsonLdNode } from "@/lib/seo/jsonld";
 import { LANDING_PAGE_SIZE } from "@/lib/seo/landing";
@@ -33,7 +34,7 @@ export interface ListingsLandingProps {
   /** Organic results only: promoted cards never reach the heading, counts or intro. */
   cards: SeoPropertySummary[];
   /** GA `item_list_name`. */
-  listName: string;
+  listName: ItemListName;
   /** 1-based page and page count for the anchor pager. */
   page: number;
   totalPages: number;

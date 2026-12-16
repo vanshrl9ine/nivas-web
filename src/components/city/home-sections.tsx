@@ -1,6 +1,7 @@
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard } from "@/components/property-card";
 import type { PromotedServeItem, SeoHomeListing, SeoHomeSection } from "@/lib/api/types-seo";
+import type { ItemListName } from "@/lib/analytics";
 
 /**
  * The rails of `/` and `/city/{c}` as the home API returns them, server-rendered.
@@ -10,7 +11,7 @@ import type { PromotedServeItem, SeoHomeListing, SeoHomeSection } from "@/lib/ap
  * an item in a promoted section without a promotion block is never shown, so no
  * unlabelled paid card can appear.
  */
-export function HomeSections({ sections, listName }: { sections: SeoHomeSection[]; listName: string }) {
+export function HomeSections({ sections, listName }: { sections: SeoHomeSection[]; listName: ItemListName }) {
   const promoted = numberPromoted(sections);
   return (
     <>

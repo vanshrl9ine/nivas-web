@@ -42,7 +42,7 @@ const base = {
   heading: "2 BHK Flats for Rent in Bengaluru",
   intro: "9 listings of 2 BHK flats for rent in Bengaluru.",
   cards: Array.from({ length: 9 }, (_, i) => card(i + 1)),
-  listName: "landing_results",
+  listName: "landing_results" as const,
   page: 1,
   totalPages: 1,
   hrefFor: () => "/rent/2-bhk-flats-in-bengaluru",

@@ -139,8 +139,12 @@ export interface AnalyticsEvents {
   account_deleted: Record<string, never>;
 
   // Finding a home
+  /**
+   * GA4's search event without `search_term`: the keyword box is free text,
+   * which never goes in a param (PD §9). Whether one was typed is enough.
+   */
   search: {
-    search_term?: string;
+    has_search_term: boolean;
     listing_type?: ListingType;
     city?: string;
     bedrooms?: string;

@@ -250,13 +250,15 @@ describe("track", () => {
 
   it("never sends a phone number typed into a search, whatever the event", () => {
     const gtag = fakeWindow();
-    track("search", {
-      search_term: "9876543210",
-      near_me: false,
-      filter_count: 0,
-      result_count: 0,
-    });
-    expect(JSON.stringify(gtag.mock.calls)).not.toContain("9876543210");
+    track("search", searchParams({ q: "9876543210 ravi@example.com" }, 0, 0));
+    const sent = JSON.stringify(gtag.mock.calls);
+    expect(sent).not.toContain("9876543210");
+    expect(sent).not.toContain("ravi");
+    expect(gtag).toHaveBeenCalledWith(
+      "event",
+      "search",
+      expect.objectContaining({ has_search_term: true }),
+    );
   });
 
   it("sends a contact reveal without the number", () => {
@@ -406,7 +408,7 @@ describe("builders", () => {
         17,
       ),
     ).toEqual({
-      search_term: "koramangala",
+      has_search_term: true,
       listing_type: "RENT",
       city: undefined,
       bedrooms: "2,3",
@@ -426,9 +428,15 @@ describe("builders", () => {
   });
 
   it("makes a plan into an ecommerce item", () => {
-    expect(planItem({ code: "LISTING_5", name: "Listing pack", packageType: "LISTING" }, 999)).toEqual(
-      { item_id: "LISTING_5", item_name: "Listing pack", item_category: "listing", price: 999, quantity: 1 },
-    );
+    expect(
+      planItem({ code: "LISTING_5", name: "Listing pack", packageType: "LISTING" }, 999),
+    ).toEqual({
+      item_id: "LISTING_5",
+      item_name: "Listing pack",
+      item_category: "listing",
+      price: 999,
+      quantity: 1,
+    });
   });
 });
 
@@ -463,7 +471,12 @@ describe("isNewAccount", () => {
 });
 
 describe("promotionParams", () => {
-  const listing = (id: string) => ({ id, title: `Home ${id}`, propertyType: "APARTMENT", price: 1000 });
+  const listing = (id: string) => ({
+    id,
+    title: `Home ${id}`,
+    propertyType: "APARTMENT",
+    price: 1000,
+  });
 
   it("names the slot the takeover was sold as", () => {
     const params = promotionParams(

@@ -228,7 +228,7 @@ export function searchParams(
   resultCount: number,
 ): AnalyticsEvents["search"] {
   return {
-    search_term: criteria.q?.trim() || undefined,
+    has_search_term: Boolean(criteria.q?.trim()),
     listing_type: criteria.listingType,
     city: criteria.city,
     bedrooms: criteria.bedrooms?.length ? [...criteria.bedrooms].sort().join(",") : undefined,

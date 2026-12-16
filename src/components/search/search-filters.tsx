@@ -29,6 +29,8 @@ import type {
 import { AMENITIES, FURNISHINGS, PROPERTY_TYPES } from "@/lib/api/types";
 import { humanise } from "@/lib/format";
 import { canonicalCity, parseBound } from "@/lib/search-params";
+import { track } from "@/lib/analytics";
+import { filterAppliedEvents } from "@/lib/filter-events";
 
 interface Props {
   criteria: SearchCriteria;
@@ -45,10 +47,15 @@ const BEDROOM_OPTIONS = [0, 1, 2, 3, 4] as const;
 export function SearchFilters({
   criteria,
   facets,
-  onChange,
+  onChange: applyChange,
   onClear,
   idPrefix = "filters",
 }: Props) {
+  // Every change made here is one filter_applied per filter it touches (F-36).
+  const onChange = (patch: Partial<SearchCriteria>) => {
+    applyChange(patch);
+    for (const event of filterAppliedEvents(patch)) track("filter_applied", event);
+  };
   const [cities, setCities] = useState<string[]>([]);
   const [localities, setLocalities] = useState<{ city: string; list: LocalityResponse[] }>({
     city: "",

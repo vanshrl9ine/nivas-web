@@ -73,7 +73,13 @@ export function safeReferrer(referrer: string, origin: string): string {
   return `${referrerOrigin}/`;
 }
 
-const ACCOUNT_ROOTS = new Set(["account", "shortlist", "saved-searches", "notifications", "alerts"]);
+const ACCOUNT_ROOTS = new Set([
+  "account",
+  "shortlist",
+  "saved-searches",
+  "notifications",
+  "alerts",
+]);
 const AUTH_ROOTS = new Set(["login", "register", "forgot-password", "reset-password"]);
 const LEGAL_ROOTS = new Set([
   "privacy",
@@ -115,7 +121,9 @@ export function pageContext(pathname: string): PageContext {
   if (root === "city") return { page_type: segments.length > 2 ? "locality" : "city" };
   if ((root === "rent" || root === "buy") && segments[1]) {
     const template = landingTemplate(root, segments[1]);
-    return template ? { page_type: "landing", landing_template: template } : { page_type: "landing" };
+    return template
+      ? { page_type: "landing", landing_template: template }
+      : { page_type: "landing" };
   }
   if (root === "properties") return { page_type: "listing" };
   if (root === "search") return { page_type: "search" };

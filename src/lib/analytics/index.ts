@@ -267,7 +267,8 @@ const SLOT_BY_SECTION: Record<string, string> = {
 interface PromotedSectionLike {
   id: string;
   title: string;
-  listings: { id: string; title: string; propertyType?: string | null; price?: number | null }[];
+  /** The seller's title, if present, is never sent (review W1-FE2-1). */
+  listings: { id: string; propertyType?: string | null; price?: number | null }[];
 }
 
 /** GA4 promotion params for a paid home-page section on a city's page. */
@@ -280,7 +281,6 @@ export function promotionParams(section: PromotedSectionLike, city: string): Pro
     location_id: city.toLowerCase(),
     items: section.listings.map((listing, index) => ({
       item_id: listing.id,
-      item_name: listing.title,
       item_category: listing.propertyType?.toLowerCase() ?? undefined,
       location_id: city.toLowerCase(),
       price: listing.price ?? undefined,

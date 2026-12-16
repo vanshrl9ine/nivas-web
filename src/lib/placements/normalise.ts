@@ -2,6 +2,7 @@ import type { ListingType } from "@/lib/api/types";
 import type { PromotedServeItem, PromotedServeResponse } from "@/lib/api/types-seo";
 
 import { emptyPromoted } from "./empty";
+import { promotedServeItem } from "./public-listing";
 
 /** PL-6 caps: 3 above the results (2 on a hub, applied by the page), 1 spotlight, 2 in the rail. */
 export const MAX_TOP = 3;
@@ -45,7 +46,8 @@ export function normalisePromoted(
       if (out.length >= max) break;
       if (!isItem(candidate) || seen.has(candidate.listing.id)) continue;
       seen.add(candidate.listing.id);
-      out.push(candidate);
+      // Only the fields a promoted card renders (review W1-FE2-1).
+      out.push(promotedServeItem(candidate));
     }
     return out;
   };

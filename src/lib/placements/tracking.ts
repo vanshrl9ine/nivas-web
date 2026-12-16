@@ -40,7 +40,8 @@ export const BEACON_FLUSH_MS = 1000;
  * GA4 promotion params for one slot (PL-8): `promotion_id` the surface code,
  * `promotion_name` its name, `creative_slot` the slot (`search_top_1`),
  * `location_id` the locality slug on LOCALITY_TOP and the city slug otherwise,
- * `items` the listing. Ids, slugs, enums and numbers only: no personal data.
+ * `items` the listing. Ids, slugs, enums and numbers only: never the seller's
+ * title or any other free text (review W1-FE2-1).
  */
 export function promotedGaParams(item: PromotedServeItem, position: number): PromotionParams {
   const listing = item.listing;
@@ -56,7 +57,6 @@ export function promotedGaParams(item: PromotedServeItem, position: number): Pro
     items: [
       {
         item_id: listing.id,
-        item_name: listing.title,
         item_category: listing.propertyType?.toLowerCase(),
         location_id: location ?? undefined,
         price: listing.price ?? undefined,

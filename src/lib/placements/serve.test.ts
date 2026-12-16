@@ -7,6 +7,7 @@ vi.mock("@/lib/server/api", () => ({
 
 import { promotedItem } from "@/lib/placements/fixtures.test-helpers";
 import { normalisePromoted } from "@/lib/placements/normalise";
+import { promotedServeItem } from "@/lib/placements/public-listing";
 import { promotedQuery } from "@/lib/placements/query";
 import { getPromoted } from "@/lib/placements/serve";
 
@@ -44,7 +45,8 @@ describe("getPromoted", () => {
       "/api/v1/search/promoted?city=bengaluru&listingType=RENT&sellerType=OWNER&bedrooms=2&surfaces=SEARCH_TOP%2CSEARCH_SIDEBAR",
       { revalidate: 60, tags: ["promoted"], timeoutMs: 500 },
     );
-    expect(result.top).toEqual([item]);
+    // Whitelisted on the way in (W1-FE2-1): same promotion, only the card's fields.
+    expect(result.top).toEqual([promotedServeItem(item)]);
     expect(result.context.citySlug).toBe("bengaluru");
   });
 

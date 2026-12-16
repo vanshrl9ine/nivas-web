@@ -102,10 +102,12 @@ export interface ListingItem {
   index: number;
 }
 
-/** A listing shown in a paid placement, as a GA4 ecommerce item. */
+/**
+ * A listing shown in a paid placement, as a GA4 ecommerce item. No
+ * `item_name`: the seller's title is free text (review W1-FE2-1).
+ */
 export interface PromotedListingItem {
   item_id: string;
-  item_name: string;
   item_category?: string;
   location_id?: string;
   price?: number;

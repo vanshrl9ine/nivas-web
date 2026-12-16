@@ -492,7 +492,6 @@ describe("promotionParams", () => {
     expect(params.items).toEqual([
       {
         item_id: "a",
-        item_name: "Home a",
         item_category: "apartment",
         location_id: "mumbai",
         price: 1000,

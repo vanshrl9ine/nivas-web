@@ -5,6 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 let pathname = "/search";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
+// What each card asks its listing link to report (W1-FE2-4).
+const linkTracks = vi.hoisted(() => [] as (boolean | undefined)[]);
+vi.mock("@/components/listing/tracked-link", async () => {
+  const react = await vi.importActual<typeof import("react")>("react");
+  return {
+    TrackedLink: (props: { href: string; track?: boolean; children: React.ReactNode }) => {
+      linkTracks.push(props.track);
+      return react.createElement("a", { href: props.href }, props.children);
+    },
+  };
+});
+
 import { promotedItem } from "@/lib/placements/fixtures.test-helpers";
 
 import { PROMOTED_CHIP_COLORS, PROMOTED_EXPLANATION, PromotedChip } from "./promoted-chip";
@@ -76,6 +88,40 @@ describe("PromotedSlot", () => {
     expect(
       html("rail", promotedItem({ surface: "SIMILAR_RAIL", creativeSlot: "similar_rail_1" })),
     ).toContain('data-variant="rail"');
+  });
+
+  it("leaves select_item to organic cards: a promoted card reports only select_promotion", () => {
+    linkTracks.length = 0;
+    html("card");
+    html("rail", promotedItem({ surface: "SIMILAR_RAIL", creativeSlot: "similar_rail_1" }));
+    expect(linkTracks).toEqual([false, false]);
+  });
+
+  it("hands the client view only the card's fields, never the seller's title (W1-FE2-1)", () => {
+    const item = promotedItem();
+    const leaky = {
+      ...item,
+      listing: { ...item.listing, title: "Call 98765 43210", description: "Owner Ravi" },
+    };
+    const element = PromotedSlot({ item: leaky, position: 1, listName: "search_results" });
+    const props = JSON.stringify((element as { props: unknown }).props);
+    expect(props).not.toMatch(/98765|Ravi|description|"latitude":12|"OWNER"/);
+    expect(props).toContain('"title":""');
+    expect(props).toContain(item.listing.id);
+  });
+
+  it("shows the alert sponsor's generated headline, not the seller's title", () => {
+    pathname = "/notifications";
+    const markup = renderToStaticMarkup(
+      createElement(PromotedSlot, {
+        item: promotedItem({ surface: "ALERT_EMAIL", creativeSlot: "alert_email_1" }),
+        position: 1,
+        listName: "alert_inapp",
+        variant: "alert",
+      }),
+    );
+    expect(markup).toContain("2 BHK Apartment for Rent in Koramangala, Bengaluru");
+    expect(markup).not.toContain("Forum Mall");
   });
 
   it("renders nothing for an item it could not count", () => {

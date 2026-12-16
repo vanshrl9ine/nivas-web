@@ -42,7 +42,7 @@ export const USERS = [
   // A brand-new seller with no listings, for the seller zero state (F-34).
   U("new-owner", { email: "new-owner@nivas.demo", fullName: "Neha New", phone: "+919800000203", phoneVerified: true, role: "OWNER", sellerType: "OWNER" }),
   // A seller whose phone is not OTP-verified (DEC-64, UAT-239): their listing never reveals a number
-  // (403 seller_enquiries_only); enquiries still work. Owns the Hyderabad listing h2gcb008.
+  // (403 seller_enquiries_only); enquiries still work. Owns the Hyderabad listing h2kdp001.
   U("owner-unverified", { email: "owner-unverified@nivas.demo", fullName: "Vikram Rao", phone: "+919800000204", phoneVerified: false, role: "OWNER", sellerType: "OWNER" }),
 ];
 

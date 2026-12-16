@@ -187,7 +187,8 @@ export function register(router, { tokens }) {
     if (smsUnavailable(ctx)) return problem(503, "sms_unavailable", "We can't send text messages right now");
     if (!PHONE.test(String(ctx.body?.phone ?? "").replace(/[\s-]/g, ""))) return fieldErrors([{ field: "phone", code: "invalid", message: "Enter a 10-digit mobile number" }]);
     const phone = normalisePhone(ctx.body.phone);
-    if (ctx.state.users.some((u) => u !== user && u.phone === phone)) return problem(409, "phone_in_use", "This number is used by another account");
+    // Review B3-W1-3: always 202, so the request step tells no one whose number it is; a taken number gets no code.
+    if (phoneTaken(ctx.state, user, phone)) return json(202, {});
     ctx.state.otpRequests.push({ phone, purpose: "VERIFY_PHONE", at: new Date().toISOString() });
     ctx.state.record("otp", { purpose: "VERIFY_PHONE", channel: "SMS" });
     return json(202, {});
@@ -197,6 +198,8 @@ export function register(router, { tokens }) {
     const { user, error } = requireUser(ctx);
     if (error) return error;
     const phone = normalisePhone(ctx.body?.phone);
+    // The 409 lives here (B3-W1-3): the caller has shown they hold the handset.
+    if (phoneTaken(ctx.state, user, phone)) return problem(409, "phone_in_use", "This number is used by another account");
     if (ctx.body?.code !== MOCK_OTP_CODE || !ctx.state.otpRequests.some((r) => r.phone === phone && r.purpose === "VERIFY_PHONE")) {
       return problem(400, "invalid_code", "That code is wrong or expired");
     }
@@ -205,6 +208,11 @@ export function register(router, { tokens }) {
     user.otpVerifiedAt = Date.now();
     return ok(publicUser(user), PRIVATE);
   }, { group: "otp" });
+}
+
+/** Whether another live account already has this number as its verified phone. */
+function phoneTaken(state, user, phone) {
+  return state.users.some((u) => u !== user && u.enabled !== false && u.phoneVerified && u.phone === phone);
 }
 
 /** Account deletion and admin deactivation: disable, scrub, close listings (410). */

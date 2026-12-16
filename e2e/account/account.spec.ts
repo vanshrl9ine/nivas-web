@@ -166,7 +166,7 @@ test(...check("journey.analytics.no-personal-data", "UAT-234, DEC-58 a reveal, a
   await dismissConsent(page);
   const card = page.locator("#contact");
   await card.getByRole("button", { name: /show phone number/i }).click();
-  await expect(card.locator("a[href^='tel:']").first()).toBeVisible();
+  await expect(card.locator("[data-contact-action='call']").first()).toBeVisible();
   const form = card.getByRole("form", { name: /message|enquir/i }).first();
   await form.getByLabel(/your name/i).fill(seeker.fullName);
   await form.getByLabel(/^email/i).fill(seeker.email);
@@ -190,5 +190,27 @@ test(...check("journey.analytics.no-personal-data", "UAT-234, DEC-58 a reveal, a
     for (const key of ["search_term", "q"]) if (key in event.params) problems.push(`${event.name} carries ${key}`);
   }
   if (searches[0].params.has_search_term !== true) problems.push(`search has_search_term ${String(searches[0].params.has_search_term)} (want true)`);
+  expect(problems).toEqual([]);
+}));
+
+test(...check("journey.analytics.filter-applied", "DEC-58, UAT-234 a search filter sends filter_applied with only filter_name and filter_value, and a search event with has_search_term", async ({ page, dataLayer }) => {
+  await page.goto("/search?city=bengaluru&listingType=RENT");
+  await dismissConsent(page);
+  await page.locator("main a[href*='/properties/']").first().waitFor();
+  const searches = await dataLayer.waitFor("search");
+  const problems: string[] = [];
+  if (searches[0].params.has_search_term !== false) problems.push(`search has_search_term ${String(searches[0].params.has_search_term)} (want false)`);
+  const twoBhk = page.getByRole("button", { name: /^2 BHK\b/ }).filter({ visible: true }).first();
+  await twoBhk.click();
+  await expect(twoBhk).toHaveAttribute("aria-pressed", "true");
+  const applied = await dataLayer.waitFor("filter_applied");
+  const params = applied[applied.length - 1].params;
+  if (JSON.stringify(Object.keys(params).sort()) !== JSON.stringify(["filter_name", "filter_value"])) {
+    problems.push(`filter_applied params ${JSON.stringify(params)} (want only filter_name and filter_value)`);
+  }
+  if (params.filter_name !== "bedrooms" || params.filter_value !== "2") problems.push(`filter_applied ${JSON.stringify(params)} (want bedrooms = 2)`);
+  for (const event of await dataLayer.events()) {
+    for (const key of ["search_term", "q"]) if (key in event.params) problems.push(`${event.name} carries ${key}`);
+  }
   expect(problems).toEqual([]);
 }));

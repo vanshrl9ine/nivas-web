@@ -50,3 +50,32 @@ export function listingPackNotice(
 export function onPaidPlan(current: EntitlementsResponse | null | undefined): boolean {
   return Boolean(current && current.expiresAt !== null);
 }
+
+/**
+ * How many more of a placement package can still be bought in one scope
+ * (PM-31), from `GET /api/v1/packages?scope=` for that scope. A package takes
+ * `slotsPerSurface[s]` slots on each surface it uses, so it is sold out as
+ * soon as any one surface has fewer free than it needs. "unknown" when the
+ * response does not report a surface, so the page says nothing rather than
+ * guess.
+ */
+export type SlotAvailability =
+  | { kind: "unknown" }
+  | { kind: "sold-out" }
+  | { kind: "left"; count: number };
+
+export function slotAvailability(
+  salesPackage: Pick<PackageResponse, "slotsPerSurface" | "freeSlots">,
+): SlotAvailability {
+  const needs = Object.entries(salesPackage.slotsPerSurface).filter(([, slots]) => slots > 0);
+  const free = salesPackage.freeSlots;
+  if (needs.length === 0 || !free) return { kind: "unknown" };
+
+  let count = Infinity;
+  for (const [surface, slots] of needs) {
+    const available = free[surface];
+    if (available === undefined) return { kind: "unknown" };
+    count = Math.min(count, Math.floor(available / slots));
+  }
+  return count === 0 ? { kind: "sold-out" } : { kind: "left", count };
+}

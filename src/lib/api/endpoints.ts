@@ -245,7 +245,14 @@ export const notificationApi = {
 };
 
 export const billingApi = {
-  packages: () => apiFetch<PackageResponse[]>("/api/v1/packages", { anonymous: true }),
+  /**
+   * With a scope (a city), placement packages also report how many slots are
+   * free there.
+   */
+  packages: (scope?: string) =>
+    apiFetch<PackageResponse[]>(`/api/v1/packages${scope ? `?${toQueryString({ scope })}` : ""}`, {
+      anonymous: true,
+    }),
 
   entitlements: () => apiFetch<EntitlementsResponse>("/api/v1/me/entitlements"),
 

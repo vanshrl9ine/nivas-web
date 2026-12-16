@@ -37,7 +37,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api/client";
 import { billingApi, propertyApi } from "@/lib/api/endpoints";
 import type { CheckoutResponse, EntitlementsResponse, PackageResponse } from "@/lib/api/types";
-import { listingPackNotice, onPaidPlan, type CheckoutNotice } from "@/lib/checkout-notice";
+import {
+  listingPackNotice,
+  onPaidPlan,
+  slotAvailability,
+  type CheckoutNotice,
+} from "@/lib/checkout-notice";
 import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
@@ -264,6 +269,15 @@ function CheckoutForm({
     [needsListing],
   );
   const [propertyId, setPropertyId] = useState<string>("");
+  // Slots are sold per city: once a listing is picked, ask how many are left
+  // in its city, so a sold-out slot is seen here rather than at checkout.
+  const city = live.data?.content.find((listing) => listing.id === propertyId)?.city ?? null;
+  const inventory = useAsync(
+    () => (needsListing && city ? billingApi.packages(city) : Promise.resolve(null)),
+    [needsListing, city],
+  );
+  const scoped = city ? inventory.data?.find((entry) => entry.code === salesPackage.code) : null;
+  const slots = scoped ? slotAvailability(scoped) : null;
   const [couponCode, setCouponCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<CheckoutResponse | null>(null);
@@ -376,6 +390,22 @@ function CheckoutForm({
           </div>
         )}
 
+        {slots?.kind === "left" && (
+          <p className="text-sm text-muted-foreground">
+            {slots.count === 1 ? "1 slot" : `${slots.count} slots`} left in {city}.
+          </p>
+        )}
+        {slots?.kind === "sold-out" && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" />
+            <AlertTitle>Sold out in {city}</AlertTitle>
+            <AlertDescription>
+              Every slot for this package in {city} is taken. Pick a listing in another city, or try
+              again when a slot frees up.
+            </AlertDescription>
+          </Alert>
+        )}
+
         {notice && <PlanChangeNotice notice={notice} />}
 
         {refusal && (
@@ -411,7 +441,10 @@ function CheckoutForm({
         <Button
           onClick={() => void checkout()}
           disabled={
-            submitting || (needsListing && !propertyId) || notice?.kind === "too-small"
+            submitting ||
+            (needsListing && !propertyId) ||
+            notice?.kind === "too-small" ||
+            slots?.kind === "sold-out"
           }
         >
           {submitting ? "Creating order…" : "Create order"}

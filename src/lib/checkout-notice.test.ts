@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { EntitlementsResponse } from "@/lib/api/types";
-import { listingPackNotice, onPaidPlan } from "@/lib/checkout-notice";
+import { listingPackNotice, onPaidPlan, slotAvailability } from "@/lib/checkout-notice";
 
 const now = new Date("2026-12-16T12:00:00Z");
 
@@ -73,5 +73,38 @@ describe("onPaidPlan", () => {
     expect(onPaidPlan(plan({}))).toBe(true);
     expect(onPaidPlan(plan({ expiresAt: null }))).toBe(false);
     expect(onPaidPlan(undefined)).toBe(false);
+  });
+});
+
+describe("slotAvailability", () => {
+  it("counts purchases left on the scarcest surface", () => {
+    expect(
+      slotAvailability({
+        slotsPerSurface: { CITY_HOME_FEATURED: 6, CITY_HOME_HERO: 1 },
+        freeSlots: { CITY_HOME_FEATURED: 6, CITY_HOME_HERO: 1 },
+      }),
+    ).toEqual({ kind: "left", count: 1 });
+    expect(
+      slotAvailability({ slotsPerSurface: { SEARCH_TOP: 1 }, freeSlots: { SEARCH_TOP: 3 } }),
+    ).toEqual({ kind: "left", count: 3 });
+  });
+
+  it("is sold out when any surface is short", () => {
+    expect(
+      slotAvailability({
+        slotsPerSurface: { CITY_HOME_FEATURED: 6, CITY_HOME_HERO: 1 },
+        freeSlots: { CITY_HOME_FEATURED: 5, CITY_HOME_HERO: 1 },
+      }),
+    ).toEqual({ kind: "sold-out" });
+  });
+
+  it("is unknown without a scope or a reported surface", () => {
+    expect(slotAvailability({ slotsPerSurface: { SEARCH_TOP: 1 }, freeSlots: null })).toEqual({
+      kind: "unknown",
+    });
+    expect(slotAvailability({ slotsPerSurface: { SEARCH_TOP: 1 }, freeSlots: {} })).toEqual({
+      kind: "unknown",
+    });
+    expect(slotAvailability({ slotsPerSurface: {}, freeSlots: {} })).toEqual({ kind: "unknown" });
   });
 });

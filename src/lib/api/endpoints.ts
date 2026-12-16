@@ -91,9 +91,17 @@ export const propertyApi = {
 
   getForOwner: (id: string) => apiFetch<PropertyDetailResponse>(`/api/v1/properties/${id}/manage`),
 
+  // An explicit, total order: without one the backend's pages overlap (its
+  // query has no ORDER BY), so paging showed some listings twice and others
+  // never. Most recently changed first, the id breaking ties.
   listMine: (status?: PropertyStatus, page = 0, size = 20) =>
     apiFetch<PageResponse<OwnerListingResponse>>(
-      `/api/v1/properties/mine?${toQueryString({ status, page, size })}`,
+      `/api/v1/properties/mine?${toQueryString({
+        status,
+        page,
+        size,
+        sort: ["updatedAt,desc", "id,asc"],
+      })}`,
     ),
 
   create: (body: UpsertPropertyRequest) =>

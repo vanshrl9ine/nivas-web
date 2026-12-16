@@ -16,9 +16,9 @@ const ROOTS = ["src/app", "src/components"];
  */
 const FE1_OWNED = [
   /^src\/app\/(layout|page)\.tsx$/,
-  /^src\/app\/(properties|city|rent|buy|post-property|compare|r|sitemap\.xml|sitemaps)\//,
+  /^src\/app\/(properties|city|rent|buy|post-property|r|sitemap\.xml|sitemaps)\//,
   /^src\/components\/(property-card|pager)\.tsx$/,
-  /^src\/components\/(city|landing|seo|share|discovery|map)\//,
+  /^src\/components\/(city|landing|seo|share|discovery)\//,
   /^src\/components\/listing\/(?!close-listing-dialog|expiry-note|listing-quality-card|use-listing-actions)/,
 ];
 const FORBIDDEN =

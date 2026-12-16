@@ -86,28 +86,11 @@ import { postListingSource } from "@/lib/post-listing-source";
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
 const NOT_STATED = "NOT_STATED";
 
-/** Stand-in photos, so a demo listing can be published without an upload pipeline. */
-const SAMPLE_IMAGES = [
-  "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=1200",
-  "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200",
-  "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1200",
-  "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=1200",
-];
-
 type FormState = Omit<UpsertPropertyRequest, "amenities" | "images"> & {
   amenities: Amenity[];
   /** Pasted links and uploads, in order; the first is the cover. */
   photos: PhotoItem[];
 };
-
-function samplePhotos(count = SAMPLE_IMAGES.length): PhotoItem[] {
-  return SAMPLE_IMAGES.slice(0, count).map(linkPhoto);
-}
-
-/** Still the stand-in photos a new form starts with, untouched. */
-function onlySamplePhotos(photos: readonly PhotoItem[]): boolean {
-  return photos.every((photo) => photo.source === "link" && SAMPLE_IMAGES.includes(photo.url));
-}
 
 const EMPTY: FormState = {
   title: "",
@@ -146,7 +129,7 @@ const EMPTY: FormState = {
 export function ListingForm({ existing }: { existing?: PropertyDetailResponse }) {
   const router = useRouter();
   const [form, setForm] = useState<FormState>(() =>
-    existing ? fromExisting(existing) : { ...EMPTY, photos: samplePhotos(3) },
+    existing ? fromExisting(existing) : EMPTY,
   );
   // Uploads or pasted links (F-13); null until the API has said which.
   const [mediaConfig, setMediaConfig] = useState<MediaConfig | null>(null);
@@ -175,27 +158,20 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   // shown under each input until that input is edited.
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  // With uploads on, a new listing starts with no photos rather than the
-  // stand-ins, which exist only so a demo listing can be published.
-  const isNewListing = !existing;
+  // A new listing starts with no photos, uploads on or off: only the
+  // seller's own photos may be published (review W1-FE2-6).
   useEffect(() => {
     let active = true;
     mediaApi
       .config()
       .catch(() => DEFAULT_MEDIA_CONFIG)
       .then((config) => {
-        if (!active) return;
-        setMediaConfig(config);
-        if (config.enabled && isNewListing) {
-          setForm((current) =>
-            onlySamplePhotos(current.photos) ? { ...current, photos: [] } : current,
-          );
-        }
+        if (active) setMediaConfig(config);
       });
     return () => {
       active = false;
     };
-  }, [isNewListing]);
+  }, []);
 
   // The top of the posting funnel: someone opened a blank listing form.
   const isNew = !existing;
@@ -934,14 +910,6 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
                 >
                   <Plus className="size-4" />
                   Add a URL
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => updatePhotos(() => samplePhotos())}
-                >
-                  Use sample photos
                 </Button>
               </div>
             </>

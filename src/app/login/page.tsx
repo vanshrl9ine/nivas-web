@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -10,8 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api/client";
+import { authApi } from "@/lib/api/endpoints";
+import type { OtpRequestedResponse, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
+import { safeInternalHref } from "@/lib/links";
+import { signInErrorMessage } from "@/lib/sign-in-errors";
 
 export default function LoginPage() {
   return (
@@ -22,34 +27,16 @@ export default function LoginPage() {
 }
 
 function LoginView() {
-  const { login } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   // Only same-site paths are honoured, so a crafted ?next=https://evil.example
   // cannot turn the login page into an open redirect.
-  const rawNext = searchParams.get("next");
-  const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/search";
+  const next = safeInternalHref(searchParams.get("next")) ?? "/search";
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      await login(email.trim(), password);
-      toast.success("Welcome back");
-      router.push(next);
-    } catch (caught) {
-      // The API returns the same message whether the email is unknown or the
-      // password is wrong, and it is shown verbatim for the same reason.
-      setError(caught instanceof ApiError ? caught.userMessage : "Could not sign in");
-    } finally {
-      setBusy(false);
-    }
+  function signedIn() {
+    toast.success("Welcome back");
+    router.push(next);
   }
 
   return (
@@ -60,50 +47,303 @@ function LoginView() {
           <CardDescription>Access your listings, enquiries and saved searches.</CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={submit} className="space-y-4">
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-
-            <div className="space-y-2">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </div>
-
-            <Button type="submit" className="w-full" disabled={busy}>
-              {busy ? "Signing in…" : "Sign in"}
-            </Button>
-          </form>
+          <Tabs defaultValue="email">
+            <TabsList className="mb-4 grid w-full grid-cols-2">
+              <TabsTrigger value="email">Email</TabsTrigger>
+              <TabsTrigger value="phone">Mobile number</TabsTrigger>
+            </TabsList>
+            <TabsContent value="email">
+              <PasswordForm onSignedIn={signedIn} />
+            </TabsContent>
+            <TabsContent value="phone">
+              <OtpForm onSignedIn={signedIn} />
+            </TabsContent>
+          </Tabs>
 
           <p className="mt-6 text-center text-sm text-muted-foreground">
             No account?{" "}
-            <Link href="/register" className="font-medium text-foreground underline-offset-4 hover:underline">
+            <Link
+              href="/register"
+              className="font-medium text-foreground underline-offset-4 hover:underline"
+            >
               Create one
             </Link>
           </p>
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function PasswordForm({ onSignedIn }: { onSignedIn: () => void }) {
+  const { login } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await login(email.trim(), password);
+      onSignedIn();
+    } catch (caught) {
+      setError(signInErrorMessage(caught, "password"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <div className="space-y-2">
+        <Label htmlFor="email">Email</Label>
+        <Input
+          id="email"
+          type="email"
+          autoComplete="email"
+          required
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="password">Password</Label>
+        <Input
+          id="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </div>
+
+      <Button type="submit" className="w-full" disabled={busy}>
+        {busy ? "Signing in…" : "Sign in"}
+      </Button>
+    </form>
+  );
+}
+
+/**
+ * Phone sign-in: request a code, then send it back.
+ *
+ * The same form signs in and signs up — the backend creates the account on a
+ * number's first correct code — so it asks for a name and role up front, and
+ * says they are only used if the number is new. It cannot say whether the
+ * number is new: the request step answers identically either way, on purpose.
+ */
+function OtpForm({ onSignedIn }: { onSignedIn: () => void }) {
+  const { loginWithOtp } = useAuth();
+  const [phone, setPhone] = useState("");
+  const [code, setCode] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [role, setRole] = useState<Role>("SEEKER");
+  const [sent, setSent] = useState<OtpRequestedResponse | null>(null);
+  const [resendAt, setResendAt] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function requestCode() {
+    setError(null);
+    setBusy(true);
+    try {
+      const response = await authApi.requestOtp(phone.trim());
+      setSent(response);
+      setResendAt(Date.now() + response.resendAfterSeconds * 1000);
+      setCode("");
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.userMessage : "Could not send a code");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function verify(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setBusy(true);
+    try {
+      await loginWithOtp({
+        phone: phone.trim(),
+        code: code.trim(),
+        fullName: fullName.trim() || undefined,
+        role,
+      });
+      onSignedIn();
+    } catch (caught) {
+      setError(signInErrorMessage(caught, "otp"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!sent) {
+    return (
+      <form
+        className="space-y-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void requestCode();
+        }}
+      >
+        {error && (
+          <Alert variant="destructive">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="otp-phone">Mobile number</Label>
+          <Input
+            id="otp-phone"
+            type="tel"
+            autoComplete="tel"
+            required
+            // Matches the backend: 10 to 18 digits and spaces, optional leading +.
+            pattern="\+?[0-9 ]{10,18}"
+            title="A 10-digit Indian number, or the full number with its country code"
+            placeholder="98765 43210"
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+          />
+        </div>
+        <Button type="submit" className="w-full" disabled={busy}>
+          {busy ? "Sending…" : "Send code"}
+        </Button>
+      </form>
+    );
+  }
+
+  return (
+    <form onSubmit={verify} className="space-y-4">
+      {error && (
+        <Alert variant="destructive">
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        If {sent.phone} can receive texts, a 6-digit code is on its way. It expires in{" "}
+        {Math.round(sent.expiresInSeconds / 60)} minutes.
+      </p>
+
+      <div className="space-y-2">
+        <Label htmlFor="otp-code">Code</Label>
+        <Input
+          id="otp-code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          required
+          pattern="[0-9]{6}"
+          maxLength={6}
+          title="The 6-digit code"
+          value={code}
+          onChange={(event) => setCode(event.target.value)}
+          autoFocus
+        />
+      </div>
+
+      <fieldset className="space-y-3 rounded-md border p-3">
+        <legend className="px-1 text-xs text-muted-foreground">
+          Only used if this number is new to Nivas
+        </legend>
+        <div className="space-y-2">
+          <Label htmlFor="otp-name">Your name</Label>
+          <Input
+            id="otp-name"
+            maxLength={120}
+            value={fullName}
+            onChange={(event) => setFullName(event.target.value)}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {(
+            [
+              { value: "SEEKER", label: "Find a home" },
+              { value: "OWNER", label: "List a property" },
+            ] as const
+          ).map((option) => (
+            <Button
+              key={option.value}
+              type="button"
+              size="sm"
+              variant={role === option.value ? "default" : "outline"}
+              onClick={() => setRole(option.value)}
+            >
+              {option.label}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+
+      <Button type="submit" className="w-full" disabled={busy}>
+        {busy ? "Checking…" : "Sign in"}
+      </Button>
+
+      <div className="flex items-center justify-between text-sm">
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={() => {
+            setSent(null);
+            setError(null);
+          }}
+        >
+          Use a different number
+        </Button>
+        <ResendButton resendAt={resendAt} disabled={busy} onResend={() => void requestCode()} />
+      </div>
+    </form>
+  );
+}
+
+/** Counts down to when the backend will accept another code request. */
+function ResendButton({
+  resendAt,
+  disabled,
+  onResend,
+}: {
+  resendAt: number | null;
+  disabled: boolean;
+  onResend: () => void;
+}) {
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  useEffect(() => {
+    if (resendAt === null) return;
+    const update = () => setSecondsLeft(Math.max(0, Math.ceil((resendAt - Date.now()) / 1000)));
+    const interval = window.setInterval(update, 1000);
+    // First tick scheduled immediately rather than run here, so the effect
+    // body itself never sets state.
+    const first = window.setTimeout(update, 0);
+    return () => {
+      window.clearInterval(interval);
+      window.clearTimeout(first);
+    };
+  }, [resendAt]);
+
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="sm"
+      className="h-auto p-0"
+      disabled={disabled || secondsLeft > 0}
+      onClick={onResend}
+    >
+      {secondsLeft > 0 ? `Resend in ${secondsLeft}s` : "Resend code"}
+    </Button>
   );
 }

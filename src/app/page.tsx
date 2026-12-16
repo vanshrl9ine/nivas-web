@@ -5,11 +5,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Database, Gauge, Layers, Search, ShieldCheck, Zap } from "lucide-react";
 
+import { ListingCardTile } from "@/components/listing-card-tile";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { searchApi } from "@/lib/api/endpoints";
+import { searchApi, shortlistApi } from "@/lib/api/endpoints";
+import { useAuth } from "@/lib/auth-context";
 import { useAsync } from "@/lib/use-async";
 
 const QUICK_SEARCHES = [
@@ -125,9 +127,11 @@ export default function HomePage() {
             <p className="font-medium">Could not reach the API</p>
             <p className="mt-1 text-sm text-muted-foreground">{error.userMessage}</p>
             <p className="mt-3 text-xs text-muted-foreground">
-              Start the backend with{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5">docker compose up -d</code> then{" "}
-              <code className="rounded bg-muted px-1.5 py-0.5">./mvnw spring-boot:run</code>
+              Start the backend and its gateway on :8080 — for everything in containers,{" "}
+              <code className="rounded bg-muted px-1.5 py-0.5">
+                docker compose -f infra/docker-compose.yml --profile apps up -d --build
+              </code>{" "}
+              in the nivas repo.
             </p>
           </div>
         ) : data && data.results.content.length > 0 ? (
@@ -150,6 +154,8 @@ export default function HomePage() {
         )}
       </section>
 
+      <RecentlyViewed />
+
       <section className="border-t bg-muted/30">
         <div className="mx-auto max-w-7xl px-4 py-12">
           <h2 className="mb-8 text-center text-xl font-semibold">What&apos;s under the hood</h2>
@@ -165,5 +171,33 @@ export default function HomePage() {
         </div>
       </section>
     </div>
+  );
+}
+
+/**
+ * The visitor's own trail, signed in or not — the backend keys an anonymous
+ * visitor by a hashed client fingerprint, since this is most useful to someone
+ * who has not signed up yet. Waits for the session to be restored so a
+ * signed-in user's trail is asked for with their token. Hidden when empty or
+ * failing: it is a convenience, not the point of the page.
+ */
+function RecentlyViewed() {
+  const { user, loading: sessionLoading } = useAuth();
+  const { data } = useAsync(
+    () => (sessionLoading ? Promise.resolve(null) : shortlistApi.recentlyViewed()),
+    [sessionLoading, user?.id ?? null],
+  );
+
+  if (!data || data.length === 0) return null;
+
+  return (
+    <section className="mx-auto max-w-7xl px-4 pb-12">
+      <h2 className="mb-6 text-xl font-semibold">Recently viewed</h2>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {data.slice(0, 8).map((listing) => (
+          <ListingCardTile key={listing.id} listing={listing} />
+        ))}
+      </div>
+    </section>
   );
 }

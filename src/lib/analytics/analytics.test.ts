@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   identify,
+  isKnownEvent,
   listingParams,
+  pageView,
   pendingOrders,
   planItem,
   promotionParams,
@@ -10,7 +12,7 @@ import {
   searchParams,
   track,
 } from "@/lib/analytics";
-import { EVENT_NAMES } from "@/lib/analytics/events";
+import { CONVERSION_EVENTS, EVENT_NAMES, type EventName } from "@/lib/analytics/events";
 import {
   isValidName,
   MAX_EVENT_NAME_LENGTH,
@@ -60,6 +62,125 @@ describe("the event catalogue", () => {
 
   it("lists each event once", () => {
     expect(new Set(EVENT_NAMES).size).toBe(EVENT_NAMES.length);
+  });
+
+  it("has every event the launch contracts name (backlog §3.21)", () => {
+    const launchEvents = [
+      "contact_reveal",
+      "generate_lead",
+      "view_promotion",
+      "select_promotion",
+      "view_item_list",
+      "select_item",
+      "report_listing",
+      "share",
+      "otp_requested",
+      "otp_failed",
+      "otp_verified",
+      "not_found_view",
+      "filter_applied",
+      "saved_search_created",
+      "alert_unsubscribed",
+      "empty_state_action",
+      "faq_expanded",
+      "photo_upload_completed",
+      "photo_upload_failed",
+      "post_listing_submitted",
+      "post_listing_start",
+      "publish_check_blocked",
+      "publish_check_warned",
+      "begin_checkout",
+      "payment_failed",
+      "payment_retry",
+      "boost_moved",
+      "placement_report_viewed",
+      "placement_report_exported",
+      "profile_updated",
+      "account_deleted",
+      "password_changed",
+      "billing_details_saved",
+      "safety_link_clicked",
+      "web_vitals",
+      "page_view",
+      "search",
+    ];
+    for (const name of launchEvents) {
+      expect(isKnownEvent(name), name).toBe(true);
+    }
+  });
+
+  it("marks the web's conversions as catalogue events", () => {
+    const webConversions = CONVERSION_EVENTS.filter((name) => name !== "listing_published");
+    for (const name of webConversions) expect(isKnownEvent(name), name).toBe(true);
+    // Sent by listing-service only; the web must never send it too.
+    expect(isKnownEvent("listing_published")).toBe(false);
+  });
+
+  it("knows nothing outside the catalogue", () => {
+    expect(isKnownEvent("made_up_event")).toBe(false);
+    expect(isKnownEvent("Login")).toBe(false);
+  });
+});
+
+describe("personal data guard", () => {
+  it("drops params named for personal data or secrets", () => {
+    const { params, dropped } = sanitizeParams({
+      phone: "x",
+      email: "x",
+      seeker_email: "x",
+      full_name: "x",
+      message: "x",
+      details: "x",
+      promotion_token: "x",
+      address_line: "x",
+      listing_id: "p1",
+    });
+    expect(params).toEqual({ listing_id: "p1" });
+    expect(dropped).toHaveLength(8);
+  });
+
+  it("keeps flags and enums whose names merely mention phone or address", () => {
+    const { params } = sanitizeParams({ phone_verified: true, address_visibility: "private" });
+    expect(params).toEqual({ phone_verified: true, address_visibility: "private" });
+  });
+
+  it.each([
+    "call me on 9876543210",
+    "+91 98765 43210",
+    "+919876543210",
+    "098765-43210",
+    "(080) 4123 4567",
+    "someone@example.com",
+  ])("drops a value that looks like a phone number or email: %s", (value) => {
+    const { params, dropped } = sanitizeParams({ search_term: value, listing_type: "RENT" });
+    expect(params).toEqual({ listing_type: "RENT" });
+    expect(dropped).toEqual(["search_term"]);
+  });
+
+  it("drops a phone number sent as a number, but not a price", () => {
+    expect(sanitizeParams({ value: 9876543210 }).params).toEqual({});
+    expect(sanitizeParams({ value: 919876543210 }).params).toEqual({});
+    expect(sanitizeParams({ price: 15400000 }).params).toEqual({ price: 15400000 });
+  });
+
+  it("keeps opaque ids, which are long digit runs by nature", () => {
+    const params = {
+      listing_id: "12345678-1234-4abc-8def-123456789012",
+      metric_id: "v5-1700000000000-1234567890123",
+      search_term: "2 bhk koramangala 560034",
+    };
+    expect(sanitizeParams(params).params).toEqual(params);
+  });
+
+  it("still drops an email address in an id param", () => {
+    expect(sanitizeParams({ item_id: "someone@example.com" }).params).toEqual({});
+  });
+
+  it("cleans personal data out of ecommerce items too", () => {
+    const { params } = sanitizeParams({
+      items: [{ item_id: "a", item_name: "Call 9876543210", phone: "x", index: 0 }],
+    });
+    expect(params.items).toEqual([{ item_id: "a", index: 0 }]);
   });
 });
 
@@ -118,6 +239,49 @@ describe("track", () => {
   it("does nothing when GA was never loaded", () => {
     vi.stubGlobal("window", {});
     expect(() => track("logout", {})).not.toThrow();
+  });
+
+  it("refuses an event that is not in the catalogue", () => {
+    const gtag = fakeWindow();
+    track("made_up_event" as EventName, {} as never);
+    expect(gtag).not.toHaveBeenCalled();
+  });
+
+  it("never sends a phone number typed into a search, whatever the event", () => {
+    const gtag = fakeWindow();
+    track("search", {
+      search_term: "9876543210",
+      near_me: false,
+      filter_count: 0,
+      result_count: 0,
+    });
+    expect(JSON.stringify(gtag.mock.calls)).not.toContain("9876543210");
+  });
+
+  it("sends a contact reveal without the number", () => {
+    const gtag = fakeWindow();
+    track("contact_reveal", { listing_id: "p1", cta_location: "sticky_bar", promotion: true });
+    expect(gtag).toHaveBeenCalledWith("event", "contact_reveal", {
+      listing_id: "p1",
+      cta_location: "sticky_bar",
+      promotion: true,
+    });
+  });
+});
+
+describe("pageView", () => {
+  it("adds the page template to the page view", () => {
+    const gtag = fakeWindow();
+    pageView("/rent/flats-in-pune", { page_type: "landing", landing_template: "by_owner" });
+    expect(gtag).toHaveBeenCalledWith(
+      "event",
+      "page_view",
+      expect.objectContaining({
+        page_path: "/rent/flats-in-pune",
+        page_type: "landing",
+        landing_template: "by_owner",
+      }),
+    );
   });
 });
 

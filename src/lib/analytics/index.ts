@@ -16,13 +16,15 @@
 
 import type { SearchCriteria, UserResponse } from "@/lib/api/types";
 
-import type {
-  AnalyticsEvents,
-  EventName,
-  ListingParams,
-  PlanItem,
-  PromotionParams,
-  SignInMethod,
+import {
+  EVENT_NAMES,
+  type AnalyticsEvents,
+  type EventName,
+  type ListingParams,
+  type PageType,
+  type PlanItem,
+  type PromotionParams,
+  type SignInMethod,
 } from "./events";
 import { isValidName, MAX_EVENT_NAME_LENGTH, sanitizeParams } from "./limits";
 
@@ -49,10 +51,17 @@ function debug(label: string, payload?: unknown) {
   }
 }
 
+const KNOWN_EVENTS: ReadonlySet<string> = new Set(EVENT_NAMES);
+
+/** True for a name in the catalogue that GA will accept. */
+export function isKnownEvent(name: string): name is EventName {
+  return KNOWN_EVENTS.has(name) && isValidName(name, MAX_EVENT_NAME_LENGTH);
+}
+
 export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]): void {
-  if (!isValidName(name, MAX_EVENT_NAME_LENGTH)) {
-    // Only reachable if events.ts gains a bad name; the catalogue test catches it.
-    debug(`refused event with invalid name "${name}"`);
+  if (!isKnownEvent(name)) {
+    // The compiler stops unknown names; this stops a cast or a bad catalogue entry.
+    debug(`refused event "${name}": not in the catalogue`);
     return;
   }
   const { params: clean, dropped } = sanitizeParams(params as Record<string, unknown>);
@@ -66,12 +75,16 @@ export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]):
  * false in the config call), because in a client-routed app it only sees the
  * first load; this is called on every navigation instead.
  */
-export function pageView(pathWithQuery: string): void {
+export function pageView(
+  pathWithQuery: string,
+  context: { page_type?: PageType; landing_template?: string } = {},
+): void {
   if (typeof window === "undefined") return;
-  const params = {
+  const params: AnalyticsEvents["page_view"] = {
     page_location: window.location.origin + pathWithQuery,
     page_path: pathWithQuery,
     page_title: document.title,
+    ...context,
   };
   debug("page_view", params);
   gtag()?.("event", "page_view", ANALYTICS_DEBUG ? { ...params, debug_mode: true } : params);
@@ -257,4 +270,14 @@ function write(ids: string[]) {
   }
 }
 
-export type { AnalyticsEvents, EventName, ListingParams, PlanItem, PromotionParams } from "./events";
+export type {
+  AnalyticsEvents,
+  CtaLocation,
+  EventName,
+  ItemListName,
+  ListingItem,
+  ListingParams,
+  PageType,
+  PlanItem,
+  PromotionParams,
+} from "./events";

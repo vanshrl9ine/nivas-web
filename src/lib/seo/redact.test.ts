@@ -81,6 +81,7 @@ describe("redactContactDetails", () => {
  * check refuses, and shows what it lets through.
  */
 describe("same phone rules as the server's ContactDetails", () => {
+  // Every string in ContactDetailsTest at be1 f6e3e4f (DEC-115 i, requests/be1-to-fe1.md), same answers (DEC-106 d).
   it.each([
     "Call 98 765 43210",
     "Call 9876543210 for a visit",
@@ -98,7 +99,7 @@ describe("same phone rules as the server's ContactDetails", () => {
     "nine eight double seven six five four three two one",
     "98765 four three two one zero",
     "ｃａｌｌ ９８７６５４３２１０",
-    "call 98765\u200b43210",
+    "call 98765​43210",
     "Owner number is 7 0 2 2 8 8 1 1 4 4, call after six",
     "९८७६५४३२१० call",
     "Call 98,76,54,32,10",
@@ -110,7 +111,6 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Call 987-654-3210",
     "Call 98765, 43210",
     "Chennai 600040, call 9876543210",
-    // DEC-106 (a): brackets and a leading +91 or 0, in the common layouts.
     "(987) 654-3210",
     "WhatsApp (987) 654-3210",
     "+91 (98765) 43210",
@@ -120,7 +120,6 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Call (+91) 98765-43210",
     "0 98765 43210",
     "+91 987 654 3210",
-    // DEC-106 (b): landlines with an STD code.
     "080 4123 4567",
     "022-2345 6789",
     "Office (080) 4123 4567",
@@ -128,13 +127,18 @@ describe("same phone rules as the server's ContactDetails", () => {
     "0484 2345678",
     "04652 234567",
     "Landline 08041234567",
-    // DEC-115 (b), RC-BE-CORRECTNESS-1: whitespace around a separator does not widen it.
     "Call 987 - 654 - 3210",
     "987  654  3210",
     "9876 - 543 - 210",
+    "Call 987 . 654 . 3210",
+    "987, 654, 3210",
+    "080 - 4123 - 4567",
     "Call 987 / 654 / 3210",
     "Call 987, 654, 3210",
     "Call (987) - 654 - 3210",
+    "Call 987 654 3210 about the 1200 sqft flat",
+    "98765 43210 sqft",
+    "987 654 3210, call for sqft details",
   ])("phoneNumbersAreFound: %s", (raw) => {
     const text = JSON.parse(`"${raw}"`) as string;
     expect(hasPhoneNumber(text)).toBe(true);
@@ -150,16 +154,15 @@ describe("same phone rules as the server's ContactDetails", () => {
     "priya dot s at gmail dot com",
     "write to priya (at) gmail (dot) com",
     "priya [at] gmail [dot] com",
-    // DEC-115 (c), RC-WEB-CORRECTNESS-1: the server's whole bracket set.
+    "See https://example.com/flat",
+    "More photos on www.example.com",
+    "Listed also on mybroker.in",
+    "chat at wa.me/919876543210",
     "priya {at} gmail {dot} com",
     "priya <at> gmail <dot> com",
     "Flat 2, priya{at}gmail{dot}com",
     "priya<at>gmail.com",
     "priya (at) gmail <dot> com",
-    "See https://example.com/flat",
-    "More photos on www.example.com",
-    "Listed also on mybroker.in",
-    "chat at wa.me/919876543210",
     "WhatsApp me for photos",
     "Whatsapp: available all day",
     "message on WhatsApp for a visit",
@@ -193,35 +196,36 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Salt Lake, Kolkata 700091, 2021 construction",
     "Kochi 682024, 1600 sqft",
     "Kakkanad, Kochi 682030 - 1850 sq ft",
+    "Unit sizes 750 / 950 / 1250 sq ft",
+    "Carpet area options 650, 850, 1100 sqft",
     "Price range 45,00,000 - 98,50,000",
     "Rent 68,500 to 72,500 a month",
-    // DEC-106: the brackets and landline rules leave these alone.
     "Plot area (1200) 1500 sqft",
     "Floors 0, 1, 2 and 3; 1200 sqft each",
     "Sizes 0800-1200 sqft",
     "RERA P51800012345",
     "RERA PRM/KA/RERA/1251/309/PR/171014/000287",
-    // DEC-115 (b): the round-hundreds and PIN guards still hold with wider separators.
     "Chennai 600040 1200 sqft",
     "1200 - 1500 - 1800 sqft",
+    "Sizes 650 - 850 - 1100 sqft",
+    "Sizes 750  950  1250 sq ft",
     "Sizes 1200  1500  1800 sqft",
+    "Plots of 650 850 1250 sq yds",
+    "Options 750, 950, 1250 sq. ft",
+    "Options 750, 950, 1250, sq.ft",
+    "Sizes 650 / 870 / 1120 square feet",
+    "Carpet 7250, 850, 990 sqm",
+    "Land 650 850 1120 cents",
+    "Plots 650 850 1120 gaj",
+    "Plots 650 850 1120 Guntha",
+    "Farm plots 650 850 1120 acres",
+    "Studios 650 - 820 - 1140 SFT",
+    "Units 650, 850, 1120 square metres",
   ])("ordinaryListingTextIsNot: %s", (text) => {
     expect(hasPhoneNumber(text)).toBe(false);
     expect(hasContactDetails(text)).toBe(false);
     expect(redactContactDetails(text)).toBe(normaliseForContactCheck(text));
   });
-
-  // DEC-115 (b) moves these two out of ordinaryListingTextIsNot: three groups of 3-4 digits, not all round hundreds,
-  // joining to exactly ten digits that start 6-9, across ", " or " / ". With whitespace no longer widening a
-  // separator they read as the 3-3-4 mobile "987, 654, 3210" does. Pinned so web and server move together; be1
-  // keeps them in ContactDetailsTest the same way (requests/fe1-to-be1.md, RC-BE-CORRECTNESS-1).
-  it.each(["Unit sizes 750 / 950 / 1250 sq ft", "Carpet area options 650, 850, 1100 sqft"])(
-    "areaListsThatSpellAMobileAreFound (DEC-115 b): %s",
-    (text) => {
-      expect(hasPhoneNumber(text)).toBe(true);
-      expect(redactContactDetails(text)).toContain(REDACTED);
-    },
-  );
 
   // DEC-99a, DEC-106 (c): a mobile split six and four reads like a PIN code and an area, and is not found on
   // either side. Pinned so the two never drift apart; changing it is a DEC and a change on both sides.

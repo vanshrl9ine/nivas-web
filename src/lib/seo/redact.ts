@@ -21,7 +21,9 @@
  *   each unless they join across 1-character separators to exactly 10 digits
  *   (or are a 5+5 split); brackets and whitespace around a group do not widen
  *   a separator, so "(987) 654-3210", "987 - 654 - 3210" and "987  654  3210"
- *   join (DEC-106 a; DEC-99a b as amended by DEC-115 c);
+ *   join (DEC-106 a; DEC-99a b as amended by DEC-115 b); but three groups laid
+ *   out 3-3-4 or 4-3-3 that end the run and are followed directly by an area
+ *   unit ("650, 850, 1100 sqft") are a list of sizes (DEC-115 i);
  * - a landline is 0, a 2-4 digit area code and a 6-8 digit number, 10 or 11
  *   digits, as one group or with the 0 and area code first and tight
  *   separators ("080 4123 4567", DEC-106 b). Known gap shared with the
@@ -120,7 +122,21 @@ function isLandline(first: string, joined: string, single: boolean, tightSeparat
  * Whether some neighbouring groups join to a mobile or a landline;
  * `separators[i]` sits between `groups[i]` and `groups[i + 1]`.
  */
-function groupsSpellMobile(groups: string[], separators: string[]): boolean {
+/**
+ * An area unit right after a digit run (DEC-115 i), on the lower-cased text that follows it: only whitespace and
+ * one "." or "," may come between. Same pattern as ContactDetails.AREA_UNIT_AFTER.
+ */
+const AREA_UNIT_AFTER =
+  /^\s*[.,]?\s*(?:sq\.?\s*ft|sqft|sft|sq\.?\s*m|sqm|sq\.?\s*yds?|sq\.?\s*yards?|square\s+feet|square\s+met(?:re|er)s?|acres?|cents|guntha|gaj)\b/;
+
+/** Three groups laid out 3-3-4 or 4-3-3, the mobile layouts a list of sizes shares (DEC-115 i). */
+function isSizeList(join: string[]): boolean {
+  if (join.length !== 3) return false;
+  const [a, b, c] = join.map((group) => group.length);
+  return (a === 3 && b === 3 && c === 4) || (a === 4 && b === 3 && c === 3);
+}
+
+function groupsSpellMobile(groups: string[], separators: string[], unitAfter: boolean): boolean {
   for (let start = 0; start < groups.length; start += 1) {
     const first = groups[start];
     const opensJoin = !PIN_CODE.test(first) && !YEAR.test(first);
@@ -140,6 +156,8 @@ function groupsSpellMobile(groups: string[], separators: string[]): boolean {
       if (!mobile && !landline) continue;
       if (end === start) return true;
       if (allRound) continue; // a range of round amounts
+      // "650, 850, 1100 sqft": a list of sizes (DEC-115 i).
+      if (!landline && unitAfter && end === groups.length - 1 && isSizeList(groups.slice(start, end + 1))) continue;
       if (landline) return true;
       const fiveAndFive = end === start + 1 && first.length === 5 && group.length === 5;
       const areaList = allAreaLike && !(tightSeparators && joined.length === 10);
@@ -158,7 +176,8 @@ function phoneSpans(text: string): [number, number][] {
   for (const run of unamounted.matchAll(DIGIT_RUN)) {
     const groups = run[0].match(/[0-9]+/g) ?? [];
     const separators = run[0].split(/[0-9]+/).slice(1, -1);
-    if (!groupsSpellMobile(groups, separators)) continue;
+    const unitAfter = AREA_UNIT_AFTER.test(unamounted.slice(run.index + run[0].length).toLowerCase());
+    if (!groupsSpellMobile(groups, separators, unitAfter)) continue;
     let start = from[run.index];
     if (text[start - 1] === "+") start -= 1;
     spans.push([start, to[run.index + run[0].length - 1]]);

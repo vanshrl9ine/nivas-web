@@ -48,6 +48,11 @@ interface PhotoUploaderProps {
   errors: Record<string, string>;
   /** The API said uploads are off after all (503); the form shows links. */
   onUploadsDisabled?: () => void;
+  /**
+   * A closed listing's read-only form (PM-SELLER-11): the enclosing disabled
+   * fieldset stops the buttons and inputs; this also stops drops and drags.
+   */
+  disabled?: boolean;
 }
 
 /**
@@ -62,6 +67,7 @@ export function PhotoUploader({
   onPhotosChange,
   errors,
   onUploadsDisabled,
+  disabled = false,
 }: PhotoUploaderProps) {
   const chooseRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -265,7 +271,7 @@ export function PhotoUploader({
   // Dragging by the handle: pointer events, so a finger on a phone works as
   // well as a mouse. The row under the pointer takes the dragged photo's place.
   function onHandlePointerDown(event: React.PointerEvent<HTMLButtonElement>, key: string) {
-    if (event.button !== 0) return;
+    if (disabled || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setDraggingKey(key);
   }
@@ -324,7 +330,7 @@ export function PhotoUploader({
           full && "opacity-60",
         )}
         onDragOver={(event) => {
-          if (full || !event.dataTransfer.types.includes("Files")) return;
+          if (disabled || full || !event.dataTransfer.types.includes("Files")) return;
           event.preventDefault();
           setDropActive(true);
         }}
@@ -332,7 +338,7 @@ export function PhotoUploader({
         onDrop={(event) => {
           event.preventDefault();
           setDropActive(false);
-          if (!full) addFiles(Array.from(event.dataTransfer.files));
+          if (!disabled && !full) addFiles(Array.from(event.dataTransfer.files));
         }}
       >
         <ImagePlus className="size-6 text-muted-foreground" aria-hidden="true" />

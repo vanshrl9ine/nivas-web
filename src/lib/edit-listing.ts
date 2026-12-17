@@ -1,4 +1,6 @@
 import type { ApiError } from "@/lib/api/client";
+import type { PropertyStatus } from "@/lib/api/types";
+import { isClosed } from "@/lib/listing-lifecycle";
 
 /**
  * The edit route's heading and line when the listing can't be loaded
@@ -25,4 +27,9 @@ export function editListingErrorCopy(error: Pick<ApiError, "status">): {
     title: "Could not load this listing",
     body: "Something went wrong on our side. Try again in a moment.",
   };
+}
+
+/** The edit page's h1: a closed listing is shown, not edited (PM-SELLER-11). */
+export function editListingHeading(status: PropertyStatus): string {
+  return isClosed(status) ? "Closed listing" : "Edit listing";
 }

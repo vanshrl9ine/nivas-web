@@ -135,7 +135,18 @@ const EMPTY: FormState = {
   photos: [],
 };
 
-export function ListingForm({ existing }: { existing?: PropertyDetailResponse }) {
+/**
+ * `readOnly`: a closed (sold, rented or archived) listing, which can't change
+ * any more (PM-SELLER-11). The edit page wraps the form in a disabled
+ * fieldset; the form drops its save buttons and says why.
+ */
+export function ListingForm({
+  existing,
+  readOnly = false,
+}: {
+  existing?: PropertyDetailResponse;
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [form, setForm] = useState<FormState>(() =>
     existing ? fromExisting(existing) : EMPTY,
@@ -406,7 +417,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void save(false);
+        if (!readOnly) void save(false);
       }}
     >
       {planFull && plan.data && (
@@ -863,6 +874,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Skeleton className="h-24 w-full" />
           ) : mediaConfig.enabled ? (
             <PhotoUploader
+              disabled={readOnly}
               config={mediaConfig}
               photos={form.photos}
               onPhotosChange={updatePhotos}
@@ -1020,19 +1032,28 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         }}
       />
 
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="outline" disabled={saving}>
-          {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
-        </Button>
-        {publishable && !planFull && (
-          <Button type="button" onClick={() => void save(true)} disabled={saving}>
-            {publishLabel}
+      {readOnly ? (
+        <p className="text-sm text-muted-foreground" data-read-only>
+          This listing is closed, so it can&apos;t be edited.{" "}
+          <Link className="underline" href="/dashboard">
+            Back to your listings
+          </Link>
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" variant="outline" disabled={saving}>
+            {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
           </Button>
-        )}
-        <Button type="button" variant="ghost" onClick={() => router.back()}>
-          Cancel
-        </Button>
-      </div>
+          {publishable && !planFull && (
+            <Button type="button" onClick={() => void save(true)} disabled={saving}>
+              {publishLabel}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" onClick={() => router.back()}>
+            Cancel
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { propertyApi } from "@/lib/api/endpoints";
 import type { PropertyDetailResponse } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
-import { editListingErrorCopy } from "@/lib/edit-listing";
+import { editListingErrorCopy, editListingHeading } from "@/lib/edit-listing";
 import { canRefresh, canRepost, closeTargets, isClosed } from "@/lib/listing-lifecycle";
 import { useAsync } from "@/lib/use-async";
 
@@ -72,24 +72,30 @@ function EditView({ id }: { id: string }) {
   }
 
   if (!property) return null;
+  const closed = isClosed(property.status);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8">
       <div className="mb-6 space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold">Edit listing</h1>
+          <h1 className="text-2xl font-semibold">{editListingHeading(property.status)}</h1>
           <StatusBadge status={property.status} />
         </div>
         <p className="text-sm text-muted-foreground">
           {property.status === "ACTIVE"
             ? "This listing is live. Saving a change that affects search re-indexes it automatically."
-            : "This listing is not currently visible to searchers."}
+            : closed
+              ? "This listing is closed. Its details are shown as they were; they can't be changed."
+              : "This listing is not currently visible to searchers."}
         </p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
         <div className="order-2 min-w-0 lg:order-1">
-          <ListingForm existing={property} />
+          {/* A closed listing can't change (PM-SELLER-11): every control is disabled. */}
+          <fieldset disabled={closed} className="min-w-0">
+            <ListingForm existing={property} readOnly={closed} />
+          </fieldset>
         </div>
         <aside className="order-1 space-y-6 lg:order-2">
           <LifecycleCard property={property} onChanged={reload} />

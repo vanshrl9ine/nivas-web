@@ -32,16 +32,20 @@ const FILLED = {
   NIVAS_LEGAL_NAME: "Nivas Homes Private Limited",
   NIVAS_LEGAL_REGISTERED_OFFICE: "12 MG Road, Bengaluru 560001",
   NIVAS_LEGAL_GRIEVANCE_OFFICER: "A. Officer",
+  NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: "Grievance Officer and Head of Trust",
+  NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: "+91 80 1234 5678",
   NIVAS_MAIL_DOMAIN: "nivas.in",
 };
 const PRODUCTION = { NIVAS_ENV: "production", ...FILLED };
 
 describe("legal config (PM-SEEKER-02/03, DEC-112 a)", () => {
-  it("names exactly the four variables OPS-9 lists", () => {
+  it("names exactly the six variables OPS-9 lists", () => {
     expect(Object.values(LEGAL_VARIABLES)).toEqual([
       "NIVAS_LEGAL_NAME",
       "NIVAS_LEGAL_REGISTERED_OFFICE",
       "NIVAS_LEGAL_GRIEVANCE_OFFICER",
+      "NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION",
+      "NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE",
       "NIVAS_MAIL_DOMAIN",
     ]);
   });
@@ -51,6 +55,8 @@ describe("legal config (PM-SEEKER-02/03, DEC-112 a)", () => {
       legalName: "Nivas Homes Private Limited",
       registeredOffice: "12 MG Road, Bengaluru 560001",
       grievanceOfficer: "A. Officer",
+      grievanceDesignation: "Grievance Officer and Head of Trust",
+      grievancePhone: "+91 80 1234 5678",
       mailDomain: "nivas.in",
     });
     vi.stubEnv("NIVAS_MAIL_DOMAIN", "Example.IN");
@@ -129,6 +135,25 @@ describe("legal config (PM-SEEKER-02/03, DEC-112 a)", () => {
   });
 });
 
+describe("grievance officer phone", () => {
+  it("takes a phone number and refuses anything else in production", () => {
+    for (const good of ["+91 80 1234 5678", "080-12345678", "1800 123 4567"]) {
+      expect(
+        legalConfigProblems({ ...FILLED, NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: good }),
+        good,
+      ).toEqual([]);
+    }
+    for (const bad of ["call us", "12345", "+91 80 1234 5678 ext 2", "tel:+918012345678"]) {
+      expect(
+        legalConfigProblems({ ...FILLED, NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: bad }),
+        bad,
+      ).toEqual([
+        "NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE must be a phone number such as +91 80 1234 5678 (8 to 15 digits)",
+      ]);
+    }
+  });
+});
+
 describe("start-up check (src/instrumentation.ts)", () => {
   it("exits with code 1 and one log line in production without the values", () => {
     const exit = vi.fn() as unknown as (code: number) => never;
@@ -141,7 +166,7 @@ describe("start-up check (src/instrumentation.ts)", () => {
     expect(exit).toHaveBeenCalledWith(1);
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0][0]).toMatch(
-      /^\[startup\] Refusing to start: NIVAS_ENV=production but NIVAS_LEGAL_REGISTERED_OFFICE is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER is not set; NIVAS_MAIL_DOMAIN is not set/,
+      /^\[startup\] Refusing to start: NIVAS_ENV=production but NIVAS_LEGAL_REGISTERED_OFFICE is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE is not set; NIVAS_MAIL_DOMAIN is not set/,
     );
     expect(log.mock.calls[0][0]).not.toContain("Nivas Homes");
   });
@@ -201,7 +226,9 @@ describe("legal pages fill the config per request", () => {
     const grievance = renderToStaticMarkup(
       createElement(LegalPage, { doc: GRIEVANCE, legal: config }),
     );
-    expect(grievance).toContain("A. Officer");
+    expect(grievance).toContain("A. Officer, Grievance Officer and Head of Trust");
+    expect(grievance).toContain("Phone: +91 80 1234 5678");
+    expect(grievance).not.toContain("tel:");
     expect(grievance).toContain("Nivas Homes Private Limited");
     expect(grievance).toContain("12 MG Road, Bengaluru 560001");
     expect(grievance).toContain('href="mailto:grievance@nivas.in"');

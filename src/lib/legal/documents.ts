@@ -2,9 +2,9 @@ import { COMPANY, type LegalConfig, type LegalField, mailbox, type MailboxName }
 
 /**
  * A paragraph, a bulleted list, or a paragraph with one of our mailboxes. Text
- * may name a company value as `{legalName}`, `{registeredOffice}` or
- * `{grievanceOfficer}`: those are runtime config (DEC-112 a), filled in per
- * request by `fillLegalDocument()`.
+ * may name a company value as `{legalName}`, `{registeredOffice}`,
+ * `{grievanceOfficer}`, `{grievanceDesignation}` or `{grievancePhone}`: those
+ * are runtime config (DEC-112 a), filled in per request by `fillLegalDocument()`.
  */
 export type LegalBlock =
   | string
@@ -299,9 +299,10 @@ export const GRIEVANCE: LegalDocument = {
     {
       heading: "Grievance Officer",
       body: [
-        "{grievanceOfficer}",
+        "{grievanceOfficer}, {grievanceDesignation}",
         "{legalName}",
         "{registeredOffice}",
+        "Phone: {grievancePhone}",
         { before: "Email:", mailbox: "grievance" },
       ],
     },
@@ -413,7 +414,8 @@ export interface FilledLegalDocument extends Omit<LegalDocument, "sections"> {
   sections: { heading: string; body: FilledLegalBlock[] }[];
 }
 
-const FIELD_TOKEN = /\{(legalName|registeredOffice|grievanceOfficer)\}/g;
+const FIELD_TOKEN =
+  /\{(legalName|registeredOffice|grievanceOfficer|grievanceDesignation|grievancePhone)\}/g;
 
 function fillText(text: string, config: LegalConfig): string {
   return text.replace(FIELD_TOKEN, (_, field: LegalField) => config[field]);

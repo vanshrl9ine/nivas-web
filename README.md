@@ -283,14 +283,16 @@ in needs a restart, not a rebuild:
 | `NIVAS_LEGAL_NAME` | Registered company name | `Nivas Homes Private Limited` |
 | `NIVAS_LEGAL_REGISTERED_OFFICE` | Registered office address, city, PIN code | `12 MG Road, Bengaluru 560001` |
 | `NIVAS_LEGAL_GRIEVANCE_OFFICER` | Name of the Grievance Officer (IT Rules 2021) | `A. Name` |
+| `NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION` | The Grievance Officer's designation | `Grievance Officer` |
+| `NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE` | The Grievance Officer's phone, 8 to 15 digits | `+91 80 1234 5678` |
 | `NIVAS_MAIL_DOMAIN` | Domain of `support@`, `grievance@` and `privacy@` | `nivas.in` |
 
 - `NIVAS_MAIL_DOMAIN` is a bare domain: no scheme, port, path, `@` or `www.`.
   The mailboxes are never built from the site URL.
 - With `NIVAS_ENV=production`, `next start` refuses to start (exit code 1, one
-  log line naming the variables, never their values) while any of the four is
+  log line naming the variables, never their values) while any of the six is
   unset, still a bracketed placeholder such as `[Registered company name]`, or,
-  for the mail domain, not a bare domain. `next build` doesn't need them.
+  for the mail domain and the phone, malformed. `next build` doesn't need them.
 - Outside production an unset value shows its bracketed placeholder (the mail
   domain falls back to the reserved `nivas.example`), and the pages keep the
   DRAFT notice until counsel signs each one off (DEC-09).

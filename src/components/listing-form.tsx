@@ -34,7 +34,7 @@ import {
   locationMethod,
   pincodeProblem,
 } from "@/components/listing-form/location/location";
-import { mediaApi, propertyApi } from "@/lib/api/endpoints";
+import { billingApi, mediaApi, propertyApi } from "@/lib/api/endpoints";
 import type {
   AddressVisibility,
   Amenity,
@@ -87,6 +87,9 @@ import {
 } from "@/lib/media";
 import { PhotoUploader } from "@/components/media/photo-uploader";
 import { publishSteps } from "@/lib/listing-lifecycle";
+import { planFullMessage, planIsFull } from "@/lib/checkout-notice";
+import { paidPlansEnabled } from "@/lib/paid-plans";
+import { useAsync } from "@/lib/use-async";
 import { postListingSource } from "@/lib/post-listing-source";
 
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
@@ -388,6 +391,14 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   const status = existing?.status ?? "DRAFT";
   const steps = publishSteps(status);
   const publishLabel = status === "EXPIRED" ? "Save and repost" : "Save and publish";
+  const publishable = steps !== null && steps.length > 0;
+  // PM-SELLER-05: with no live listing left on the plan, say so before the
+  // seller fills the form in, and offer only the draft save.
+  const plan = useAsync(
+    () => (publishable ? billingApi.entitlements() : Promise.resolve(null)),
+    [publishable],
+  );
+  const planFull = publishable && planIsFull(plan.data);
 
   return (
     <form
@@ -398,6 +409,18 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         void save(false);
       }}
     >
+      {planFull && plan.data && (
+        <Alert data-plan-full>
+          <AlertTitle>Your plan is full</AlertTitle>
+          <AlertDescription>
+            {planFullMessage(plan.data, paidPlansEnabled())} You can still save this listing as a
+            draft and publish it later.{" "}
+            <Link className="underline" href="/dashboard">
+              Go to your listings
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">The basics</CardTitle>
@@ -1001,7 +1024,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         <Button type="submit" variant="outline" disabled={saving}>
           {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
         </Button>
-        {steps !== null && steps.length > 0 && (
+        {publishable && !planFull && (
           <Button type="button" onClick={() => void save(true)} disabled={saving}>
             {publishLabel}
           </Button>

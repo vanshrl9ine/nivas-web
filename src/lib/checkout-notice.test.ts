@@ -1,7 +1,17 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import type { EntitlementsResponse } from "@/lib/api/types";
-import { listingPackNotice, onPaidPlan, slotAvailability } from "@/lib/checkout-notice";
+import {
+  listingPackNotice,
+  onPaidPlan,
+  PLAN_FULL_CTA,
+  planFullMessage,
+  planIsFull,
+  slotAvailability,
+} from "@/lib/checkout-notice";
 
 const now = new Date("2026-12-16T12:00:00Z");
 
@@ -63,7 +73,9 @@ describe("listingPackNotice", () => {
   });
 
   it("says nothing for boosts or before the plan has loaded", () => {
-    expect(listingPackNotice({ ...pack("BOOST", null), packageType: "BOOST" }, plan({}), now)).toBeNull();
+    expect(
+      listingPackNotice({ ...pack("BOOST", null), packageType: "BOOST" }, plan({}), now),
+    ).toBeNull();
     expect(listingPackNotice(pack("PRO_25", 25), null, now)).toBeNull();
   });
 });
@@ -106,5 +118,43 @@ describe("slotAvailability", () => {
       kind: "unknown",
     });
     expect(slotAvailability({ slotsPerSurface: {}, freeSlots: {} })).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("a full plan (PM-SELLER-05)", () => {
+  it("is full with no live listing left, and not before or while loading", () => {
+    expect(planIsFull({ listingsRemaining: 0 })).toBe(true);
+    expect(planIsFull({ listingsRemaining: -1 })).toBe(true);
+    expect(planIsFull({ listingsRemaining: 1 })).toBe(false);
+    expect(planIsFull(null)).toBe(false);
+    expect(planIsFull(undefined)).toBe(false);
+  });
+
+  it("says how to publish another, and never 'upgrade' while paid plans are off (DEC-112 c)", () => {
+    const off = planFullMessage({ listingsAllowed: 25 }, false);
+    expect(off).toBe(
+      "All 25 live listings on your plan are in use. Close a listing to publish another.",
+    );
+    expect(off).not.toMatch(/upgrade|bigger plan/i);
+    expect(planFullMessage({ listingsAllowed: 1 }, false)).toBe(
+      "Your plan's one live listing is in use. Close a listing to publish another.",
+    );
+    expect(planFullMessage({ listingsAllowed: 25 }, true)).toMatch(/or choose a bigger plan\.$/);
+    expect(PLAN_FULL_CTA).toBe("Close a listing to publish another");
+  });
+
+  it("swaps 'List a home for free' for the close-a-listing CTA on Plans", () => {
+    const source = readFileSync(join(__dirname, "../app/dashboard/plans/page.tsx"), "utf8");
+    expect(source).toMatch(
+      /planIsFull\(entitlements\.data\) \? \(\s*<Button asChild>\s*<Link href="\/dashboard">\{PLAN_FULL_CTA\}<\/Link>/,
+    );
+    expect(source).toContain("{planFullMessage(entitlements.data, paid)}");
+  });
+
+  it("shows the notice on the listing form and offers only the draft save", () => {
+    const source = readFileSync(join(__dirname, "../components/listing-form.tsx"), "utf8");
+    expect(source).toContain("{planFull && plan.data && (");
+    expect(source).toContain("{planFullMessage(plan.data, paidPlansEnabled())}");
+    expect(source).toContain("{publishable && !planFull && (");
   });
 });

@@ -1,4 +1,4 @@
-import { BASE_URL } from "../env";
+import { API_URL, BASE_URL } from "../env";
 import { ACCOUNTS } from "../fixtures/accounts";
 import { createRunListing } from "../fixtures/hostile";
 import { check, expect, test } from "../fixtures/test";
@@ -122,4 +122,58 @@ test(...check("trust.admin.restore", "UAT-215 an admin restores a taken-down lis
 
   const res = await request.get(`${BASE_URL}${listing.path}`, { maxRedirects: 0 });
   expect(res.status(), `${listing.path} after the restore`).toBe(200);
+}));
+
+test(...check("trust.admin.restore-blocked", "UAT-215 web: restoring a taken-down listing, or dismissing the reports that hid one, after its seller added contact details is refused: the dialog lists the failed checks and the listing stays off the site", async ({ page, api, mock }) => {
+  test.setTimeout(90_000);
+  const owner = await createRunAccount(api, "OWNER", "restore-blocked");
+  const down = await createRunListing(api, owner.token, "taken down, then edited", { price: 30000 });
+  const held = await createRunListing(api, owner.token, "held, then edited", { price: 36000 });
+  const status = async (id: string) => (await api.get<{ status: string }>(`/properties/${id}/manage`, { bearer: owner.token })).status;
+  // The seller edits while the listing is off the site, where no check runs (DEC-99 a); the edit is the API's.
+  const edit = (id: string, extra: Record<string, unknown>) => api.json("PUT", `/properties/${id}`, {
+    bearer: owner.token,
+    data: { title: "2 BHK flat edited while off the site", listingType: "RENT", propertyType: "APARTMENT", city: "Hyderabad", ...extra },
+  });
+
+  await api.post(`/admin/listings/${down.id}/takedown`, { reasonCode: "MISLEADING", note: "e2e: taken down, then edited by its seller" }, { as: "admin" });
+  await edit(down.id, { price: 30000, description: "Two bedrooms near the metro. Call 98765 43210 to visit." });
+  await api.post(`/properties/${held.id}/reports`, { reason: "WRONG_PRICE" });
+  await mock.patchListing(held.ref, { status: "PENDING_REVIEW" }); // the hold three verified reports would cause
+  await edit(held.id, { price: 36000, images: [{ url: `${API_URL}/__img/b1r2k0a1/1.jpg`, caption: "WhatsApp 98765 43210" }] });
+
+  const admin = ACCOUNTS.admin;
+  await signInWithEmail(page, admin.email!, admin.password, `/admin/listings/${down.id}`);
+  await dismissConsent(page);
+  const problems: string[] = [];
+  const refusal = async (what: string, open: () => Promise<void>, confirm: () => Promise<void>, expected: string) => {
+    await open();
+    const dialog = page.getByRole("dialog");
+    const [res] = await Promise.all([page.waitForResponse((r) => r.request().method() === "POST" && /\/admin\/listings\//.test(r.url())), confirm()]);
+    if (res.status() !== 409) problems.push(`${what}: the API answered ${res.status()}, expected 409`);
+    const list = dialog.locator("[data-publish-check-failed]");
+    if (!(await list.waitFor({ timeout: 7000 }).then(() => true, () => false))) {
+      problems.push(`${what}: no list of failed checks in the dialog`);
+      return;
+    }
+    const text = (await list.textContent()) ?? "";
+    if (!/fails the publish checks/i.test(text)) problems.push(`${what}: the list reads "${text.slice(0, 80)}"`);
+    if (!text.includes(expected)) problems.push(`${what}: "${expected}" is not listed ("${text.slice(0, 160)}")`);
+    if (!(await dialog.isVisible())) problems.push(`${what}: the dialog closed`);
+  };
+
+  await refusal("restore", () => page.getByRole("button", { name: "Restore" }).click(),
+    () => page.getByRole("dialog").getByRole("button", { name: "Restore" }).click(),
+    "Contact details can't go in the description. Seekers reach you through Nivas.");
+  if ((await status(down.id)) !== "ARCHIVED") problems.push(`the taken-down listing is ${await status(down.id)} after the refused restore`);
+
+  await page.goto(`/admin/listings/${held.id}`);
+  await refusal("dismiss", () => page.getByRole("button", { name: "Dismiss reports" }).click(), async () => {
+    await page.getByRole("dialog").getByLabel(/why/i).fill("e2e: the reports were not founded");
+    await page.getByRole("dialog").getByRole("button", { name: "Dismiss reports" }).click();
+  }, "This photo's caption has contact details. Remove the caption: seekers reach you through Nivas.");
+  if ((await status(held.id)) !== "PENDING_REVIEW") problems.push(`the held listing is ${await status(held.id)} after the refused dismiss`);
+  const open = await api.get<{ content: Array<{ listingId: string }> }>("/admin/listing-reports", { as: "admin", params: { status: "OPEN" } });
+  if (!open.content.some((r) => r.listingId === held.id)) problems.push("the refused dismiss closed the reports");
+  expect(problems).toEqual([]);
 }));

@@ -148,6 +148,12 @@ export class MockControl {
     await this.api.json("PATCH", `/__listings/${ref}`, { data: patch });
   }
 
+  /** Moves a placement's start earlier (`PATCH /__placements/<id>`): a boost bought days ago. */
+  async patchPlacement(id: string, patch: { startsOn: string }): Promise<void> {
+    await this.requireMock();
+    await this.api.json("PATCH", `/__placements/${id}`, { data: patch });
+  }
+
   /** Sets an account's profile free text with no checks (`PATCH /__users/<key or id>`): a hostile seller name. */
   async patchUser(who: string, patch: Record<string, unknown>): Promise<void> {
     await this.requireMock();

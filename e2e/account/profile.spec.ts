@@ -89,7 +89,20 @@ test(...check("account.profile.sign-out-everywhere", "UAT-225 \"Sign out of all 
     await expect(page.getByText("Signed out on every device")).toBeVisible();
     await expect(page.getByRole("link", { name: /^sign in$/i }).first()).toBeVisible();
 
+    // The API revokes refresh tokens only; the second browser's access token is a stateless JWT that works
+    // until it expires (15 minutes). Stand in for that expiry: a token with anything appended is rejected
+    // like an expired one (401) by the API and by the mock, so the next request must refresh, and the
+    // revoked refresh token must send this browser to sign in.
+    const expired = await second.evaluate(() => {
+      const key = "nivas.accessToken";
+      const token = localStorage.getItem(key);
+      if (token) localStorage.setItem(key, `${token}~expired`);
+      return Boolean(token);
+    });
+    expect(expired, "the second browser held an access token").toBe(true);
+    const refreshed = second.waitForResponse((r) => /\/api\/v1\/auth\/refresh$/.test(new URL(r.url()).pathname), { timeout: 15_000 });
     await second.reload();
+    expect((await refreshed).status(), "the second browser's refresh is refused (revoked)").toBe(401);
     await expect(second, "the second browser is sent to sign in").toHaveURL(/\/login/);
     const stored = await second.evaluate(() => Object.keys(localStorage).filter((k) => /token/i.test(k) && localStorage.getItem(k)));
     expect(stored, "no session tokens left in the second browser").toEqual([]);

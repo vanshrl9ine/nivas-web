@@ -202,14 +202,17 @@ describe("identity (§3.7)", () => {
     assert.equal((await mock.api("/api/v1/auth/me")).json.code, "unauthenticated");
   });
 
-  it("sign out of all devices revokes every earlier session, the caller's included (UAT-225)", async () => {
+  it("sign out of all devices revokes every refresh token, the caller's included; access tokens run to expiry (UAT-225)", async () => {
     const reg = await mock.api("/api/v1/auth/register", { method: "POST", body: { email: "everywhere@example.com", password: "long-enough-1", fullName: "Two Devices" } });
     const other = await mock.api("/api/v1/auth/login", { method: "POST", body: { email: "everywhere@example.com", password: "long-enough-1" } });
     const bearer = (t) => ({ headers: { Authorization: `Bearer ${t}` } });
     assert.equal((await mock.api("/api/v1/auth/logout-all", { method: "POST", ...bearer(reg.json.accessToken) })).status, 204);
-    assert.equal((await mock.api("/api/v1/auth/me", bearer(other.json.accessToken))).status, 401);
-    assert.equal((await mock.api("/api/v1/auth/me", bearer(reg.json.accessToken))).status, 401);
+    // Stateless 15-minute JWTs in the real API (RefreshTokenStore.revokeAll touches refresh tokens only).
+    assert.equal((await mock.api("/api/v1/auth/me", bearer(other.json.accessToken))).status, 200);
+    assert.equal((await mock.api("/api/v1/auth/me", bearer(reg.json.accessToken))).status, 200);
+    assert.equal((await mock.api("/api/v1/auth/me", bearer(`${other.json.accessToken}~expired`))).status, 401, "an expired access token is 401");
     assert.equal((await mock.api("/api/v1/auth/refresh", { method: "POST", body: { refreshToken: other.json.refreshToken } })).status, 401);
+    assert.equal((await mock.api("/api/v1/auth/refresh", { method: "POST", body: { refreshToken: reg.json.refreshToken } })).status, 401);
     const again = await mock.api("/api/v1/auth/login", { method: "POST", body: { email: "everywhere@example.com", password: "long-enough-1" } });
     assert.match(again.json.accessToken, /~g1$/);
     assert.equal((await mock.api("/api/v1/auth/me", bearer(again.json.accessToken))).json.email, "everywhere@example.com");

@@ -49,4 +49,19 @@ describe("a closed listing's edit page (PM-SELLER-11)", () => {
     expect(uploader).toContain("if (!disabled && !full) addFiles(");
     expect(uploader).toContain("if (disabled || event.button !== 0) return;");
   });
+
+  it("disables every Radix Select too, which a disabled fieldset doesn't stop (RC-WEB-CORRECTNESS-2)", () => {
+    const form = readFileSync(join(__dirname, "../components/listing-form.tsx"), "utf8");
+    const selects = form.match(/<Select\b[^>]*?>|<Select\n[\s\S]*?\n\s*>/g) ?? [];
+    expect(selects.length).toBe(6);
+    for (const select of selects) expect(select).toContain("disabled={readOnly}");
+    expect(form).toMatch(/<LocationFields\s+disabled=\{readOnly\}/);
+    const location = readFileSync(
+      join(__dirname, "../components/listing-form/location/location-fields.tsx"),
+      "utf8",
+    );
+    const citySelects = location.match(/<Select\b[^>]*>/g) ?? [];
+    expect(citySelects.length).toBeGreaterThan(0);
+    for (const select of citySelects) expect(select).toContain("disabled={disabled}");
+  });
 });

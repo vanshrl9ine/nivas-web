@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isIP } from "node:net";
+
 import type { PromotionClickResult } from "@/lib/api/types-seo";
 import { cityPath, isRef, isSlug } from "@/lib/seo/urls";
 
@@ -31,6 +33,21 @@ export interface ClickInput {
   userAgent: string | null;
   secFetchUser: string | null;
   requestId?: string;
+  /** The visitor's address (DEC-88): the first `X-Forwarded-For` entry of the `/r/` request. */
+  clientIp?: string | null;
+}
+
+/** The header the gateway reads a click's visitor address from, with the edge key only (DEC-88). */
+export const CLIENT_IP_HEADER = "X-Nivas-Client-Ip";
+
+/**
+ * The visitor's address from an `X-Forwarded-For` value: its first entry when
+ * that is a plain IPv4 or IPv6 literal, else null (no header is sent then, and
+ * the click counts against the shared bucket).
+ */
+export function clientIpFrom(forwardedFor: string | null): string | null {
+  const first = forwardedFor?.split(",")[0]?.trim() ?? "";
+  return first && isIP(first) ? first : null;
 }
 
 /** The site path to send the visitor to for an analytics answer. */
@@ -52,7 +69,11 @@ export async function resolveClick(input: ClickInput, warn: (line: string) => vo
   try {
     const response = await fetch(`${apiBaseUrl()}/api/v1/analytics/promotion-clicks`, {
       method: "POST",
-      headers: { ...edgeHeaders(input.requestId), "Content-Type": "application/json" },
+      headers: {
+        ...edgeHeaders(input.requestId),
+        "Content-Type": "application/json",
+        ...(input.clientIp && isIP(input.clientIp) ? { [CLIENT_IP_HEADER]: input.clientIp } : {}),
+      },
       body: JSON.stringify({
         token: input.token,
         userAgent: input.userAgent ?? "",

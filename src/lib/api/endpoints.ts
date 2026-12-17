@@ -133,11 +133,14 @@ export const authApi = {
   resetPassword: (body: ResetPasswordRequest) =>
     apiFetch<void>("/api/v1/auth/password/reset", { method: "POST", body, anonymous: true }),
 
-  /** Sends a code to verify the signed-in user's number. `409 phone_in_use`, `503 sms_unavailable`. */
+  /**
+   * Sends a code to verify the signed-in user's number: always 202 (no
+   * `phone_in_use` here any more, BE3), or `503 sms_unavailable`.
+   */
   requestPhoneVerification: (phone: string) =>
     apiFetch<void>("/api/v1/auth/me/phone/request", { method: "POST", body: { phone } }),
 
-  /** The updated account, now `phoneVerified`. `400 invalid_code`. */
+  /** The updated account, now `phoneVerified`. `400 invalid_code`, `409 phone_in_use`. */
   verifyPhone: (phone: string, code: string) =>
     apiFetch<UserResponse>("/api/v1/auth/me/phone/verify", {
       method: "POST",
@@ -584,6 +587,9 @@ export const promotionApi = {
 };
 
 /** ADMIN only; everyone else gets 403. */
+/** `POST /admin/placements/{id}/cancel` `reason`: 1 to 500 characters. */
+export const MAX_PLACEMENT_CANCEL_REASON = 500;
+
 export const adminApi = {
   moderationQueue: (type: ModerationQueueType, page = 0) =>
     apiFetch<PageResponse<ModerationQueueItem>>(
@@ -625,8 +631,25 @@ export const adminApi = {
       body,
     }),
 
-  cancelPlacement: (placementId: string) =>
-    apiFetch<void>(`/api/v1/admin/placements/${seg(placementId)}/cancel`, { method: "POST" }),
+  /**
+   * Ends a placement and releases its slot. The reason (1–500 characters) is
+   * required and audited (be2 wave 3): without one the API answers 400, so it
+   * is refused here before any request.
+   */
+  cancelPlacement: (placementId: string, reason: string) => {
+    const trimmed = reason.trim();
+    if (trimmed.length === 0 || trimmed.length > MAX_PLACEMENT_CANCEL_REASON) {
+      return Promise.reject(
+        new RangeError(
+          `A cancel reason of 1 to ${MAX_PLACEMENT_CANCEL_REASON} characters is required`,
+        ),
+      );
+    }
+    return apiFetch<void>(`/api/v1/admin/placements/${seg(placementId)}/cancel`, {
+      method: "POST",
+      body: { reason: trimmed },
+    });
+  },
 };
 
 export const compareApi = {

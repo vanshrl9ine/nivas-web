@@ -579,10 +579,12 @@ export interface LeadResponse {
   propertyId: string;
   propertyTitle: string;
   name: string;
-  email: string;
+  /** Null for a number view from a phone-only account (BE3-03). */
+  email: string | null;
   phone: string;
   message: string | null;
   status: LeadStatus;
+  /** `ENQUIRY` or `CONTACT_REVEAL` (BE3-03); older leads may carry another label. */
   source: string;
   /** Whether the enquirer's number was verified by a code (F-28). */
   phoneVerified?: boolean;
@@ -1201,8 +1203,10 @@ export interface ModerationSeller {
   userId: string;
   displayName: string;
   sellerType: SellerType | null;
-  /** When the account was created, for the new-sellers queue. */
+  /** When the account was created; always null for now (be1: not replicated). */
   joinedAt?: string | null;
+  /** When the seller's first listing went live: what "new seller" means (be1). */
+  firstListedAt?: string | null;
 }
 
 export const TAKEDOWN_REASONS = [
@@ -1250,12 +1254,18 @@ export interface OrderPlacement {
   startsOn: string;
   endsOn: string;
   status: PlacementStatus;
+  /**
+   * The day the listing went into review while this placement was live (DEC-96);
+   * null otherwise. The status stays LIVE; days not shown are credited.
+   */
+  pausedFrom?: string | null;
 }
 
 export interface CreditNote {
   number: string;
   amount: number;
   issuedAt: string;
+  /** `ended_early`, `REVIEW_HOLD` (one per review hold), `LISTING_CLOSED`, `ADMIN_CANCELLED`, … */
   reason: string | null;
 }
 

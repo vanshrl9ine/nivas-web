@@ -3,14 +3,24 @@
  * shown on public pages, so it is scrubbed of anything that looks like contact
  * details before it reaches the HTML or the RSC payload (DEC-01: the number is
  * only for verified reveals). The API's publish checks (BE1-18) are the real
- * control; this is the last line, so it errs towards hiding.
+ * control; this is the last line.
  *
- * Wave-2 gate W2-GATE-3: the text is normalised first (NFKC, so fullwidth
- * digits become ASCII; format characters such as zero-width spaces removed;
- * Indic and Arabic digits mapped to ASCII), then
- * - a phone is 10 or more digits across digit groups whose gaps are at most 4
- *   characters that are not letters, digits or currency signs ("98765 - 43210",
- *   "98765 / 43210", "98765_43210", "98765 , 43210", "+91 (987) 654-3210");
+ * The phone rules are the server's (`ContactDetails.hasMobile` in
+ * nivas-commons, DEC-99a b, B1-W3-2/3), so a page hides exactly what the
+ * publish check refuses; the cases in `ContactDetailsTest` are ported to
+ * `redact.test.ts`. The text is normalised first (NFKC; format characters such
+ * as zero-width spaces removed; every Unicode decimal digit to ASCII), digits
+ * spelled in English words count ("nine eight double seven"), and then
+ * - digit groups split by up to 4 characters that are neither letters, digits
+ *   nor currency signs form a run; an amount grouped the Indian (45,00,000) or
+ *   international (4,500,000) way ends a run unless it follows another digit
+ *   group, and so does a currency sign;
+ * - a run holds a phone when neighbouring groups join to an Indian mobile
+ *   (`(0|91)?[6-9]` + 9 digits), except a range of round hundreds, a join
+ *   started by a 6-digit PIN or a year 1900-2099, and groups of 3-5 digits
+ *   each unless they join across 1-character separators to exactly 10 digits
+ *   (or are a 5+5 split). Known gaps shared with the server: a 6+4 split
+ *   ("987654 3210"), landlines, and 3-3-4 splits with wider gaps.
  * - an email is `a@b.c` with optional spaces around "@" and ".", the bracketed
  *   "(at)"/"[at]" and "(dot)"/"[dot]" forms, or " at " … " dot " before a
  *   common domain ending.
@@ -38,9 +48,98 @@ export function normaliseForContactCheck(text: string): string {
     .replace(/(?![0-9])\p{Nd}/gu, asciiDigit);
 }
 
-/** Up to 4 characters that are not letters, digits or currency signs (" -- "; "₹" ends a number). */
-const GAP = String.raw`[^\p{L}\p{N}\p{Sc}]{1,4}`;
-const PHONE = new RegExp(String.raw`\+?\d+(?:${GAP}\d+)*`, "gu");
+const NUMBER_WORDS: Record<string, string> = {
+  zero: "0", one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", seven: "7", eight: "8", nine: "9",
+};
+const WORD_DIGIT = /\b(?:(double|triple)\s+)?(zero|one|two|three|four|five|six|seven|eight|nine)\b/gi;
+/** A real Indian or international grouping, not a fragment of a longer number. */
+const AMOUNT =
+  /(?<![0-9][^\p{L}\p{N}\p{Sc}]{0,4})(?<![0-9A-Za-z])(?:[0-9]{1,3}(?:,[0-9]{2})*,[0-9]{3}|[0-9]{1,3}(?:,[0-9]{3})+)(?![0-9]|,[0-9])/gu;
+/** Digit groups joined by gaps of up to 4 characters that are not letters, digits or currency signs. */
+const DIGIT_RUN = /[0-9]+(?:[^\p{L}\p{N}\p{Sc}]{1,4}[0-9]+)*/gu;
+const PIN_CODE = /^[1-9][0-9]{5}$/;
+const YEAR = /^(?:19|20)[0-9]{2}$/;
+const MOBILE = /^(?:0|91)?[6-9][0-9]{9}$/;
+
+/**
+ * `text` with spelled digits written as digits, and for each character of the
+ * result the span of `text` it came from, so a match can be hidden in place.
+ */
+function spellDigits(text: string): { spelled: string; from: number[]; to: number[] } {
+  let spelled = "";
+  const from: number[] = [];
+  const to: number[] = [];
+  let last = 0;
+  const keep = (end: number) => {
+    for (let i = last; i < end; i += 1) {
+      spelled += text[i];
+      from.push(i);
+      to.push(i + 1);
+    }
+  };
+  for (const match of text.matchAll(WORD_DIGIT)) {
+    const start = match.index;
+    keep(start);
+    const times = match[1] ? (match[1].toLowerCase() === "double" ? 2 : 3) : 1;
+    for (const digit of NUMBER_WORDS[match[2].toLowerCase()].repeat(times)) {
+      spelled += digit;
+      from.push(start);
+      to.push(start + match[0].length);
+    }
+    last = start + match[0].length;
+  }
+  keep(text.length);
+  return { spelled, from, to };
+}
+
+/** Whether some neighbouring groups join to a mobile; `separators[i]` sits between `groups[i]` and `groups[i + 1]`. */
+function groupsSpellMobile(groups: string[], separators: string[]): boolean {
+  for (let start = 0; start < groups.length; start += 1) {
+    const first = groups[start];
+    const opensJoin = !PIN_CODE.test(first) && !YEAR.test(first);
+    let joined = "";
+    let allRound = true;
+    let allAreaLike = true;
+    let tightSeparators = true;
+    for (let end = start; end < groups.length && joined.length <= 13; end += 1) {
+      if (end > start && !opensJoin) break;
+      const group = groups[end];
+      joined += group;
+      allRound &&= group.length >= 3 && group.endsWith("00");
+      allAreaLike &&= group.length >= 3 && group.length <= 5;
+      if (end > start) tightSeparators &&= separators[end - 1].length === 1;
+      if (joined.length < 10 || joined.length > 12 || !MOBILE.test(joined)) continue;
+      if (end === start) return true;
+      if (allRound) continue; // a range of round amounts
+      const fiveAndFive = end === start + 1 && first.length === 5 && group.length === 5;
+      const areaList = allAreaLike && !(tightSeparators && joined.length === 10);
+      if (fiveAndFive || !areaList) return true;
+    }
+  }
+  return false;
+}
+
+/** Spans of `text` (start, end) that hold a phone number. */
+function phoneSpans(text: string): [number, number][] {
+  const { spelled, from, to } = spellDigits(text);
+  // An amount ends any run; masking it in place keeps positions.
+  const unamounted = spelled.replace(AMOUNT, (amount) => "¤".repeat(amount.length));
+  const spans: [number, number][] = [];
+  for (const run of unamounted.matchAll(DIGIT_RUN)) {
+    const groups = run[0].match(/[0-9]+/g) ?? [];
+    const separators = run[0].split(/[0-9]+/).slice(1, -1);
+    if (!groupsSpellMobile(groups, separators)) continue;
+    let start = from[run.index];
+    if (text[start - 1] === "+") start -= 1;
+    spans.push([start, to[run.index + run[0].length - 1]]);
+  }
+  return spans;
+}
+
+/** True when the text holds an Indian mobile number by the server's rules (no emails). */
+export function hasPhoneNumber(text: string): boolean {
+  return phoneSpans(normaliseForContactCheck(text)).length > 0;
+}
 
 const AT = String.raw`(?:\s*@\s*|\s*[\[(]\s*at\s*[\])]\s*)`;
 const DOT = String.raw`(?:\s*\.\s*|\s*[\[(]\s*dot\s*[\])]\s*)`;
@@ -58,10 +157,15 @@ const WORD_EMAIL = new RegExp(
 );
 
 export function redactContactDetails(text: string): string {
-  return normaliseForContactCheck(text)
-    .replace(EMAIL, REDACTED)
-    .replace(WORD_EMAIL, REDACTED)
-    .replace(PHONE, (match) => (match.replace(/\D/g, "").length >= 10 ? REDACTED : match));
+  const withoutEmails = normaliseForContactCheck(text).replace(EMAIL, REDACTED).replace(WORD_EMAIL, REDACTED);
+  let out = "";
+  let last = 0;
+  for (const [start, end] of phoneSpans(withoutEmails)) {
+    if (start < last) continue;
+    out += withoutEmails.slice(last, start) + REDACTED;
+    last = end;
+  }
+  return out + withoutEmails.slice(last);
 }
 
 /** True when the text carries something `redactContactDetails` would hide. */

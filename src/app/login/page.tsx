@@ -19,7 +19,7 @@ import { useAuth } from "@/lib/auth-context";
 import { safeInternalHref } from "@/lib/links";
 import { signInErrorMessage } from "@/lib/sign-in-errors";
 import { track } from "@/lib/analytics";
-import { WHATSAPP_UNAVAILABLE, whatsappEnabled } from "@/lib/whatsapp";
+import { whatsappEnabled, whatsappFallback } from "@/lib/whatsapp";
 
 export default function LoginPage() {
   return (
@@ -189,12 +189,13 @@ function OtpForm({
       setResendAt(Date.now() + response.resendAfterSeconds * 1000);
       setCode("");
     } catch (caught) {
-      if (caught instanceof ApiError && caught.code === "channel_unavailable") {
+      const fallback = whatsappFallback(caught);
+      if (fallback) {
         // The backend has WhatsApp off: stop offering it and go back to SMS.
         setWhatsappOffered(false);
-        setChannel("SMS");
+        setChannel(fallback.channel);
         setSent(null);
-        setError(WHATSAPP_UNAVAILABLE);
+        setError(fallback.message);
       } else {
         setError(caught instanceof ApiError ? caught.userMessage : "Could not send a code");
       }

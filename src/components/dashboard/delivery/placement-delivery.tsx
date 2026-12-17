@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import type { PlacementDelivery } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
-import { PLACEMENT_STATUS_LABELS, formatCtr, whySoFew } from "@/lib/delivery";
+import { PLACEMENT_STATUS_LABELS, formatCtr, reviewHoldNote, whySoFew } from "@/lib/delivery";
 
 import { DailyChart, DailyTable } from "./daily-chart";
 
@@ -29,6 +29,7 @@ export function PlacementDeliveryCard({
     figures.push({ label: "Sent in alerts", value: placement.sends.toLocaleString("en-IN") });
   }
   const note = whySoFew(placement);
+  const paused = placement.status === "LIVE" ? reviewHoldNote(placement.pausedFrom) : null;
 
   return (
     <section
@@ -63,6 +64,11 @@ export function PlacementDeliveryCard({
         </p>
       )}
 
+      {paused && (
+        <p className="rounded-md bg-muted p-2 text-xs" data-review-hold>
+          {paused}
+        </p>
+      )}
       {note && <p className="rounded-md bg-muted p-2 text-xs">{note}</p>}
       {actions}
 

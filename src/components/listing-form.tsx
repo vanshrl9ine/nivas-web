@@ -59,6 +59,7 @@ import {
   TENANT_PREFERENCES,
 } from "@/lib/api/types";
 import { listingParams, track } from "@/lib/analytics";
+import { analyticsAttribution } from "@/lib/analytics/client-id";
 import { humanise } from "@/lib/format";
 import {
   needsNumberNudge,
@@ -274,7 +275,8 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
 
       const saved = targetId
         ? await propertyApi.update(targetId, payload)
-        : await propertyApi.create(payload);
+        : // GA's client id for the server's listing_published, with consent only (BE1-20).
+          await propertyApi.create({ ...payload, ...analyticsAttribution() });
       if (!targetId) createdIdRef.current = saved.id;
 
       if (publish) {
@@ -890,6 +892,26 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
                       </Button>
                     </div>
                     <FieldMessage field={`images.${index}`} errors={errors} />
+                    {/* The form has no caption input: a refused caption (contact
+                        details, F-26) can only be removed. */}
+                    {photo.caption && errors[`images.${index}`] && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        onClick={() => {
+                          updatePhotos((list) =>
+                            list.map((entry) =>
+                              entry.key === photo.key ? { ...entry, caption: null } : entry,
+                            ),
+                          );
+                          setFieldError(`images.${index}`, null);
+                        }}
+                      >
+                        Remove this photo&apos;s caption
+                      </Button>
+                    )}
                   </div>
                 ) : (
                   // An upload that finished before uploads were switched off.

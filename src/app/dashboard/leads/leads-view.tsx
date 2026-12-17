@@ -14,6 +14,7 @@ import { LeadStatsCard } from "@/components/leads/lead-stats-card";
 import { RequireAuth } from "@/components/require-auth";
 import { LeadStatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -29,7 +30,7 @@ import { leadApi } from "@/lib/api/endpoints";
 import type { LeadResponse, LeadStatus } from "@/lib/api/types";
 import { filenameFromContentDisposition, leadExportFilename, saveBlob } from "@/lib/download";
 import { formatDateTime, formatRelative, humanise } from "@/lib/format";
-import { leadStatusOptions } from "@/lib/lead-status";
+import { leadSourceLabel, leadStatusOptions } from "@/lib/lead-status";
 import { whatsappLink } from "@/lib/links";
 import { useAsync } from "@/lib/use-async";
 import { track } from "@/lib/analytics";
@@ -209,6 +210,7 @@ function LeadCard({
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
   const whatsapp = whatsappLink(lead.phone);
+  const sourceLabel = leadSourceLabel(lead.source);
 
   return (
     <Card>
@@ -218,6 +220,11 @@ function LeadCard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{lead.name}</span>
               <LeadStatusBadge status={lead.status} />
+              {sourceLabel && (
+                <Badge variant="outline" className="font-normal">
+                  {sourceLabel}
+                </Badge>
+              )}
               <span className="text-xs text-muted-foreground">
                 {formatRelative(lead.createdAt)}
               </span>
@@ -260,15 +267,17 @@ function LeadCard({
         {lead.message && <p className="rounded-md bg-muted/50 p-3 text-sm">{lead.message}</p>}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          <OpenLinkButton
-            action="email"
-            url={`mailto:${lead.email}`}
-            variant="link"
-            className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
-          >
-            <Mail className="size-3.5" />
-            {lead.email}
-          </OpenLinkButton>
+          {lead.email && (
+            <OpenLinkButton
+              action="email"
+              url={`mailto:${lead.email}`}
+              variant="link"
+              className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
+            >
+              <Mail className="size-3.5" />
+              {lead.email}
+            </OpenLinkButton>
+          )}
           <OpenLinkButton
             action="call"
             url={`tel:${lead.phone}`}

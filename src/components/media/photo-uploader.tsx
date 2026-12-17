@@ -419,6 +419,16 @@ export function PhotoUploader({
             onCover={() => cover(index)}
             onRemove={() => remove(index)}
             onRetry={photo.source === "upload" ? () => retry(photo) : undefined}
+            onRemoveCaption={
+              photo.source === "link" && photo.caption
+                ? () =>
+                    onPhotosChange((list) =>
+                      list.map((entry) =>
+                        entry.key === photo.key ? { ...entry, caption: null } : entry,
+                      ),
+                    )
+                : undefined
+            }
             handleProps={{
               onPointerDown: (event) => onHandlePointerDown(event, photo.key),
               onPointerMove: onHandlePointerMove,
@@ -458,6 +468,8 @@ interface PhotoRowProps {
   onCover: () => void;
   onRemove: () => void;
   onRetry?: () => void;
+  /** Drops a refused caption (F-26): the form has no caption input to edit it in. */
+  onRemoveCaption?: () => void;
   handleProps: Pick<
     React.ComponentProps<"button">,
     "onPointerDown" | "onPointerMove" | "onPointerUp" | "onPointerCancel" | "onKeyDown"
@@ -474,6 +486,7 @@ function PhotoRow({
   onCover,
   onRemove,
   onRetry,
+  onRemoveCaption,
   handleProps,
 }: PhotoRowProps) {
   const number = index + 1;
@@ -581,6 +594,17 @@ function PhotoRow({
         <p id={`${field}-error`} className="mt-1 text-xs text-destructive">
           {error}
         </p>
+      )}
+      {error && onRemoveCaption && (
+        <Button
+          type="button"
+          variant="link"
+          size="sm"
+          className="h-auto p-0"
+          onClick={onRemoveCaption}
+        >
+          Remove this photo&apos;s caption
+        </Button>
       )}
     </li>
   );

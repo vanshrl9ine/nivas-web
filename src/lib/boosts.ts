@@ -58,13 +58,23 @@ export function moveTargets(
     .sort((a, b) => Number(b.citySlug === citySlug) - Number(a.citySlug === citySlug));
 }
 
+/** `409 placement_not_active` on move or end: it was moved or ended meanwhile. */
+const PLACEMENT_NOT_ACTIVE =
+  "This boost has already been moved or ended. Refresh to see where it is now.";
+
 const MOVE_ERRORS: Record<string, string> = {
   scope_mismatch:
     "That listing is in another city or locality, and a boost stays where it was bought.",
   already_promoted: "That listing already has this boost for the same dates.",
   listing_not_eligible: "That listing is not live, so it cannot take the boost.",
+  placement_not_active: PLACEMENT_NOT_ACTIVE,
 };
 
 export function moveErrorMessage(code: string, fallback: string): string {
   return MOVE_ERRORS[code] ?? fallback;
+}
+
+/** Why ending a boost was refused, in words; otherwise the API's own message. */
+export function endErrorMessage(code: string, fallback: string): string {
+  return code === "placement_not_active" ? PLACEMENT_NOT_ACTIVE : fallback;
 }

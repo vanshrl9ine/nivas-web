@@ -3,6 +3,7 @@
  * in words a seller reads. Figures come from the server's counts only.
  */
 import type { DeliveryDay, PlacementDelivery, PlacementStatus } from "@/lib/api/types";
+import { formatDate, humanise } from "@/lib/format";
 
 export const PLACEMENT_STATUS_LABELS: Record<PlacementStatus, string> = {
   LIVE: "Live",
@@ -59,4 +60,27 @@ export function chartMax(days: readonly DeliveryDay[]): number {
 /** The CSV file name when the server sends none. */
 export function deliveryCsvFilename(orderId: string): string {
   return `delivery-${orderId.slice(0, 8)}.csv`;
+}
+
+/**
+ * A live boost on a listing that is held for review (DEC-96): it is not shown,
+ * its status stays Live, and the days it misses are credited.
+ */
+export function reviewHoldNote(pausedFrom: string | null | undefined): string | null {
+  if (!pausedFrom) return null;
+  return `Paused while this listing is reviewed (since ${formatDate(pausedFrom)}). Days it is not shown are credited.`;
+}
+
+const CREDIT_REASONS: Record<string, string> = {
+  ended_early: "Boost ended early",
+  refund: "Refund",
+  REVIEW_HOLD: "Not shown during review",
+  LISTING_CLOSED: "Listing closed",
+  listing_closed: "Listing closed",
+  ADMIN_CANCELLED: "Cancelled by Nivas",
+};
+
+/** Why a credit note was issued, in words; unknown codes humanised. */
+export function creditReasonLabel(reason: string): string {
+  return CREDIT_REASONS[reason] ?? humanise(reason);
 }

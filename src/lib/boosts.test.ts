@@ -7,6 +7,7 @@ import {
   boostBlockedReason,
   boostChoices,
   boostSummary,
+  endErrorMessage,
   moveErrorMessage,
   moveTargets,
 } from "./boosts";
@@ -86,6 +87,10 @@ describe("words", () => {
   it("explains each move refusal and falls back to the server's words", () => {
     expect(moveErrorMessage("scope_mismatch", "x")).toMatch(/stays where it was bought/);
     expect(moveErrorMessage("already_promoted", "x")).toMatch(/already has this boost/);
+    // 409 placement_not_active: moved or ended meanwhile (BE2-20).
+    expect(moveErrorMessage("placement_not_active", "x")).toMatch(/already been moved or ended/);
+    expect(endErrorMessage("placement_not_active", "x")).toMatch(/already been moved or ended/);
+    expect(endErrorMessage("other", "Server words")).toBe("Server words");
     expect(moveErrorMessage("other", "Server said no")).toBe("Server said no");
   });
 

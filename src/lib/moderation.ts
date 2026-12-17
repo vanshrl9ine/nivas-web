@@ -4,7 +4,9 @@
  * (`NIVAS_REPORT_ACK_SLA`, T-21); "Overdue" is always written as a word,
  * never shown by colour alone.
  */
+import { ApiError } from "@/lib/api/client";
 import type { ModerationQueueItem, ModerationQueueType, TakedownReason } from "@/lib/api/types";
+import { listingErrorCopy } from "@/lib/listing-field-errors";
 
 export const QUEUE_LABELS: Record<ModerationQueueType, string> = {
   REPORTS: "Reports",
@@ -116,3 +118,18 @@ export function clocks(item: ModerationQueueItem, now: number): Clocks {
 /** A takedown needs a reason the seller will read. */
 export const MIN_TAKEDOWN_NOTE = 10;
 export const MAX_MODERATION_NOTE = 1000;
+
+/**
+ * Restoring a listing, or dismissing its reports, puts it live again, so the
+ * API re-runs the publish checks and may answer `409 publish_check_failed`
+ * with the failed checks in `errors` (BE1). Their words for the moderator, or
+ * null for any other error.
+ */
+export function publishCheckProblems(caught: unknown): string[] | null {
+  if (!(caught instanceof ApiError) || caught.code !== "publish_check_failed") return null;
+  const problems = caught.fieldErrors.map(
+    (error) => listingErrorCopy(error.code, error.field) ?? error.message,
+  );
+  const unique = [...new Set(problems.filter(Boolean))];
+  return unique.length > 0 ? unique : [caught.message];
+}

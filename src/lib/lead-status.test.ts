@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { canMoveLead, leadStatusOptions } from "@/lib/lead-status";
+import { canMoveLead, leadStatusOptions, leadSourceLabel } from "@/lib/lead-status";
 
 describe("lead status moves", () => {
   it("lets a new enquiry go anywhere but stay new", () => {
@@ -24,5 +24,14 @@ describe("lead status moves", () => {
   it("steps back within an open lead", () => {
     expect(canMoveLead("QUALIFIED", "CONTACTED")).toBe(true);
     expect(canMoveLead("CONTACTED", "QUALIFIED")).toBe(true);
+  });
+});
+
+describe("leadSourceLabel (BE3-03)", () => {
+  it("names enquiries and number views, and nothing else", () => {
+    expect(leadSourceLabel("ENQUIRY")).toBe("Enquiry");
+    expect(leadSourceLabel("CONTACT_REVEAL")).toBe("Viewed your number");
+    expect(leadSourceLabel("WEB")).toBeNull();
+    expect(leadSourceLabel(null)).toBeNull();
   });
 });

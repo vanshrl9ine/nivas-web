@@ -23,7 +23,7 @@ import {
   localityHubIntro,
   localityHubTitle,
 } from "@/lib/seo/landing";
-import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
+import { metadataUnlessNotFound, pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { canonicalUrl, cityPath, isSlug, landingPath, localityPath } from "@/lib/seo/urls";
 
 export const revalidate = 600;
@@ -92,7 +92,12 @@ const loadLocality = cache(async (citySegment: string, localitySegment: string) 
   };
 });
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Params }): Promise<Metadata> {
+  // A 404 is thrown by the page, never from here (PM-SEEKER-05).
+  return metadataUnlessNotFound(() => hubMetadata(props));
+}
+
+async function hubMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { city: citySegment, locality: localitySegment } = await params;
   const data = await loadLocality(citySegment, localitySegment);
   return pageMetadata({

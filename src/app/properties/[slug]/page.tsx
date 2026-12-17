@@ -49,6 +49,7 @@ import {
   listingTitle,
 } from "@/lib/seo/listing-text";
 import {
+  metadataUnlessNotFound,
   pageMetadata,
   ROBOTS_INDEX,
   ROBOTS_NOINDEX_FOLLOW,
@@ -115,11 +116,12 @@ async function loadListing(segment: string): Promise<SeoListingDetail> {
   return listing;
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Params;
-}): Promise<Metadata> {
+export async function generateMetadata(props: { params: Params }): Promise<Metadata> {
+  // A 404 is thrown by the page, never from here (PM-SEEKER-05).
+  return metadataUnlessNotFound(() => listingMetadata(props));
+}
+
+async function listingMetadata({ params }: { params: Params }): Promise<Metadata> {
   const listing = await loadListing((await params).slug);
   return pageMetadata({
     title: listingTitle(listing),

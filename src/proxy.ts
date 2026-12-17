@@ -3,13 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { goneResponse } from "@/lib/seo/gone-response";
 import { listingNotFoundResponse } from "@/lib/seo/not-found-response";
 import { decide } from "@/lib/seo/normalise";
-import { resolvePlace } from "@/lib/seo/place-resolve";
+import { resolveCitySlugs, resolvePlace } from "@/lib/seo/place-resolve";
 import { resolveListing } from "@/lib/seo/resolve-cache";
 import { ensureRequestId, REQUEST_ID_HEADER } from "@/lib/server/upstream";
 
 /**
- * One-hop URL normalisation, listing and place redirects, the 410 for closed
- * listings and the 404 for hidden ones
+ * One-hop URL normalisation, listing, place and landing redirects, the 410
+ * for closed listings, the 404 for hidden ones, and the site's 404 page for
+ * unknown listings, places and landings
  * (tech-design §2.4, §2.5; rules in `src/lib/seo/normalise.ts`).
  *
  * It runs on every page path, because trailing slashes are handled here for the
@@ -21,17 +22,19 @@ import { ensureRequestId, REQUEST_ID_HEADER } from "@/lib/server/upstream";
  */
 export async function proxy(request: NextRequest) {
   const requestId = ensureRequestId(request.headers);
-  const forward = () => {
+  const forwardedHeaders = () => {
     const headers = new Headers(request.headers);
     headers.set(REQUEST_ID_HEADER, requestId);
-    return NextResponse.next({ request: { headers } });
+    return headers;
   };
+  const forward = () => NextResponse.next({ request: { headers: forwardedHeaders() } });
 
   try {
     const decision = await decide(
       { method: request.method, pathname: request.nextUrl.pathname, search: request.nextUrl.search },
       (key, options) => resolveListing(key, { requestId, fresh: options?.fresh }),
       (key) => resolvePlace(key, { requestId }),
+      () => resolveCitySlugs({ requestId }),
     );
     switch (decision.kind) {
       case "redirect": {
@@ -45,6 +48,12 @@ export async function proxy(request: NextRequest) {
         return goneResponse(decision.info);
       case "not-found":
         return listingNotFoundResponse();
+      case "not-found-page":
+        // The app's own 404 page, server-rendered with the layout and its
+        // noindex (PM-SEEKER-05); the site's headers apply as on any 404.
+        return NextResponse.rewrite(new URL(NOT_FOUND_PAGE_PATH, request.nextUrl.origin), {
+          request: { headers: forwardedHeaders() },
+        });
       default:
         return forward();
     }
@@ -55,6 +64,12 @@ export async function proxy(request: NextRequest) {
     return forward();
   }
 }
+
+/**
+ * A path no route matches, so a rewrite to it renders the app's not-found page
+ * with a 404. Never linked; the proxy itself passes it straight through.
+ */
+const NOT_FOUND_PAGE_PATH = "/_nivas/not-found";
 
 export const config = {
   // Every path except Next's own assets.

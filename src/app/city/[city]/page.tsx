@@ -21,7 +21,7 @@ import type { FacetGroup } from "@/lib/seo/facets";
 import { cityHubDescription, cityHubTitle, landingLinkLabel } from "@/lib/seo/hub-text";
 import { cityCounts, isCityIndexable } from "@/lib/seo/indexability";
 import { breadcrumbs, faqPage, graph, itemList } from "@/lib/seo/jsonld";
-import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
+import { metadataUnlessNotFound, pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { canonicalUrl, cityPath, isSlug, landingPath, localityPath, organicListingPaths, searchPathFor } from "@/lib/seo/urls";
 
 export const revalidate = 300;
@@ -76,7 +76,12 @@ const loadCity = cache(async (segment: string) => {
   };
 });
 
-export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+export async function generateMetadata(props: { params: Params }): Promise<Metadata> {
+  // A 404 is thrown by the page, never from here (PM-SEEKER-05).
+  return metadataUnlessNotFound(() => hubMetadata(props));
+}
+
+async function hubMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { city: segment } = await params;
   const { city, activeCount, localities } = await loadCity(segment);
   return pageMetadata({

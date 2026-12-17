@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ListingResolve } from "@/lib/api/types-seo";
 
-import { decide, normalisePath, withoutFirstPage, type PlaceResolver, type Resolver } from "./normalise";
+import { decide, normalisePath, withoutFirstPage, type CitiesResolver, type PlaceResolver, type Resolver } from "./normalise";
 import { listingPageRedirect, parseListingSegment } from "./urls";
 
 const LIVE: ListingResolve = {
@@ -124,11 +124,11 @@ describe("decide", () => {
     }
   });
 
-  it("lets the page decide on a bare ref's NOT_FOUND, a resolver failure, or a segment that isn't a listing", async () => {
-    expect(await decide(get("/properties/dr4ft001"), resolver({ state: "NOT_FOUND" }))).toEqual({ kind: "next" });
+  it("lets the page decide on a resolver failure; a bare ref's NOT_FOUND or a non-listing gets the 404 page (PM-SEEKER-05)", async () => {
+    expect(await decide(get("/properties/dr4ft001"), resolver({ state: "NOT_FOUND" }))).toEqual({ kind: "not-found-page" });
     expect(await decide(get(CANONICAL), resolver(null))).toEqual({ kind: "next" });
     const resolve = resolver(LIVE);
-    expect(await decide(get("/properties/not-a-listing"), resolve)).toEqual({ kind: "next" });
+    expect(await decide(get("/properties/not-a-listing"), resolve)).toEqual({ kind: "not-found-page" });
     expect(await decide(get(`${CANONICAL}/opengraph-image`), resolve)).toEqual({ kind: "next" });
     expect(resolve).not.toHaveBeenCalled();
     // Still normalised when the resolver is down.
@@ -248,7 +248,9 @@ describe("place moves in the proxy (W2-QA2-FE1-5)", () => {
       const key = localityUrlSlug ? `${citySlug}/${localityUrlSlug}` : citySlug;
       if (failing.includes(key)) return null;
       const path = map[key];
-      return path ? { state: "FOUND", path } : { state: "NOT_FOUND" };
+      if (!path) return { state: "NOT_FOUND" };
+      const [, , city, locality] = path.split("/");
+      return { state: "FOUND", citySlug: city, localityUrlSlug: locality ?? null };
     });
   const none = resolver(null);
   const moves = places({
@@ -275,16 +277,22 @@ describe("place moves in the proxy (W2-QA2-FE1-5)", () => {
     expect(await decide(get("/City/Bombay/"), none, moves)).toEqual({ kind: "redirect", status: 308, pathname: "/city/mumbai", search: "" });
   });
 
-  it("lets current, unknown and unresolvable places through to the page", async () => {
+  it("lets current and unresolvable places through to the page", async () => {
     expect(await decide(get("/city/gurugram"), none, moves)).toEqual({ kind: "next" });
     expect(await decide(get("/city/bengaluru/koramangala"), none, moves)).toEqual({ kind: "next" });
-    expect(await decide(get("/city/zz-nowhere"), none, moves)).toEqual({ kind: "next" });
     expect(await decide(get("/city/bombay"), none, places({}, ["bombay"]))).toEqual({ kind: "next" });
     // Only the hubs: other /city paths (OG images and the like) are not resolved.
     const spy = places({});
     await decide(get("/city/pune/baner/opengraph-image"), none, spy);
     await decide(get("/city/pune/opengraph-image-1a2b3c"), none, spy);
     expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("answers an unknown city or locality with the site's 404 page (PM-SEEKER-05)", async () => {
+    expect(await decide(get("/city/atlantis"), none, moves)).toEqual({ kind: "not-found-page" });
+    expect(await decide(get("/city/bengaluru/nowhere"), none, moves)).toEqual({ kind: "not-found-page" });
+    // Before any case or slash fix: no hop to a URL that only 404s.
+    expect(await decide(get("/City/Atlantis/"), none, moves)).toEqual({ kind: "not-found-page" });
   });
 
   it("never resolves for writes", async () => {
@@ -312,6 +320,116 @@ describe("hidden listings answer 404 in the proxy (DEC-102, W2-QA2-FE1-6)", () =
 
   it("fails open: a timeout or 5xx (null) still goes to the page", async () => {
     expect(await decide(get(CANONICAL), resolver(null))).toEqual({ kind: "next" });
+  });
+});
+
+describe("unknown listing URLs get the site's 404 page (PM-SEEKER-05)", () => {
+  it("answers a bare ref or a legacy id that the resolver doesn't know", async () => {
+    expect(await decide(get("/properties/zzzzzzzz"), resolver({ state: "NOT_FOUND" }))).toEqual({ kind: "not-found-page" });
+    expect(await decide(get("/properties/3931768f-a01a-4a73-b702-5efd908b391c"), resolver({ state: "NOT_FOUND" }))).toEqual({
+      kind: "not-found-page",
+    });
+  });
+
+  it("answers a segment that can't be a listing without asking the resolver", async () => {
+    const resolve = resolver(LIVE);
+    expect(await decide(get("/properties/not_a_listing"), resolve)).toEqual({ kind: "not-found-page" });
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it("still fails open for a bare ref when the lookup fails", async () => {
+    expect(await decide(get("/properties/zzzzzzzz"), resolver(null))).toEqual({ kind: "next" });
+  });
+});
+
+describe("landings resolve their place in the proxy (PM-ADMIN-SEO-03, PM-SEEKER-05)", () => {
+  const cities = vi.fn<CitiesResolver>(async () => ["bengaluru", "mumbai", "new-delhi", "delhi"]);
+  const landingPlaces = (failing: string[] = []) =>
+    vi.fn<PlaceResolver>(async ({ citySlug, localityUrlSlug }) => {
+      const key = localityUrlSlug ? `${citySlug}/${localityUrlSlug}` : citySlug;
+      if (failing.includes(key)) return null;
+      const known: Record<string, [string, string | null]> = {
+        bengaluru: ["bengaluru", null],
+        bangalore: ["bengaluru", null],
+        "bengaluru/koramangala": ["bengaluru", "koramangala"],
+        "bangalore/koramangala": ["bengaluru", "koramangala"],
+        "bengaluru/koramangala-6th-block": ["bengaluru", "koramangala"],
+        mumbai: ["mumbai", null],
+      };
+      const place = known[key];
+      return place ? { state: "FOUND", citySlug: place[0], localityUrlSlug: place[1] } : { state: "NOT_FOUND" };
+    });
+  const none = resolver(null);
+
+  it("sends a city alias with a case, slash or page=1 fix to the landing in one 308", async () => {
+    expect(await decide(get("/rent/2-BHK-flats-in-Bangalore/"), none, landingPlaces(), cities)).toEqual({
+      kind: "redirect",
+      status: 308,
+      pathname: "/rent/2-bhk-flats-in-bengaluru",
+      search: "",
+    });
+    expect(await decide(get("/buy/flats-in-koramangala-bangalore", "?page=1"), none, landingPlaces(), cities)).toEqual({
+      kind: "redirect",
+      status: 308,
+      pathname: "/buy/flats-in-koramangala-bengaluru",
+      search: "",
+    });
+    expect(await decide(get("/rent/flats-in-koramangala-6th-block-bengaluru", "?page=2&utm_source=mail"), none, landingPlaces(), cities)).toEqual({
+      kind: "redirect",
+      status: 308,
+      pathname: "/rent/flats-in-koramangala-bengaluru",
+      search: "?page=2&utm_source=mail",
+    });
+  });
+
+  it("lands in one hop: the target of every redirect is answered with next", async () => {
+    for (const [path, search] of [
+      ["/rent/2-BHK-flats-in-Bangalore/", ""],
+      ["/buy/flats-in-koramangala-bangalore", "?page=1"],
+      ["/Rent/Flats-In-Mumbai/", "?page=1"],
+    ]) {
+      const first = await decide(get(path, search), none, landingPlaces(), cities);
+      expect(first.kind).toBe("redirect");
+      if (first.kind !== "redirect") continue;
+      expect(await decide(get(first.pathname, first.search), none, landingPlaces(), cities)).toEqual({ kind: "next" });
+    }
+  });
+
+  it("keeps a 301 when only case, slash or page=1 change", async () => {
+    expect(await decide(get("/rent/flats-in-mumbai/", "?page=1"), none, landingPlaces(), cities)).toEqual({
+      kind: "redirect",
+      status: 301,
+      pathname: "/rent/flats-in-mumbai",
+      search: "",
+    });
+    expect(await decide(get("/rent/flats-in-mumbai"), none, landingPlaces(), cities)).toEqual({ kind: "next" });
+  });
+
+  it("answers an unknown place, a facet outside the grammar or a refused page with the site's 404 page", async () => {
+    expect(await decide(get("/rent/flats-in-atlantis"), none, landingPlaces(), cities)).toEqual({ kind: "not-found-page" });
+    expect(await decide(get("/rent/flats-in-nowhere-bengaluru"), none, landingPlaces(), cities)).toEqual({ kind: "not-found-page" });
+    expect(await decide(get("/rent/castles-in-bengaluru"), none, landingPlaces(), cities)).toEqual({ kind: "not-found-page" });
+    expect(await decide(get("/rent/flats-in-bengaluru", "?page=0"), none, landingPlaces(), cities)).toEqual({ kind: "not-found-page" });
+    expect(await decide(get("/rent/flats-in-bengaluru", "?page=2&page=3"), none, landingPlaces(), cities)).toEqual({ kind: "not-found-page" });
+  });
+
+  it("fails open when the cities or a place can't be looked up", async () => {
+    const noCities = vi.fn<CitiesResolver>(async () => null);
+    expect(await decide(get("/rent/flats-in-bangalore"), none, landingPlaces(), noCities)).toEqual({ kind: "next" });
+    expect(await decide(get("/rent/flats-in-bangalore"), none, landingPlaces(["bangalore"]), cities)).toEqual({ kind: "next" });
+    expect(await decide(get("/rent/flats-in-bangalore/"), none, landingPlaces(["bangalore"]), cities)).toEqual({
+      kind: "redirect",
+      status: 301,
+      pathname: "/rent/flats-in-bangalore",
+      search: "",
+    });
+  });
+
+  it("leaves the share images and writes alone", async () => {
+    const spy = landingPlaces();
+    expect(await decide(get("/rent/flats-in-bangalore/opengraph-image"), none, spy, cities)).toEqual({ kind: "next" });
+    expect(await decide({ method: "POST", pathname: "/rent/flats-in-bangalore", search: "" }, none, spy, cities)).toEqual({ kind: "next" });
+    expect(spy).not.toHaveBeenCalled();
   });
 });
 

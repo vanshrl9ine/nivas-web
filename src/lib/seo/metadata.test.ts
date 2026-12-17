@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { alternatesFor, pageMetadata, ROBOTS_NOINDEX_FOLLOW, ROOT_METADATA } from "./metadata";
+import {
+  alternatesFor,
+  isNotFoundError,
+  metadataUnlessNotFound,
+  NOT_FOUND_METADATA,
+  pageMetadata,
+  ROBOTS_NOINDEX_FOLLOW,
+  ROOT_METADATA,
+} from "./metadata";
 
 beforeEach(() => vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://www.nivas.in"));
 afterEach(() => vi.unstubAllEnvs());
@@ -73,10 +81,50 @@ describe("ROOT_METADATA", () => {
   it("has product copy, no technology names, and no inherited canonical", () => {
     const text = JSON.stringify(ROOT_METADATA);
     expect(text).not.toMatch(/elasticsearch|postgres/i);
-    expect(ROOT_METADATA.description).toMatch(/rent or buy/);
+    expect(ROOT_METADATA.title).toMatchObject({ default: expect.stringMatching(/rent and buy/) });
     expect(ROOT_METADATA.alternates).toBeUndefined();
     expect(ROOT_METADATA.metadataBase?.toString()).toMatch(/^https?:\/\/[^/]+\/$/);
     expect(ROOT_METADATA.title).toMatchObject({ template: "%s | Nivas" });
     expect(ROOT_METADATA.openGraph).toMatchObject({ locale: "en_IN", siteName: "Nivas" });
+  });
+});
+
+describe("ROOT_METADATA on a 404 (PM-ADMIN-SEO-02)", () => {
+  it("sets no description or robots a 404 page would inherit", () => {
+    expect(ROOT_METADATA.description).toBeUndefined();
+    expect(ROOT_METADATA.robots).toBeUndefined();
+  });
+});
+
+describe("metadataUnlessNotFound (PM-SEEKER-05)", () => {
+  const notFoundError = Object.assign(new Error("NEXT_HTTP_ERROR_FALLBACK;404"), {
+    digest: "NEXT_HTTP_ERROR_FALLBACK;404",
+  });
+
+  it("recognises only the notFound() error", () => {
+    expect(isNotFoundError(notFoundError)).toBe(true);
+    expect(isNotFoundError({ digest: "NEXT_HTTP_ERROR_FALLBACK;403" })).toBe(false);
+    expect(isNotFoundError({ digest: "NEXT_REDIRECT;replace;/x;308;" })).toBe(false);
+    expect(isNotFoundError(new Error("boom"))).toBe(false);
+    expect(isNotFoundError(null)).toBe(false);
+  });
+
+  it("answers the page's metadata when there is no error", async () => {
+    await expect(metadataUnlessNotFound(async () => ({ title: "Bengaluru" }))).resolves.toEqual({ title: "Bengaluru" });
+  });
+
+  it("answers a plain 404 title, with no robots or description, instead of throwing notFound()", async () => {
+    const meta = await metadataUnlessNotFound(async () => {
+      throw notFoundError;
+    });
+    expect(meta).toBe(NOT_FOUND_METADATA);
+    expect(meta).toEqual({ title: "Page not found" });
+  });
+
+  it("lets redirects and other errors through", async () => {
+    const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/rent/flats-in-bengaluru;308;" });
+    await expect(metadataUnlessNotFound(async () => { throw redirect; })).rejects.toBe(redirect);
+    const boom = new Error("upstream down");
+    await expect(metadataUnlessNotFound(async () => { throw boom; })).rejects.toBe(boom);
   });
 });

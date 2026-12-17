@@ -40,18 +40,45 @@ function defaultImage(): { url: string; width: number; height: number; alt: stri
  *
  * There is deliberately no root canonical or hreflang: a page that doesn't
  * build its own (private and client-only pages) gets none, rather than
- * inheriting one that points at the home page.
+ * inheriting one that points at the home page. Likewise no root description
+ * or robots (PM-ADMIN-SEO-02): the home page and every public page set their
+ * own through pageMetadata(), and a 404 must not inherit the home page's copy
+ * or an "index, follow" beside the "noindex" Next adds to it.
  */
 export const ROOT_METADATA: Metadata = {
   metadataBase: new URL(`${siteUrl()}/`),
   applicationName: SITE_NAME,
   title: { default: "Nivas: homes to rent and buy across India", template: `%s | ${SITE_NAME}` },
-  description: SITE_DESCRIPTION,
   openGraph: { siteName: SITE_NAME, locale: "en_IN", type: "website", images: [defaultImage()] },
   twitter: { card: "summary_large_image", images: [{ url: defaultImage().url, alt: DEFAULT_OG_IMAGE.alt }] },
-  robots: { index: true, follow: true },
   formatDetection: { telephone: false, email: false, address: false },
 };
+
+/**
+ * What a route's `generateMetadata` answers when its data says 404
+ * (PM-SEEKER-05): the page itself then calls `notFound()`. Thrown from
+ * `generateMetadata`, `notFound()` makes Next 16 send an empty document whose
+ * 404 page only appears once JavaScript runs; thrown from the page, the
+ * branded not-found page is server-rendered. No robots tag here: Next adds
+ * `noindex` to every 404 itself (PM-ADMIN-SEO-02).
+ */
+export const NOT_FOUND_METADATA: Metadata = { title: "Page not found" };
+
+/** True for the error `notFound()` throws. */
+export function isNotFoundError(error: unknown): boolean {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  return digest === "NEXT_HTTP_ERROR_FALLBACK;404";
+}
+
+/** `build()`, or NOT_FOUND_METADATA when it calls `notFound()`; redirects and other errors pass through. */
+export async function metadataUnlessNotFound(build: () => Promise<Metadata>): Promise<Metadata> {
+  try {
+    return await build();
+  } catch (error) {
+    if (isNotFoundError(error)) return NOT_FOUND_METADATA;
+    throw error;
+  }
+}
 
 /** Robots presets (tech-design §3.3). */
 export const ROBOTS_INDEX: NonNullable<Metadata["robots"]> = { index: true, follow: true };

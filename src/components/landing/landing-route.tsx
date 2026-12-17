@@ -22,7 +22,7 @@ import {
   purposeSwitch,
   type SearchParamsRecord,
 } from "@/lib/seo/landing";
-import { pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
+import { metadataUnlessNotFound, pageMetadata, ROBOTS_INDEX, ROBOTS_NOINDEX_FOLLOW } from "@/lib/seo/metadata";
 import { canonicalUrl, cityPath, isSlug, landingPath, localityPath, searchPathFor } from "@/lib/seo/urls";
 
 import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
@@ -175,6 +175,11 @@ function refinements(search: SearchCriteria, cityName: string, ownerLanding: boo
 }
 
 export async function landingMetadata(section: LandingSection, props: LandingRouteProps): Promise<Metadata> {
+  // A 404 is thrown by the page, never from here (PM-SEEKER-05).
+  return metadataUnlessNotFound(() => landingPageMetadata(section, props));
+}
+
+async function landingPageMetadata(section: LandingSection, props: LandingRouteProps): Promise<Metadata> {
   const [{ facet }, searchParams] = await Promise.all([props.params, props.searchParams]);
   const data = await loadLanding(section, facet, searchParams.page);
   const indexable = isListIndexable(data.count) && !hasFilterParams(searchParams);

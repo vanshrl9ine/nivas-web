@@ -10,7 +10,7 @@ vi.mock("@/lib/auth-context", () => ({
   useAuth: () => ({ user: null, loading: false, logout: vi.fn(), isOwner: false }),
 }));
 
-import { SiteHeader } from "./site-header";
+import { roleLabel, SiteHeader } from "./site-header";
 
 describe("SiteHeader, signed out", () => {
   it("sends Post property — free to the post-property page (F-34)", () => {
@@ -19,5 +19,15 @@ describe("SiteHeader, signed out", () => {
       /<a[^>]*href="\/post-property"[^>]*>(?:(?!<\/a>)[\s\S])*Post property — free/,
     );
     expect(markup).not.toContain('href="/register?role=OWNER"');
+  });
+});
+
+describe("account menu role (PM-SELLER-09)", () => {
+  it("names the role in words, never the raw enum", () => {
+    expect(roleLabel("OWNER")).toBe("Owner");
+    expect(roleLabel("AGENT")).toBe("Agent");
+    expect(roleLabel("SEEKER")).toBe("Home seeker");
+    expect(roleLabel("ADMIN")).toBe("Nivas admin");
+    expect(roleLabel("SOMETHING_NEW")).toBe("Account");
   });
 });

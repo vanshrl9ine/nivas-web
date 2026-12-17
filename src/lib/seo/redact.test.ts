@@ -44,6 +44,8 @@ describe("redactContactDetails", () => {
     "mail priya [at] gmail [dot] com",
     "mail priya(at)gmail.com",
     "mail ravi(at)gmail(dot)com",
+    "mail ravi{at}gmail{dot}com",
+    "mail ravi <at> gmail <dot> com",
     "mail priya at gmail dot com",
     "mail priya\u200b@gmail.com",
     "mail priya\uff20gmail.com",
@@ -52,7 +54,7 @@ describe("redactContactDetails", () => {
     const out = redactContactDetails(text);
     expect(out).toContain(REDACTED);
     expect(out.replace(/\D/g, "").length).toBeLessThan(10);
-    expect(out).not.toMatch(/@|\(at\)|\[at\]|gmail/i);
+    expect(out).not.toMatch(/@|[([{<]at[)\]}>]|gmail/i);
     expect(hasContactDetails(text)).toBe(true);
   });
 
@@ -126,6 +128,13 @@ describe("same phone rules as the server's ContactDetails", () => {
     "0484 2345678",
     "04652 234567",
     "Landline 08041234567",
+    // DEC-115 (b), RC-BE-CORRECTNESS-1: whitespace around a separator does not widen it.
+    "Call 987 - 654 - 3210",
+    "987  654  3210",
+    "9876 - 543 - 210",
+    "Call 987 / 654 / 3210",
+    "Call 987, 654, 3210",
+    "Call (987) - 654 - 3210",
   ])("phoneNumbersAreFound: %s", (raw) => {
     const text = JSON.parse(`"${raw}"`) as string;
     expect(hasPhoneNumber(text)).toBe(true);
@@ -141,6 +150,12 @@ describe("same phone rules as the server's ContactDetails", () => {
     "priya dot s at gmail dot com",
     "write to priya (at) gmail (dot) com",
     "priya [at] gmail [dot] com",
+    // DEC-115 (c), RC-WEB-CORRECTNESS-1: the server's whole bracket set.
+    "priya {at} gmail {dot} com",
+    "priya <at> gmail <dot> com",
+    "Flat 2, priya{at}gmail{dot}com",
+    "priya<at>gmail.com",
+    "priya (at) gmail <dot> com",
     "See https://example.com/flat",
     "More photos on www.example.com",
     "Listed also on mybroker.in",
@@ -152,7 +167,7 @@ describe("same phone rules as the server's ContactDetails", () => {
     expect(hasContactDetails(text)).toBe(true);
     const out = redactContactDetails(text);
     expect(out).toContain(REDACTED);
-    expect(out).not.toMatch(/@|\(at\)|\[at\]|gmail|https?:|www\.|example\.com|mybroker|wa\.me|whats\s*app (?:me|for)|whatsapp:/i);
+    expect(out).not.toMatch(/@|[([{<]at[)\]}>]|gmail|https?:|www\.|example\.com|mybroker|wa\.me|whats\s*app (?:me|for)|whatsapp:/i);
   });
 
   it.each([
@@ -178,8 +193,6 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Salt Lake, Kolkata 700091, 2021 construction",
     "Kochi 682024, 1600 sqft",
     "Kakkanad, Kochi 682030 - 1850 sq ft",
-    "Unit sizes 750 / 950 / 1250 sq ft",
-    "Carpet area options 650, 850, 1100 sqft",
     "Price range 45,00,000 - 98,50,000",
     "Rent 68,500 to 72,500 a month",
     // DEC-106: the brackets and landline rules leave these alone.
@@ -188,11 +201,27 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Sizes 0800-1200 sqft",
     "RERA P51800012345",
     "RERA PRM/KA/RERA/1251/309/PR/171014/000287",
+    // DEC-115 (b): the round-hundreds and PIN guards still hold with wider separators.
+    "Chennai 600040 1200 sqft",
+    "1200 - 1500 - 1800 sqft",
+    "Sizes 1200  1500  1800 sqft",
   ])("ordinaryListingTextIsNot: %s", (text) => {
     expect(hasPhoneNumber(text)).toBe(false);
     expect(hasContactDetails(text)).toBe(false);
     expect(redactContactDetails(text)).toBe(normaliseForContactCheck(text));
   });
+
+  // DEC-115 (b) moves these two out of ordinaryListingTextIsNot: three groups of 3-4 digits, not all round hundreds,
+  // joining to exactly ten digits that start 6-9, across ", " or " / ". With whitespace no longer widening a
+  // separator they read as the 3-3-4 mobile "987, 654, 3210" does. Pinned so web and server move together; be1
+  // keeps them in ContactDetailsTest the same way (requests/fe1-to-be1.md, RC-BE-CORRECTNESS-1).
+  it.each(["Unit sizes 750 / 950 / 1250 sq ft", "Carpet area options 650, 850, 1100 sqft"])(
+    "areaListsThatSpellAMobileAreFound (DEC-115 b): %s",
+    (text) => {
+      expect(hasPhoneNumber(text)).toBe(true);
+      expect(redactContactDetails(text)).toContain(REDACTED);
+    },
+  );
 
   // DEC-99a, DEC-106 (c): a mobile split six and four reads like a PIN code and an area, and is not found on
   // either side. Pinned so the two never drift apart; changing it is a DEC and a change on both sides.

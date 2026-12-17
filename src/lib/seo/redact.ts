@@ -19,14 +19,16 @@
  *   (`(0|91)?[6-9]` + 9 digits), except a range of round hundreds, a join
  *   started by a 6-digit PIN or a year 1900-2099, and groups of 3-5 digits
  *   each unless they join across 1-character separators to exactly 10 digits
- *   (or are a 5+5 split); brackets around a group do not widen a separator,
- *   so "(987) 654-3210" joins (DEC-106 a);
+ *   (or are a 5+5 split); brackets and whitespace around a group do not widen
+ *   a separator, so "(987) 654-3210", "987 - 654 - 3210" and "987  654  3210"
+ *   join (DEC-106 a; DEC-99a b as amended by DEC-115 c);
  * - a landline is 0, a 2-4 digit area code and a 6-8 digit number, 10 or 11
  *   digits, as one group or with the 0 and area code first and tight
  *   separators ("080 4123 4567", DEC-106 b). Known gap shared with the
  *   server: a 6+4 split ("987654 3210", DEC-99a, DEC-106 c).
- * - an email is `a@b.c` with optional spaces around "@" and ".", the bracketed
- *   "(at)"/"[at]" and "(dot)"/"[dot]" forms, or " at " … " dot " before a
+ * - an email is `a@b.c` with optional spaces around "@" and ".", "at" and
+ *   "dot" in any of the brackets ( ) [ ] { } < > ("{at}", "<dot>"), or
+ *   " at " … " dot " before a
  *   common domain ending;
  * - links, bare domains ("mybroker.in", "wa.me/…") and "WhatsApp me" style
  *   invitations are hidden as the server refuses them.
@@ -100,8 +102,11 @@ function spellDigits(text: string): { spelled: string; from: number[]; to: numbe
 
 /** 0, a 2-4 digit area code and a 6-8 digit number, 10 or 11 digits in all (DEC-106 b). */
 const LANDLINE = /^0[1-9][0-9]{8,9}$/;
-/** Brackets around a group do not count towards a separator's width (DEC-106 a). */
-const BRACKETS = /[()[\]]/g;
+/**
+ * Brackets around a group (DEC-106 a) and whitespace (RC-BE-CORRECTNESS-1, DEC-99a b
+ * amended) do not count towards a separator's width: " - ", two spaces and ", " are tight.
+ */
+const NOT_SEPARATOR_WIDTH = /[()[\]\s]/g;
 
 /** A landline: one group, or the 0 and area code first (3-5 digits), 6-8 digits after, tight separators. */
 function isLandline(first: string, joined: string, single: boolean, tightSeparators: boolean): boolean {
@@ -129,7 +134,7 @@ function groupsSpellMobile(groups: string[], separators: string[]): boolean {
       joined += group;
       allRound &&= group.length >= 3 && group.endsWith("00");
       allAreaLike &&= group.length >= 3 && group.length <= 5;
-      if (end > start) tightSeparators &&= separators[end - 1].replace(BRACKETS, "").length <= 1;
+      if (end > start) tightSeparators &&= separators[end - 1].replace(NOT_SEPARATOR_WIDTH, "").length <= 1;
       const mobile = joined.length >= 10 && joined.length <= 12 && MOBILE.test(joined);
       const landline = isLandline(first, joined, end === start, tightSeparators);
       if (!mobile && !landline) continue;
@@ -166,14 +171,15 @@ export function hasPhoneNumber(text: string): boolean {
   return phoneSpans(normaliseForContactCheck(text)).length > 0;
 }
 
-const AT = String.raw`(?:\s*@\s*|\s*[\[(]\s*at\s*[\])]\s*)`;
-const DOT = String.raw`(?:\s*\.\s*|\s*[\[(]\s*dot\s*[\])]\s*)`;
+// "at" and "dot" in the server's bracket set: (at) [at] {at} <at> (RC-WEB-CORRECTNESS-1).
+const AT = String.raw`(?:\s*@\s*|\s*[\[({<]\s*at\s*[\])}>]\s*)`;
+const DOT = String.raw`(?:\s*\.\s*|\s*[\[({<]\s*dot\s*[\])}>]\s*)`;
 const WORD_AT = String.raw`(?:${AT}|\s+at\s+)`;
 const WORD_DOT = String.raw`(?:${DOT}|\s+dot\s+)`;
 const DOMAIN_END = "(?:com|in|net|org|co|io|me|info|biz|edu|gov)";
 const LOCAL = String.raw`[\p{L}\p{N}._%+-]+`;
 const LABEL = String.raw`[\p{L}\p{N}-]+`;
-// a@b.c (spaces allowed around "@" and "."), or the bracketed (at)/[at] and (dot)/[dot].
+// a@b.c (spaces allowed around "@" and "."), or a bracketed at/dot: (at) [at] {at} <at>.
 const EMAIL = new RegExp(String.raw`${LOCAL}${AT}${LABEL}(?:${DOT}${LABEL})*${DOT}\p{L}{2,}(?![\p{L}\p{N}])`, "giu");
 // "priya at gmail dot com": the plain words only with a known domain ending.
 const WORD_EMAIL = new RegExp(

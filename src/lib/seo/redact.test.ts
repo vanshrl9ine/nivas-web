@@ -7,7 +7,8 @@ describe("redactContactDetails", () => {
     "Call 9876543210 now",
     "Call +91 98765 43210",
     "Call +91-98765-43210",
-    "WhatsApp (987) 6543210",
+    "WhatsApp (987) 654-3210",
+    "landline 080 4123 4567",
     "mail priya.s@example.com",
   ])("hides %s", (text) => {
     const out = redactContactDetails(text);
@@ -107,6 +108,24 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Call 987-654-3210",
     "Call 98765, 43210",
     "Chennai 600040, call 9876543210",
+    // DEC-106 (a): brackets and a leading +91 or 0, in the common layouts.
+    "(987) 654-3210",
+    "WhatsApp (987) 654-3210",
+    "+91 (98765) 43210",
+    "098765-43210",
+    "(98765) 43210",
+    "+91 (987) 654 3210",
+    "Call (+91) 98765-43210",
+    "0 98765 43210",
+    "+91 987 654 3210",
+    // DEC-106 (b): landlines with an STD code.
+    "080 4123 4567",
+    "022-2345 6789",
+    "Office (080) 4123 4567",
+    "011-23456789",
+    "0484 2345678",
+    "04652 234567",
+    "Landline 08041234567",
   ])("phoneNumbersAreFound: %s", (raw) => {
     const text = JSON.parse(`"${raw}"`) as string;
     expect(hasPhoneNumber(text)).toBe(true);
@@ -114,7 +133,26 @@ describe("same phone rules as the server's ContactDetails", () => {
     const out = redactContactDetails(text);
     expect(out).toContain(REDACTED);
     expect(hasPhoneNumber(out)).toBe(false);
-    expect(out.replace(/\D/g, "")).not.toMatch(/[6-9]\d{9}/);
+    expect(out.replace(/\D/g, "")).not.toMatch(/[6-9]\d{9}|0[1-9]\d{8}/);
+  });
+
+  it.each([
+    "Mail priya.s@example.in for details",
+    "priya dot s at gmail dot com",
+    "write to priya (at) gmail (dot) com",
+    "priya [at] gmail [dot] com",
+    "See https://example.com/flat",
+    "More photos on www.example.com",
+    "Listed also on mybroker.in",
+    "chat at wa.me/919876543210",
+    "WhatsApp me for photos",
+    "Whatsapp: available all day",
+    "message on WhatsApp for a visit",
+  ])("otherContactDetailsAreFound: %s", (text) => {
+    expect(hasContactDetails(text)).toBe(true);
+    const out = redactContactDetails(text);
+    expect(out).toContain(REDACTED);
+    expect(out).not.toMatch(/@|\(at\)|\[at\]|gmail|https?:|www\.|example\.com|mybroker|wa\.me|whats\s*app (?:me|for)|whatsapp:/i);
   });
 
   it.each([
@@ -144,20 +182,23 @@ describe("same phone rules as the server's ContactDetails", () => {
     "Carpet area options 650, 850, 1100 sqft",
     "Price range 45,00,000 - 98,50,000",
     "Rent 68,500 to 72,500 a month",
+    // DEC-106: the brackets and landline rules leave these alone.
+    "Plot area (1200) 1500 sqft",
+    "Floors 0, 1, 2 and 3; 1200 sqft each",
+    "Sizes 0800-1200 sqft",
+    "RERA P51800012345",
+    "RERA PRM/KA/RERA/1251/309/PR/171014/000287",
   ])("ordinaryListingTextIsNot: %s", (text) => {
     expect(hasPhoneNumber(text)).toBe(false);
     expect(hasContactDetails(text)).toBe(false);
     expect(redactContactDetails(text)).toBe(normaliseForContactCheck(text));
   });
 
-  // Gaps the server has too (DEC-99a b), pinned so the two never drift apart. Changing one is a DEC and a
-  // change on both sides.
-  it.each([
-    ["a 6+4 split, the price of not refusing \"Chennai 600040 1200 sqft\"", "Call 987654 3210"],
-    ["a 3-3-4 split with a two-character gap, like \"650, 850, 1100 sqft\"", "WhatsApp (987) 654-3210"],
-    ["a landline: only mobiles are checked", "landline 080 4123 4567"],
-  ])("shares the server's known gap: %s", (_why, text) => {
+  // DEC-99a, DEC-106 (c): a mobile split six and four reads like a PIN code and an area, and is not found on
+  // either side. Pinned so the two never drift apart; changing it is a DEC and a change on both sides.
+  it.each(["Call 987654 3210", "987654 3210"])("theSixAndFourSplitIsAKnownGap: %s", (text) => {
     expect(hasPhoneNumber(text)).toBe(false);
+    expect(hasContactDetails(text)).toBe(false);
     expect(redactContactDetails(text)).toBe(text);
   });
 });

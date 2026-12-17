@@ -19,11 +19,17 @@
  *   (`(0|91)?[6-9]` + 9 digits), except a range of round hundreds, a join
  *   started by a 6-digit PIN or a year 1900-2099, and groups of 3-5 digits
  *   each unless they join across 1-character separators to exactly 10 digits
- *   (or are a 5+5 split). Known gaps shared with the server: a 6+4 split
- *   ("987654 3210"), landlines, and 3-3-4 splits with wider gaps.
+ *   (or are a 5+5 split); brackets around a group do not widen a separator,
+ *   so "(987) 654-3210" joins (DEC-106 a);
+ * - a landline is 0, a 2-4 digit area code and a 6-8 digit number, 10 or 11
+ *   digits, as one group or with the 0 and area code first and tight
+ *   separators ("080 4123 4567", DEC-106 b). Known gap shared with the
+ *   server: a 6+4 split ("987654 3210", DEC-99a, DEC-106 c).
  * - an email is `a@b.c` with optional spaces around "@" and ".", the bracketed
  *   "(at)"/"[at]" and "(dot)"/"[dot]" forms, or " at " … " dot " before a
- *   common domain ending.
+ *   common domain ending;
+ * - links, bare domains ("mybroker.in", "wa.me/…") and "WhatsApp me" style
+ *   invitations are hidden as the server refuses them.
  */
 
 export const REDACTED = "[contact hidden]";
@@ -92,7 +98,23 @@ function spellDigits(text: string): { spelled: string; from: number[]; to: numbe
   return { spelled, from, to };
 }
 
-/** Whether some neighbouring groups join to a mobile; `separators[i]` sits between `groups[i]` and `groups[i + 1]`. */
+/** 0, a 2-4 digit area code and a 6-8 digit number, 10 or 11 digits in all (DEC-106 b). */
+const LANDLINE = /^0[1-9][0-9]{8,9}$/;
+/** Brackets around a group do not count towards a separator's width (DEC-106 a). */
+const BRACKETS = /[()[\]]/g;
+
+/** A landline: one group, or the 0 and area code first (3-5 digits), 6-8 digits after, tight separators. */
+function isLandline(first: string, joined: string, single: boolean, tightSeparators: boolean): boolean {
+  if (!LANDLINE.test(joined)) return false;
+  if (single) return true;
+  const number = joined.length - first.length;
+  return tightSeparators && first.length >= 3 && first.length <= 5 && number >= 6 && number <= 8;
+}
+
+/**
+ * Whether some neighbouring groups join to a mobile or a landline;
+ * `separators[i]` sits between `groups[i]` and `groups[i + 1]`.
+ */
 function groupsSpellMobile(groups: string[], separators: string[]): boolean {
   for (let start = 0; start < groups.length; start += 1) {
     const first = groups[start];
@@ -107,10 +129,13 @@ function groupsSpellMobile(groups: string[], separators: string[]): boolean {
       joined += group;
       allRound &&= group.length >= 3 && group.endsWith("00");
       allAreaLike &&= group.length >= 3 && group.length <= 5;
-      if (end > start) tightSeparators &&= separators[end - 1].length === 1;
-      if (joined.length < 10 || joined.length > 12 || !MOBILE.test(joined)) continue;
+      if (end > start) tightSeparators &&= separators[end - 1].replace(BRACKETS, "").length <= 1;
+      const mobile = joined.length >= 10 && joined.length <= 12 && MOBILE.test(joined);
+      const landline = isLandline(first, joined, end === start, tightSeparators);
+      if (!mobile && !landline) continue;
       if (end === start) return true;
       if (allRound) continue; // a range of round amounts
+      if (landline) return true;
       const fiveAndFive = end === start + 1 && first.length === 5 && group.length === 5;
       const areaList = allAreaLike && !(tightSeparators && joined.length === 10);
       if (fiveAndFive || !areaList) return true;
@@ -136,7 +161,7 @@ function phoneSpans(text: string): [number, number][] {
   return spans;
 }
 
-/** True when the text holds an Indian mobile number by the server's rules (no emails). */
+/** True when the text holds a mobile or landline number by the server's rules (no emails). */
 export function hasPhoneNumber(text: string): boolean {
   return phoneSpans(normaliseForContactCheck(text)).length > 0;
 }
@@ -156,8 +181,21 @@ const WORD_EMAIL = new RegExp(
   "giu",
 );
 
+// Links, bare domains and "WhatsApp me" invitations, as the server finds them (ContactDetails LINK and MESSAGING).
+const LINK = /\b(?:https?:\/\/|www\.)[^\s]*/gi;
+// Case-sensitive top-level domain, so "Koramangala.In the evening" is a sentence, not a link.
+const BARE_DOMAIN =
+  /\b[A-Za-z0-9-]{2,}\.(?:com|net|org|io|me|app|ly|link|info|biz|co\.in|in)(?=$|[\s/,;:!?)\]]|\.(?:\s|$))(?:\/[^\s]*)?/g;
+const MESSAGING =
+  /\bwhats\s*app\s*(?:me|us|on|at|no\b|num|number|[:+0-9])|\b(?:on|via|over|at)\s+whats\s*app\b|\b(?:telegram|signal)\s+(?:me|us)\b/gi;
+
 export function redactContactDetails(text: string): string {
-  const withoutEmails = normaliseForContactCheck(text).replace(EMAIL, REDACTED).replace(WORD_EMAIL, REDACTED);
+  const withoutEmails = normaliseForContactCheck(text)
+    .replace(EMAIL, REDACTED)
+    .replace(WORD_EMAIL, REDACTED)
+    .replace(LINK, REDACTED)
+    .replace(BARE_DOMAIN, REDACTED)
+    .replace(MESSAGING, REDACTED);
   let out = "";
   let last = 0;
   for (const [start, end] of phoneSpans(withoutEmails)) {

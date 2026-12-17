@@ -34,16 +34,24 @@ async function vitalsOf(page: Page, dataLayer: DataLayer, path: string): Promise
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(500);
   // An interaction, so INP has something to measure and LCP stops listening. web-vitals ignores interactions
-  // under 40 ms, so the click is made to take about 150 ms, as a slow handler would.
+  // under 40 ms, so the click and the key press are each made to take about 150 ms, as a slow handler would.
+  // The key press counts on its own when something (a sticky bar) takes the click.
   await page.evaluate(() => {
-    document.addEventListener("pointerdown", () => {
-      const start = performance.now();
-      while (performance.now() - start < 150) { /* a slow handler */ }
-    }, { once: true, capture: true });
+    for (const type of ["pointerdown", "keydown"]) {
+      document.addEventListener(type, () => {
+        const start = performance.now();
+        while (performance.now() - start < 150) { /* a slow handler */ }
+      }, { once: true, capture: true });
+    }
   });
   await page.locator("main h1, main h2").first().click({ trial: false }).catch(() => undefined);
   await page.keyboard.press("Tab");
   await page.waitForTimeout(500);
+  // web-vitals processes interaction entries in an idle callback; on a busy machine that can come after the
+  // 500 ms, and an entry not yet processed when the page hides is not reported. Let the idle work run first.
+  for (let i = 0; i < 2; i += 1) {
+    await page.evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => resolve(), { timeout: 3000 })));
+  }
   await hide(page);
   await page.waitForTimeout(500);
   return dataLayer.events("web_vitals");

@@ -30,8 +30,8 @@ import {
   frequencyOf,
   SAVED_SEARCH_FREQUENCIES,
 } from "@/lib/alerts";
-import { formatPrice, formatRelative, humanise } from "@/lib/format";
-import { criteriaToSearchParams } from "@/lib/search-params";
+import { formatPrice, formatRelative } from "@/lib/format";
+import { criteriaSummary, criteriaToSearchParams } from "@/lib/search-params";
 import { useAsync } from "@/lib/use-async";
 
 export default function SavedSearchesPage() {
@@ -115,7 +115,7 @@ function SavedSearchesView() {
                       )}
                     </div>
                     <p className="mt-1 text-xs text-muted-foreground">
-                      {describe(saved)} · saved {formatRelative(saved.createdAt)}
+                      {criteriaSummary(saved.criteria, formatPrice)} · saved {formatRelative(saved.createdAt)}
                       {/* The backend's watermark moves whenever matches are
                           checked, whether or not an alert went out, so it is
                           called what it is. */}
@@ -192,21 +192,6 @@ function SavedSearchesView() {
       )}
     </div>
   );
-}
-
-/** A one-line summary of the stored filters, so the name is not the only clue. */
-function describe(saved: SavedSearchResponse): string {
-  const { criteria } = saved;
-  const parts: string[] = [];
-
-  if (criteria.q) parts.push(`"${criteria.q}"`);
-  if (criteria.listingType) parts.push(criteria.listingType === "RENT" ? "to rent" : "to buy");
-  if (criteria.bedrooms?.length) parts.push(`${criteria.bedrooms.join("/")} BHK`);
-  if (criteria.city) parts.push(humanise(criteria.city));
-  if (criteria.maxPrice) parts.push(`under ${formatPrice(criteria.maxPrice)}`);
-  if (criteria.amenities?.length) parts.push(`${criteria.amenities.length} amenities`);
-
-  return parts.length > 0 ? parts.join(" · ") : "no filters";
 }
 
 /** Email and in-app switches for one search; greyed out while its alerts are off. */

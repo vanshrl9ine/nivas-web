@@ -3,7 +3,7 @@
  * in words a seller reads. Figures come from the server's counts only.
  */
 import type { DeliveryDay, PlacementDelivery, PlacementStatus } from "@/lib/api/types";
-import { formatDate, humanise } from "@/lib/format";
+import { formatDate, formatRupees, humanise } from "@/lib/format";
 
 export const PLACEMENT_STATUS_LABELS: Record<PlacementStatus, string> = {
   LIVE: "Live",
@@ -71,7 +71,12 @@ export function reviewHoldNote(pausedFrom: string | null | undefined): string | 
   return `Paused while this listing is reviewed (since ${formatDate(pausedFrom)}). Days it is not shown are credited.`;
 }
 
+/**
+ * Credit-note reasons: monetization's `Placement.ReleaseReason` (LISTING_CLOSED,
+ * ADMIN_CANCELLED, OWNER_ENDED) plus REVIEW_HOLD, and the mock's older codes.
+ */
 const CREDIT_REASONS: Record<string, string> = {
+  OWNER_ENDED: "Boost ended early",
   ended_early: "Boost ended early",
   refund: "Refund",
   REVIEW_HOLD: "Not shown during review",
@@ -83,4 +88,15 @@ const CREDIT_REASONS: Record<string, string> = {
 /** Why a credit note was issued, in words; unknown codes humanised. */
 export function creditReasonLabel(reason: string): string {
   return CREDIT_REASONS[reason] ?? humanise(reason);
+}
+
+/** The toast after ending a boost; a credit note without an amount is still named. */
+export function boostEndedMessage(
+  credit: { number: string; amount?: number | null } | null | undefined,
+): string {
+  if (!credit) return "Boost ended.";
+  const amount = typeof credit.amount === "number" && Number.isFinite(credit.amount);
+  return amount
+    ? `Boost ended. Credit note ${credit.number} for ${formatRupees(credit.amount)} is on the order.`
+    : `Boost ended. Credit note ${credit.number} is on the order.`;
 }

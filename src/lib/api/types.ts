@@ -1263,7 +1263,8 @@ export interface OrderPlacement {
 
 export interface CreditNote {
   number: string;
-  amount: number;
+  /** Rupees (W3-QA2-BE2-1); may be missing from an older backend, shown as "—". */
+  amount?: number | null;
   issuedAt: string;
   /** `ended_early`, `REVIEW_HOLD` (one per review hold), `LISTING_CLOSED`, `ADMIN_CANCELLED`, … */
   reason: string | null;

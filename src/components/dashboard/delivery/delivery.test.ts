@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import type { PlacementDelivery } from "@/lib/api/types";
-import { creditReasonLabel, reviewHoldNote } from "@/lib/delivery";
-import { formatDate, humanise } from "@/lib/format";
+import { boostEndedMessage, creditReasonLabel, reviewHoldNote } from "@/lib/delivery";
+import { formatDate, formatRupees, humanise } from "@/lib/format";
 
 import { PlacementDeliveryCard } from "./placement-delivery";
 
@@ -110,5 +110,28 @@ describe("review hold (DEC-96)", () => {
     expect(creditReasonLabel("ended_early")).toBe("Boost ended early");
     expect(creditReasonLabel("ADMIN_CANCELLED")).toBe("Cancelled by Nivas");
     expect(creditReasonLabel("SOMETHING_NEW")).toBe(humanise("SOMETHING_NEW"));
+  });
+});
+
+describe("credit notes (W3-QA2-FE2-1, W3-QA2-BE2-1)", () => {
+  it("labels every reason monetization sends", () => {
+    // Placement.ReleaseReason, plus CreditNoteService.REVIEW_HOLD.
+    expect(creditReasonLabel("OWNER_ENDED")).toBe("Boost ended early");
+    expect(creditReasonLabel("LISTING_CLOSED")).toBe("Listing closed");
+    expect(creditReasonLabel("ADMIN_CANCELLED")).toBe("Cancelled by Nivas");
+    expect(creditReasonLabel("REVIEW_HOLD")).toBe("Not shown during review");
+  });
+
+  it("shows a missing amount as a dash, never NaN", () => {
+    for (const amount of [undefined, null, Number.NaN]) {
+      expect(formatRupees(amount)).toBe("—");
+    }
+    expect(boostEndedMessage({ number: "CN-1" })).toBe(
+      "Boost ended. Credit note CN-1 is on the order.",
+    );
+    expect(boostEndedMessage({ number: "CN-1", amount: 1250 })).toBe(
+      `Boost ended. Credit note CN-1 for ${formatRupees(1250)} is on the order.`,
+    );
+    expect(boostEndedMessage(null)).toBe("Boost ended.");
   });
 });

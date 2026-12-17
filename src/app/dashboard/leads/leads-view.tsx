@@ -124,7 +124,7 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
         </Button>
       </div>
 
-      <LeadStatsCard version={version} />
+      <LeadStatsCard version={version} scoped={Boolean(propertyId) && view === "all"} />
 
       <FilterTabs
         label="Show enquiries"

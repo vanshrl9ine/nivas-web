@@ -24,7 +24,7 @@ export default function GlobalError({
   return (
     <html lang="en" className="h-full antialiased">
       <body className="flex min-h-full flex-col">
-        <title>Something went wrong — Nivas</title>
+        <title>Something went wrong | Nivas</title>
         <meta name="robots" content="noindex" />
         <header className="border-b">
           <div className="mx-auto flex h-14 max-w-6xl items-center px-4">

@@ -157,7 +157,7 @@ export function renderGonePage(info: GoneInfo): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>This home is no longer available — Nivas</title>
+<title>This home is no longer available | Nivas</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0a0a0a;background:#fff;line-height:1.5}

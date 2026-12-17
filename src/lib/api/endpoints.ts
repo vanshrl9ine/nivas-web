@@ -133,11 +133,14 @@ export const authApi = {
   resetPassword: (body: ResetPasswordRequest) =>
     apiFetch<void>("/api/v1/auth/password/reset", { method: "POST", body, anonymous: true }),
 
-  /** Sends a code to verify the signed-in user's number. `409 phone_in_use`, `503 sms_unavailable`. */
+  /**
+   * Sends a code to verify the signed-in user's number: always 202 (no
+   * `phone_in_use` here any more, BE3), or `503 sms_unavailable`.
+   */
   requestPhoneVerification: (phone: string) =>
     apiFetch<void>("/api/v1/auth/me/phone/request", { method: "POST", body: { phone } }),
 
-  /** The updated account, now `phoneVerified`. `400 invalid_code`. */
+  /** The updated account, now `phoneVerified`. `400 invalid_code`, `409 phone_in_use`. */
   verifyPhone: (phone: string, code: string) =>
     apiFetch<UserResponse>("/api/v1/auth/me/phone/verify", {
       method: "POST",

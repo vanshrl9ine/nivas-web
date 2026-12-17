@@ -139,6 +139,8 @@ export interface Manifest {
   unknownCityPaths: string[];
   /** Old place URLs and their current paths (308/301). */
   placeMoves: Array<{ from: string; to: string }>;
+  /** Old landing URLs (city alias, renamed locality, both, with case, slash and ?page=1 fixes) and their current paths: one 308/301 (DEC-114 d). */
+  landingMoves: Array<{ from: string; to: string }>;
   /** A live listing with a slug that predates its last edit: any slug + ref → 301 to the canonical. */
   liveForRedirects: SeoDetail[];
   /** Every page expected to be indexable. */
@@ -365,6 +367,29 @@ export async function buildManifest(api: Api): Promise<Manifest> {
     placeMoves.push({ from: `/city/${from}`, to: `/city/${from.split("/")[0]}/${toLocality}` });
   }
 
+  // DEC-114 d: the proxy resolves a landing's place as the page does, so each of these is one permanent hop.
+  const landingMoves: Array<{ from: string; to: string }> = [];
+  if (alias) {
+    const [oldCity, city] = alias.split("=");
+    const cityLanding = landings.find((e) => e.criteria?.citySlug === city && !e.criteria.locality && !e.criteria.bedrooms);
+    if (cityLanding) {
+      const old = cityLanding.path.replace(new RegExp(`-${city}$`), `-${oldCity}`);
+      landingMoves.push({ from: old, to: cityLanding.path });
+      const shouty = old.replace(/^\/(rent|buy)\/(\w)/, (_, kind: string, first: string) => `/${kind[0].toUpperCase()}${kind.slice(1)}/${first.toUpperCase()}`);
+      landingMoves.push({ from: `${shouty}/?page=1`, to: cityLanding.path });
+    }
+    const localityLanding = landings.find((e) => e.criteria?.citySlug === city && e.criteria.locality);
+    if (localityLanding) landingMoves.push({ from: localityLanding.path.replace(new RegExp(`-${city}$`), `-${oldCity}`), to: localityLanding.path });
+  }
+  if (renamed) {
+    const [place, newLocality] = renamed.split("=");
+    const [city, oldLocality] = place.split("/");
+    const to = landingPath({ listingType: "RENT", group: "flats", citySlug: city, cityName: city, locality: { slug: newLocality, urlSlug: newLocality, name: newLocality, citySlug: city, count: 0 } });
+    landingMoves.push({ from: to.replace(`-in-${newLocality}-`, `-in-${oldLocality}-`), to });
+    const oldCity = alias && alias.split("=")[1] === city ? alias.split("=")[0] : "";
+    if (oldCity) landingMoves.push({ from: to.replace(`-in-${newLocality}-${city}`, `-in-${oldLocality}-${oldCity}`), to });
+  }
+
   const staticPages: PageEntry[] = STATIC_PATHS.map((path) => ({ kind: "static", path, index: true }));
   const home: PageEntry = { kind: "home", path: "/", index: true };
   const indexable = [home, ...cityEntries, ...localities, ...landings, ...listings, ...byOwnerLandings.filter((e) => e.index), ...commercialLandings.filter((e) => e.index)];
@@ -397,6 +422,7 @@ export async function buildManifest(api: Api): Promise<Manifest> {
     notFoundPaths,
     unknownCityPaths,
     placeMoves,
+    landingMoves,
     liveForRedirects: listings.map((e) => e.listing!).slice(0, 2),
     indexable,
     publicPages,

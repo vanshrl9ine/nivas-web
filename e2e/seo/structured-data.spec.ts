@@ -3,6 +3,7 @@ import { check, expect, test } from "../fixtures/test";
 import { listingPathOf } from "./lib/manifest";
 import {
   collect,
+  companyPhonesOn,
   expectedCanonical,
   jsonLdNodes,
   listingLinks,
@@ -155,11 +156,11 @@ test(...check("seo.jsonld.itemlist", "UAT-109 list pages: ItemList of the organi
   expect(problems).toEqual([]);
 }));
 
-test(...check("seo.privacy.public-html", "UAT-107, §7.4 no phone number or email in public HTML, RSC payload, JSON-LD or OG tags", async ({ crawler, manifest }) => {
+test(...check("seo.privacy.public-html", "UAT-107, §7.4 no phone number or email in public HTML, RSC payload, JSON-LD or OG tags (only the Grievance Officer's number on /grievance, DEC-112 a)", async ({ crawler, manifest }) => {
   const problems = await collect(manifest.publicPages, async (entry) => {
     const snap = await crawler.snapshot(entry.path);
     if (snap.status !== 200) return null; // status checks live elsewhere
-    return personalData(snap.body).map((p) => `${entry.path}: ${p}`);
+    return personalData(snap.body, { allowPhones: companyPhonesOn(entry.path) }).map((p) => `${entry.path}: ${p}`);
   });
   expect(problems).toEqual([]);
 }));

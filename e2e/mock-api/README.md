@@ -140,6 +140,10 @@ edge-only, as at the gateway: 401 without `X-Nivas-Edge-Key`.
 
 What the mock mirrors from be1/be2 at `72eb323` (fe2-to-qa2 "mock follow-ups"):
 
+- The owner routes (`/properties/{id}/manage`, `PUT /properties/{id}`, `/status`, …) answer **403 `forbidden`**
+  for someone else's listing, as `PropertyService.requireCanManage` does (the web's "That isn't your listing",
+  PM-SELLER-13); an unknown id is still 404 `listing_not_found`.
+
 - **Publish checks** (`PublishChecks`): contact details are refused per field
   (`title`, `description`, `images[i].caption`), each with the message "Contact
   details can't go in the description. Seekers reach you through Nivas.";

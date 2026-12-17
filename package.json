@@ -16,6 +16,7 @@
     "e2e:placements": "playwright test -c e2e/playwright.config.ts --project=desktop --project=mobile placements/",
     "e2e:pending": "node e2e/scripts/pending.mjs",
     "e2e:no-checkout": "node e2e/scripts/no-checkout.mjs",
+    "e2e:legal-start": "node e2e/scripts/legal-start.mjs",
     "mock-api": "node e2e/mock-api/server.mjs",
     "mock-api:test": "node --test \"e2e/mock-api/test/*.test.mjs\""
   },

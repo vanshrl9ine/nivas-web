@@ -69,6 +69,12 @@ test(...check("seo.redirect.places", "§3.9 a city alias or renamed locality →
   expect(problems).toEqual([]);
 }));
 
+test(...check("seo.redirect.landing-moves", "DEC-114 d, PM-ADMIN-SEO-03 a landing under a city alias or renamed locality (with any case, slash or ?page=1 fix) is one 301/308 to the current landing", async ({ crawler, manifest }) => {
+  requireSome("moved landing (E2E_CITY_ALIAS / E2E_RENAMED_LOCALITY)", manifest.landingMoves);
+  const problems = await collect(manifest.landingMoves, ({ from, to }) => oneHop(crawler, from, to));
+  expect(problems).toEqual([]);
+}));
+
 // Landings paginate; the locality hub does not (DEC-46-fe1 g: first 20, "see all" via its landings), so a
 // `?page=` on the hub must not make a second indexable URL: it keeps the hub's own canonical.
 test(...check("seo.redirect.page-one", "§3.9 ?page=1 → 301 to the URL without it; the unpaginated hub keeps its canonical", async ({ crawler, manifest }) => {
@@ -196,6 +202,28 @@ test(...check("seo.status.not-found-page", "UAT-119 unknown URLs: 404, branded p
   const cityLinks = manifest.cities.filter((c) => snap.anchors.some((a) => a.href.endsWith(c.path))).length;
   if (cityLinks < Math.min(3, manifest.cities.length)) problems.push(`404 page links to ${cityLinks} city hubs (want ≥ 3)`);
   if (nodesOfType(snap, "Product").length) problems.push("404 page carries listing JSON-LD");
+  expect(problems).toEqual([]);
+}));
+
+// DEC-114 b, PM-SEEKER-05: what the proxy can know is missing gets the app's own not-found page, rendered on
+// the server: not Next's empty `<html id="__next_error__">` shell whose 404 only shows after JavaScript.
+test(...check("seo.status.not-found-ssr", "DEC-114 b, PM-SEEKER-05 an unknown city, locality, landing place or listing answers 404 with the branded page in the raw HTML: one h1, one noindex, links on", async ({ crawler, manifest }) => {
+  const city = manifest.cities[0]?.path ?? "/city/bengaluru";
+  const paths = ["/city/atlantis", "/properties/zzzzzzzz", `${city}/atlantis`, "/rent/flats-in-atlantis", "/properties/not-a-listing", "/no-such-page-e2e"];
+  const problems = await collect(paths, async (path) => {
+    const snap = await crawler.snapshot(path);
+    const found: string[] = [];
+    if (snap.status !== 404) return `${path}: status ${snap.status}${snap.location ? ` → ${pathOf(snap.location)}` : ""} (want 404)`;
+    if (/id="__next_error__"/.test(snap.body)) found.push(`${path}: Next's client-rendered error shell (id="__next_error__")`);
+    if (snap.h1s.length !== 1) found.push(`${path}: ${snap.h1s.length} h1 in the raw HTML (want 1)`);
+    else if (!/not found|can't find|cannot find|couldn't find|no such/i.test(snap.h1s[0])) found.push(`${path}: h1 "${snap.h1s[0]}" does not say the page is missing`);
+    const noindex = snap.robotsMeta.filter((m) => /\bnoindex\b/.test(m)).length;
+    if (noindex !== 1) found.push(`${path}: ${noindex} noindex robots meta (want exactly 1): ${JSON.stringify(snap.robotsMeta)}`);
+    if (!/nivas/i.test(snap.title)) found.push(`${path}: title "${snap.title}" does not carry the site name`);
+    if (!snap.anchors.some((a) => pathOf(a.href) === "/")) found.push(`${path}: no link home in the raw HTML (no site layout)`);
+    if (!snap.anchors.some((a) => /\/city\/[a-z0-9-]+$/.test(pathOf(a.href)))) found.push(`${path}: no city link in the raw HTML`);
+    return found;
+  });
   expect(problems).toEqual([]);
 }));
 

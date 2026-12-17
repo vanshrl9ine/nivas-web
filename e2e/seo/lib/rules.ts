@@ -1,6 +1,6 @@
 import Ajv, { type ValidateFunction } from "ajv";
 
-import { IS_PRODUCTION_ENV, SITE_URL } from "../../env";
+import { IS_PRODUCTION_ENV, LEGAL, SITE_URL } from "../../env";
 import { excerpt, findPersonalData } from "../../pii.mjs";
 import { pathOf, type RawResponse, type Snapshot } from "./crawler";
 
@@ -8,8 +8,8 @@ import { pathOf, type RawResponse, type Snapshot } from "./crawler";
 
 export const SITE_HOST = new URL(SITE_URL).host;
 
-/** Our own addresses (grievance officer, support) are not personal data. */
-export const COMPANY_EMAIL_DOMAINS = [SITE_HOST.replace(/^www\./, ""), "nivas.example", "nivas.in"];
+/** Our own addresses (grievance officer, support) are not personal data: the site host and the DEC-112 mail domain. */
+export const COMPANY_EMAIL_DOMAINS = [...new Set([SITE_HOST.replace(/^www\./, ""), LEGAL.mailDomain, "nivas.example", "nivas.in"])];
 
 /** Technology names that must never reach a page (UAT-103; tech-design §3.1). */
 export const TECH_NAMES = /\b(elasticsearch|postgres(ql)?|kafka|spring boot|redis|opensearch|flyway)\b/i;
@@ -122,18 +122,27 @@ export function mentionsPrice(text: string, amount: number): boolean {
   return priceSpellings(amount).some((s) => flat.includes(s));
 }
 
-/** Personal data in a body: phone numbers and non-company email addresses (e2e/pii.mjs). */
-/**
- * The lead form's phone placeholder (UAT-015, agreed with fe2): an example, not anyone's number. Only this
- * exact value, and only as a `placeholder` attribute or prop, is left out of the scan.
- */
-const EXAMPLE_PHONE_PLACEHOLDER = /(placeholder=\\?"|\\?"placeholder\\?":\\?")98765 43210(?=\\?")/g;
+/** The national digits of a phone number ("+91 80 0000 0000", "918000000000" and "080 0000 0000" all read 8000000000). */
+function nationalDigits(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  return digits.replace(/^(91|0)(?=\d{10}$)/, "");
+}
 
-export function personalData(text: string): string[] {
-  const scanned = text.replace(EXAMPLE_PHONE_PLACEHOLDER, "$1<example>");
-  return findPersonalData(scanned, { allowEmailDomains: COMPANY_EMAIL_DOMAINS }).map(
-    (hit) => `${hit.kind} "${hit.value}" in …${excerpt(scanned, hit.index)}…`,
-  );
+/**
+ * Personal data in a body: phone numbers and non-company email addresses (e2e/pii.mjs).
+ * `allowPhones`: company numbers the page may print, e.g. the Grievance Officer's on /grievance (DEC-112 a);
+ * a number matches whatever its spacing or +91 prefix.
+ */
+export function personalData(text: string, { allowPhones = [] }: { allowPhones?: string[] } = {}): string[] {
+  const allowed = new Set(allowPhones.map(nationalDigits));
+  return findPersonalData(text, { allowEmailDomains: COMPANY_EMAIL_DOMAINS })
+    .filter((hit) => hit.kind !== "phone" || !allowed.has(nationalDigits(hit.value)))
+    .map((hit) => `${hit.kind} "${hit.value}" in …${excerpt(text, hit.index)}…`);
+}
+
+/** Company numbers a public page may print (DEC-112 a): only the Grievance Officer's, only on /grievance. */
+export function companyPhonesOn(path: string): string[] {
+  return path === "/grievance" ? [LEGAL.grievancePhone] : [];
 }
 
 /** Is an absolute URL on the canonical site origin? */

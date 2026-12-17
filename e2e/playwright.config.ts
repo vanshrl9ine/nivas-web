@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
-import { API_URL, BASE_URL } from "./env";
+import { API_URL, BASE_URL, LEGAL } from "./env";
 
 /**
  * Playwright for the website (QA2-A; test-strategy §2.4).
@@ -56,6 +56,13 @@ function webServers() {
         NIVAS_ENV: process.env.E2E_NIVAS_ENV || "production",
         NIVAS_INTERNAL_API_BASE_URL: API_URL,
         NIVAS_INTERNAL_API_KEY: process.env.NIVAS_INTERNAL_API_KEY || "e2e-edge-key",
+        // DEC-112 a: production refuses to start without them (test values unless set).
+        NIVAS_LEGAL_NAME: LEGAL.name,
+        NIVAS_LEGAL_REGISTERED_OFFICE: LEGAL.registeredOffice,
+        NIVAS_LEGAL_GRIEVANCE_OFFICER: LEGAL.grievanceOfficer,
+        NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: LEGAL.grievanceDesignation,
+        NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: LEGAL.grievancePhone,
+        NIVAS_MAIL_DOMAIN: LEGAL.mailDomain,
       },
     },
   ];

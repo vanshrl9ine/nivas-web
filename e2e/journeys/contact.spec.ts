@@ -122,16 +122,16 @@ test(...check("journey.contact.agent-wording", "UAT-012, UAT-061 an agent's list
   expect(problems).toEqual([]);
 }));
 
-test(...check("journey.contact.placeholder", "UAT-015 the lead form's phone placeholder is not a full number someone could dial", async ({ page, mock }) => {
+test(...check("journey.contact.placeholder", "UAT-015, PM-SEEKER-07 the lead form's phone placeholder reads \"10-digit mobile number\", no example number", async ({ page, mock }) => {
   const { named } = await mock.fixtures();
   await page.goto(`/properties/${named.liveRentOwnerPrivate.id}`);
   await dismissConsent(page);
   const phone = page.getByLabel(/phone|mobile/i).first();
   await phone.waitFor();
   const placeholder = (await phone.getAttribute("placeholder")) ?? "";
-  // FE2-03: "98765 43210" next to a fixed +91, never a complete international number.
-  expect(placeholder, `placeholder "${placeholder}"`).not.toMatch(/^\+?91[\s-]?\d{5}[\s-]?\d{5}$/);
-  expect(placeholder.replace(/\D/g, "").length, `placeholder "${placeholder}" has at most 10 digits`).toBeLessThanOrEqual(10);
+  // PM-SEEKER-07: every mobile field says what to type, with no example number at all (it was "98765 43210").
+  expect(placeholder).toBe("10-digit mobile number");
+  expect(placeholder.replace(/\D/g, "").length, `placeholder "${placeholder}" holds no phone digits`).toBeLessThanOrEqual(2);
 }));
 
 test(...check("journey.contact.save-signed-out", "UAT-013 \"Sign in to save\" goes to /login?next= the listing and comes back after sign-in", async ({ page, mock }) => {

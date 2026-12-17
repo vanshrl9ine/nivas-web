@@ -3,7 +3,8 @@ name: E2E
 # QA2-E: the website against the e2e mock API (e2e/mock-api), built the way the SEO checks expect:
 # canonical host https://nivas.example (DEC-03), NIVAS_ENV=production (indexable pages, production
 # robots.txt) and NEXT_PUBLIC_PAID_PLANS unset (no checkout ships, UAT-178). Runs the mock's self-tests,
-# the no-checkout scan, every SEO check, and the journey and placement suites on desktop and 390 px.
+# the no-checkout scan, the production start-up refusal without legal details (DEC-112 a), every SEO
+# check, and the journey and placement suites on desktop and 390 px.
 #
 # A failing check fails the job. Checks that wait on an open item (an unmerged ticket, an open review
 # finding or a filed defect, with its owner and priority; DEC-75) are pending (e2e/pending.json) and report
@@ -55,6 +56,14 @@ jobs:
       NIVAS_ENV: production
       NIVAS_INTERNAL_API_BASE_URL: http://localhost:9110
       NIVAS_INTERNAL_API_KEY: e2e-edge-key
+      # DEC-112 a: with NIVAS_ENV=production `next start` exits 1 unless all six are set. Test values for this
+      # job only (fe2-to-qa2 DEC-112 #1), not a real company or officer; the e2e run reads the same ones.
+      NIVAS_LEGAL_NAME: Nivas Test Homes Private Limited
+      NIVAS_LEGAL_REGISTERED_OFFICE: 1 Test Road, Bengaluru 560001
+      NIVAS_LEGAL_GRIEVANCE_OFFICER: Test Officer
+      NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: Grievance Officer
+      NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: +91 80 0000 0000
+      NIVAS_MAIL_DOMAIN: nivas.example
       # DEC-111 warm-up key of the site under test (runtime) and the same value for the e2e run. A test value
       # for this job only, not a secret; a deploy sets its own from `openssl rand -hex 32`.
       NIVAS_REVALIDATE_KEY: e2e-revalidate-key-test-only-not-a-secret
@@ -99,6 +108,10 @@ jobs:
 
       - name: No checkout without paid plans
         run: npm run e2e:no-checkout
+
+      - name: Production start refuses missing legal details (DEC-112 a)
+        if: ${{ !cancelled() }}
+        run: npm run e2e:legal-start
 
       - name: SEO checks (raw HTML, JavaScript off)
         if: ${{ !cancelled() }}

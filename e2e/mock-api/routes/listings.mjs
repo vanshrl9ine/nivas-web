@@ -185,7 +185,9 @@ export function register(router) {
     const { user, error } = requireUser(ctx);
     if (error) return { error };
     const listing = ctx.state.listingByIdOrRef(ctx.params.id);
-    if (!listing || (listing.ownerKey !== user.key && user.role !== "ADMIN")) return { error: problem(404, "listing_not_found", "No such listing") };
+    if (!listing) return { error: problem(404, "listing_not_found", "No such listing") };
+    // PropertyService.requireCanManage: someone else's listing is 403, not 404 (the web says "That isn't your listing").
+    if (listing.ownerKey !== user.key && user.role !== "ADMIN") return { error: problem(403, "forbidden", "You can only manage your own listings") };
     return { user, listing };
   };
 

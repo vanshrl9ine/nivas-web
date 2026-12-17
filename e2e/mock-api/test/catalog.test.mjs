@@ -278,7 +278,7 @@ describe("seller listings (§3.2 create/update, BE1-10)", () => {
     assert.equal(r.status, 200);
     assert.equal((await mock.api("/api/v1/seo/listings/b1r2k0a1")).status, 410);
     assert.ok(mock.state.placements.filter((p) => p.listingRef === "b1r2k0a1").every((p) => p.status === "RELEASED"));
-    assert.equal((await mock.api("/api/v1/properties/b1r2k0a1/status", { method: "PATCH", body: { status: "SOLD" }, as: "owner2" })).status, 404);
+    assert.equal((await mock.api("/api/v1/properties/b1r2k0a1/status", { method: "PATCH", body: { status: "SOLD" }, as: "owner2" })).status, 403, "someone else's listing is 403 forbidden, as PropertyService.requireCanManage answers");
   });
 });
 

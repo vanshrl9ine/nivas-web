@@ -12,13 +12,13 @@ import { YourBoosts } from "@/components/dashboard/delivery/your-boosts";
 import { useListingActions } from "@/components/listing/use-listing-actions";
 import { RequireAuth } from "@/components/require-auth";
 import { StatusBadge } from "@/components/status-badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { propertyApi } from "@/lib/api/endpoints";
 import type { PropertyDetailResponse } from "@/lib/api/types";
 import { formatDate } from "@/lib/format";
+import { editListingErrorCopy } from "@/lib/edit-listing";
 import { canRefresh, canRepost, closeTargets, isClosed } from "@/lib/listing-lifecycle";
 import { useAsync } from "@/lib/use-async";
 
@@ -52,14 +52,21 @@ function EditView({ id }: { id: string }) {
   }
 
   if (error && !property) {
+    const copy = editListingErrorCopy(error);
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8">
-        <Alert variant="destructive">
-          <AlertTitle>
-            {error.status === 403 ? "That isn't your listing" : "Could not load this listing"}
-          </AlertTitle>
-          <AlertDescription>{error.userMessage}</AlertDescription>
-        </Alert>
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+        <h1 className="text-2xl font-semibold">{copy.title}</h1>
+        <p className="text-sm text-muted-foreground">{copy.body}</p>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild variant="outline">
+            <Link href="/dashboard">See your listings</Link>
+          </Button>
+          {error.status !== 404 && error.status !== 403 && (
+            <Button variant="ghost" onClick={reload}>
+              Try again
+            </Button>
+          )}
+        </div>
       </div>
     );
   }

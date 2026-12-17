@@ -18,13 +18,14 @@ import {
   MIN_COMPARE,
   compareHref,
   compareIds,
-  compareRows,
   compareShortName,
 } from "@/lib/compare";
 import { generatedHeadline } from "@/lib/listing-headline";
 import { listingPath } from "@/lib/seo/urls";
 import { useAsync } from "@/lib/use-async";
 import { cn } from "@/lib/utils";
+
+import { shownCompareRows } from "./rows";
 
 export default function ComparePage() {
   // useSearchParams needs a Suspense boundary on a prerendered page.
@@ -153,7 +154,8 @@ function CompareTable({ ids }: { ids: string[] }) {
 }
 
 function Table({ data }: { data: CompareResponse }) {
-  const rows = compareRows(data);
+  // Whitelisted rows with readable values only (PM-SEEKER-01).
+  const rows = shownCompareRows(data);
   const differing = rows.filter((row) => row.differs).length;
   return (
     <div className="mt-8 overflow-x-auto">

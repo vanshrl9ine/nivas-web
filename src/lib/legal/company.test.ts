@@ -26,7 +26,11 @@ import {
   REFUNDS,
   TERMS,
 } from "./documents";
-import { refuseToStartWithoutLegalConfig } from "./startup";
+import {
+  buildEnvProblem,
+  refuseToStartOnBuildEnvMismatch,
+  refuseToStartWithoutLegalConfig,
+} from "./startup";
 
 const FILLED = {
   NIVAS_LEGAL_NAME: "Nivas Homes Private Limited",
@@ -188,6 +192,47 @@ describe("reserved mail domains (RC-WEB-PRIVACY-SEO-1)", () => {
     expect(
       legalConfig({ NIVAS_ENV: "staging", NIVAS_MAIL_DOMAIN: "nivas.example" }).mailDomain,
     ).toBe("nivas.example");
+  });
+});
+
+describe("build and run-time NIVAS_ENV (RC-WEB-PRIVACY-SEO-2)", () => {
+  it("refuses a production build started without NIVAS_ENV=production, naming no value", () => {
+    for (const runtime of [undefined, "", "staging", "local", "prod"]) {
+      const problem = buildEnvProblem("production", { NIVAS_ENV: runtime });
+      expect(problem, String(runtime)).toMatch(/production build .* not production at next start/);
+      // "prod" is inside "production", so only the other values can be checked for.
+      if (runtime && runtime !== "prod") expect(problem).not.toContain(runtime);
+    }
+    const exit = vi.fn() as unknown as (code: number) => never;
+    const log = vi.fn();
+    refuseToStartOnBuildEnvMismatch("production", { NIVAS_ENV: "staging" }, exit, log);
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toMatch(
+      /^\[startup\] Refusing to start: this is a production build/,
+    );
+  });
+
+  it("starts when both agree, and for any non-production build", () => {
+    expect(buildEnvProblem("production", { NIVAS_ENV: " Production " })).toBeNull();
+    expect(buildEnvProblem("", { NIVAS_ENV: "production" })).toBeNull();
+    expect(buildEnvProblem(undefined, {})).toBeNull();
+    expect(buildEnvProblem("staging", { NIVAS_ENV: "local" })).toBeNull();
+    const exit = vi.fn() as unknown as (code: number) => never;
+    refuseToStartOnBuildEnvMismatch("production", { NIVAS_ENV: "production" }, exit, vi.fn());
+    refuseToStartOnBuildEnvMismatch("", {}, exit, vi.fn());
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it("is inlined at build and checked before the legal config", () => {
+    const root = join(__dirname, "../../..");
+    const config = readFileSync(join(root, "next.config.ts"), "utf8");
+    expect(config).toContain('NIVAS_BUILD_ENV: process.env.NIVAS_ENV ?? ""');
+    const source = readFileSync(join(__dirname, "../../instrumentation.ts"), "utf8");
+    expect(source.indexOf("refuseToStartOnBuildEnvMismatch();")).toBeGreaterThan(0);
+    expect(source.indexOf("refuseToStartOnBuildEnvMismatch();")).toBeLessThan(
+      source.indexOf("refuseToStartWithoutLegalConfig();"),
+    );
   });
 });
 

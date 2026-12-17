@@ -5,7 +5,10 @@ import { describe, expect, it } from "vitest";
 import { MyEnquiriesList } from "@/components/enquiries/my-enquiries";
 import type { MyEnquiry } from "@/lib/api/types";
 
-import { NO_LONGER_LISTED, displayPhone, enquiryRow, enquiryRows } from "./my-enquiries";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { NO_LONGER_LISTED, dialPhone, displayPhone, enquiryRow, enquiryRows } from "./my-enquiries";
 
 function enquiry(changes: Partial<MyEnquiry> = {}): MyEnquiry {
   return {
@@ -113,5 +116,33 @@ describe("MyEnquiriesList", () => {
     expect(markup).toMatch(/<button[^>]*>[\s\S]*\+91 98450 12345/);
     expect(markup).not.toMatch(/href="[^"]*(tel:|wa\.me|\d{10})/);
     expect(text(markup)).toContain("Phone viewed");
+  });
+});
+
+describe("one phone format in the enquiries CRM (PM-SELLER-07)", () => {
+  it("shows a stored 10-digit number like an E.164 one", () => {
+    for (const stored of [
+      "9876500011",
+      "+919876500011",
+      "919876500011",
+      "09876500011",
+      "98765 00011",
+    ]) {
+      expect(displayPhone(stored), stored).toBe("+91 98765 00011");
+      expect(dialPhone(stored), stored).toBe("+919876500011");
+    }
+    expect(displayPhone("+919812345678")).toBe("+91 98123 45678");
+  });
+
+  it("leaves a number it does not recognise alone", () => {
+    expect(displayPhone("+447700900123")).toBe("+447700900123");
+    expect(dialPhone("+447700900123")).toBe("+447700900123");
+  });
+
+  it("is what the lead card shows and dials", () => {
+    const source = readFileSync(join(__dirname, "../app/dashboard/leads/leads-view.tsx"), "utf8");
+    expect(source).toContain("{displayPhone(lead.phone)}");
+    expect(source).toContain("url={`tel:${dialPhone(lead.phone)}`}");
+    expect(source).not.toMatch(/\{lead\.phone\}/);
   });
 });

@@ -4,6 +4,7 @@
  * shown on screen and never leaves it (no analytics, no URL).
  */
 import type { MyEnquiry } from "@/lib/api/types";
+import { indianMobileE164 } from "@/lib/contact-reveal";
 import { formatPrice } from "@/lib/format";
 import { redactContactDetails } from "@/lib/seo/redact";
 import { listingPath } from "@/lib/seo/urls";
@@ -48,8 +49,18 @@ export function enquiryRows(enquiries: readonly MyEnquiry[]): EnquiryRow[] {
   return [...enquiries].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(enquiryRow);
 }
 
-/** "+91 98450 12345" from "+919845012345"; anything else as it came. */
-export function displayPhone(e164: string): string {
-  const match = /^\+91(\d{5})(\d{5})$/.exec(e164);
-  return match ? `+91 ${match[1]} ${match[2]}` : e164;
+/**
+ * "+91 98450 12345" from "+919845012345", and from an Indian mobile stored
+ * without its country code ("9845012345", "09845012345", "919845012345"), so
+ * every number on a page reads the same way (PM-SELLER-07); anything else as
+ * it came.
+ */
+export function displayPhone(phone: string): string {
+  const match = /^\+91(\d{5})(\d{5})$/.exec(indianMobileE164(phone) ?? phone);
+  return match ? `+91 ${match[1]} ${match[2]}` : phone;
+}
+
+/** The number to dial: an Indian mobile as E.164, anything else as it came. */
+export function dialPhone(phone: string): string {
+  return indianMobileE164(phone) ?? phone;
 }

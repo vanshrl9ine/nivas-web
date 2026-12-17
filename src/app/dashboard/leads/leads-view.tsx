@@ -32,6 +32,7 @@ import { filenameFromContentDisposition, leadExportFilename, saveBlob } from "@/
 import { formatDateTime, formatRelative, humanise } from "@/lib/format";
 import { leadSourceLabel, leadStatusOptions } from "@/lib/lead-status";
 import { whatsappLink } from "@/lib/links";
+import { dialPhone, displayPhone } from "@/lib/my-enquiries";
 import { useAsync } from "@/lib/use-async";
 import { track } from "@/lib/analytics";
 
@@ -280,12 +281,12 @@ function LeadCard({
           )}
           <OpenLinkButton
             action="call"
-            url={`tel:${lead.phone}`}
+            url={`tel:${dialPhone(lead.phone)}`}
             variant="link"
             className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
           >
             <Phone className="size-3.5" />
-            {lead.phone}
+            {displayPhone(lead.phone)}
           </OpenLinkButton>
           {whatsapp && (
             <OpenLinkButton

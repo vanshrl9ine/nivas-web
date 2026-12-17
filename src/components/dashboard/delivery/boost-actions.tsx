@@ -26,7 +26,8 @@ import { placementApi, propertyApi } from "@/lib/api/endpoints";
 import type { PlacementDelivery } from "@/lib/api/types";
 import { track } from "@/lib/analytics";
 import { boostSummary, endErrorMessage, moveErrorMessage, moveTargets } from "@/lib/boosts";
-import { formatDate, formatRupees } from "@/lib/format";
+import { boostEndedMessage } from "@/lib/delivery";
+import { formatDate } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 
 export type BoostAction = "move" | "end";
@@ -158,12 +159,7 @@ function EndForm({
     setSaving(true);
     try {
       const ended = await placementApi.end(placement.placementId);
-      const credit = ended.creditNote;
-      toast.success(
-        credit
-          ? `Boost ended. Credit note ${credit.number} for ${formatRupees(credit.amount)} is on the order.`
-          : "Boost ended.",
-      );
+      toast.success(boostEndedMessage(ended.creditNote));
       onClose();
       onDone();
     } catch (caught) {

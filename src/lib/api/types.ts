@@ -579,10 +579,12 @@ export interface LeadResponse {
   propertyId: string;
   propertyTitle: string;
   name: string;
-  email: string;
+  /** Null for a number view from a phone-only account (BE3-03). */
+  email: string | null;
   phone: string;
   message: string | null;
   status: LeadStatus;
+  /** `ENQUIRY` or `CONTACT_REVEAL` (BE3-03); older leads may carry another label. */
   source: string;
   /** Whether the enquirer's number was verified by a code (F-28). */
   phoneVerified?: boolean;

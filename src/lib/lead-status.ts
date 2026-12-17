@@ -25,3 +25,13 @@ export function canMoveLead(from: LeadStatus, to: LeadStatus): boolean {
 export function leadStatusOptions(current: LeadStatus): LeadStatus[] {
   return LEAD_STATUSES.filter((status) => canMoveLead(current, status));
 }
+
+/**
+ * How the lead came in (BE3-03): an enquiry, or a buyer who viewed the
+ * seller's number. Null for anything else the API may send.
+ */
+export function leadSourceLabel(source: string | null | undefined): string | null {
+  if (source === "CONTACT_REVEAL") return "Viewed your number";
+  if (source === "ENQUIRY") return "Enquiry";
+  return null;
+}

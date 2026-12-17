@@ -154,6 +154,43 @@ describe("grievance officer phone", () => {
   });
 });
 
+describe("reserved mail domains (RC-WEB-PRIVACY-SEO-1)", () => {
+  it("refuses a reserved domain in production even when it is set on purpose", () => {
+    for (const reserved of [
+      "nivas.example",
+      "mail.test",
+      "nivas.invalid",
+      "app.localhost",
+      "nivas.local",
+      "example.com",
+      "mail.example.org",
+    ]) {
+      expect(legalConfigProblems({ ...FILLED, NIVAS_MAIL_DOMAIN: reserved }), reserved).toEqual([
+        "NIVAS_MAIL_DOMAIN is a reserved domain that receives no mail",
+      ]);
+      expect(() => assertLegalConfig({ ...PRODUCTION, NIVAS_MAIL_DOMAIN: reserved })).toThrow(
+        LegalConfigError,
+      );
+    }
+    try {
+      assertLegalConfig({ ...PRODUCTION, NIVAS_MAIL_DOMAIN: "nivas.example" });
+    } catch (error) {
+      expect((error as Error).message).toContain("NIVAS_MAIL_DOMAIN");
+      expect((error as Error).message).not.toContain("nivas.example");
+    }
+  });
+
+  it("takes ordinary domains, and keeps nivas.example outside production", () => {
+    for (const domain of ["nivas.in", "mail.nivas.co.in", "examples.com", "testing.in"]) {
+      expect(legalConfigProblems({ ...FILLED, NIVAS_MAIL_DOMAIN: domain }), domain).toEqual([]);
+    }
+    expect(legalConfig({ NIVAS_MAIL_DOMAIN: "nivas.example" }).mailDomain).toBe("nivas.example");
+    expect(
+      legalConfig({ NIVAS_ENV: "staging", NIVAS_MAIL_DOMAIN: "nivas.example" }).mailDomain,
+    ).toBe("nivas.example");
+  });
+});
+
 describe("start-up check (src/instrumentation.ts)", () => {
   it("exits with code 1 and one log line in production without the values", () => {
     const exit = vi.fn() as unknown as (code: number) => never;

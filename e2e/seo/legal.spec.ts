@@ -14,6 +14,7 @@ const LEGAL_PAGES = ["/grievance", "/contact", "/terms", "/privacy", "/refunds"]
 const MAILBOX_ON: Record<string, string[]> = {
   "/grievance": ["grievance"],
   "/contact": ["support", "privacy", "grievance"],
+  "/terms": ["support"],
   "/privacy": ["privacy"],
   "/refunds": ["support"],
 };

@@ -65,7 +65,8 @@ export function register(router, { tokens }) {
   }, { group: "auth" });
 
   router.add("POST", "/api/v1/auth/logout", () => empty(204), { group: "auth" });
-  // Revokes every session of the user, this one included (UAT-225): their earlier tokens answer 401.
+  // Revokes every refresh token of the user, this session's included (UAT-225), as RefreshTokenStore.revokeAll
+  // does: each browser is signed out at its next refresh. Access tokens already issued work until they expire.
   router.add("POST", "/api/v1/auth/logout-all", (ctx) => {
     const { user, error } = requireUser(ctx);
     if (error) return error;

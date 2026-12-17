@@ -85,6 +85,24 @@ export function mailDomainProblem(domain: string): string | null {
   return null;
 }
 
+// Names reserved for documentation and testing (RFC 2606, RFC 6761): no mail
+// to them is ever delivered.
+const RESERVED_TLDS = ["example", "test", "invalid", "localhost", "local"];
+const RESERVED_DOMAINS = ["example.com", "example.net", "example.org"];
+
+/**
+ * True for a reserved mail domain such as the draft fallback `nivas.example`.
+ * Production refuses one even when it is set on purpose
+ * (RC-WEB-PRIVACY-SEO-1): published mailboxes must receive mail.
+ */
+export function isReservedDomain(domain: string): boolean {
+  const tld = domain.slice(domain.lastIndexOf(".") + 1);
+  return (
+    RESERVED_TLDS.includes(tld) ||
+    RESERVED_DOMAINS.some((reserved) => domain === reserved || domain.endsWith(`.${reserved}`))
+  );
+}
+
 /**
  * Why the Grievance Officer's phone is unusable, or null: digits with an
  * optional leading +, spaces or hyphens, 8 to 15 digits in all.
@@ -120,6 +138,9 @@ export function legalConfigProblems(env: Env = process.env): string[] {
     else {
       const problem = formatProblem(field, value);
       if (problem) problems.push(`${name} ${problem}`);
+      else if (field === "mailDomain" && isReservedDomain(value)) {
+        problems.push(`${name} is a reserved domain that receives no mail`);
+      }
     }
   }
   return problems;

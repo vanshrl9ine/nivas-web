@@ -79,6 +79,7 @@ export function LocationFields({
   onChange,
   onCoordinates,
   onFieldError,
+  disabled = false,
 }: {
   value: LocationValue;
   cities: readonly CityOption[];
@@ -87,6 +88,11 @@ export function LocationFields({
   /** Called with what set the coordinates, whenever they change. */
   onCoordinates: (source: CoordinateSource) => void;
   onFieldError: (field: string, message: string | null) => void;
+  /**
+   * A closed listing (PM-SELLER-11, RC-WEB-CORRECTNESS-2): a disabled fieldset
+   * doesn't stop a Radix Select opening, so the city Select is told directly.
+   */
+  disabled?: boolean;
 }) {
   const city = findCity(cities, value.city);
   const [localities, setLocalities] = useState<LocalityResponse[]>([]);
@@ -155,7 +161,7 @@ export function LocationFields({
     <div className="grid gap-4 sm:grid-cols-2">
       <div className="space-y-2">
         <Label htmlFor="city">City</Label>
-        <Select value={value.city} onValueChange={selectCity}>
+        <Select disabled={disabled} value={value.city} onValueChange={selectCity}>
           <SelectTrigger id="city" className="w-full" data-field="city">
             <SelectValue />
           </SelectTrigger>

@@ -8,10 +8,17 @@
  * name]" or a mailbox at the wrong domain. The error names the variables,
  * never their values. `next build` is not checked: those pages read the values
  * per request, so a build needs none of them.
+ *
+ * First, a production build (NIVAS_ENV=production at `next build`, inlined as
+ * NIVAS_BUILD_ENV) refuses to start unless NIVAS_ENV=production at `next start`
+ * too: its pages are indexable, so the legal guard must be on
+ * (RC-WEB-PRIVACY-SEO-2, OPS-10).
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   if (process.env.NEXT_PHASE === "phase-production-build") return;
-  const { refuseToStartWithoutLegalConfig } = await import("@/lib/legal/startup");
+  const { refuseToStartOnBuildEnvMismatch, refuseToStartWithoutLegalConfig } =
+    await import("@/lib/legal/startup");
+  refuseToStartOnBuildEnvMismatch();
   refuseToStartWithoutLegalConfig();
 }

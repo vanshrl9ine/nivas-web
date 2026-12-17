@@ -455,6 +455,7 @@ export function ListingForm({
           <div className="space-y-2">
             <Label htmlFor="listing-type">Listing type</Label>
             <Select
+              disabled={readOnly}
               value={form.listingType}
               onValueChange={(value) => set("listingType", value as ListingType)}
             >
@@ -471,6 +472,7 @@ export function ListingForm({
           <div className="space-y-2">
             <Label htmlFor="property-type">Property type</Label>
             <Select
+              disabled={readOnly}
               value={form.propertyType}
               onValueChange={(value) => set("propertyType", value as PropertyType)}
             >
@@ -605,6 +607,7 @@ export function ListingForm({
             <div className="space-y-2">
               <Label htmlFor="furnishing">Furnishing</Label>
               <Select
+                disabled={readOnly}
                 value={form.furnishing ?? "UNFURNISHED"}
                 onValueChange={(value) => set("furnishing", value as Furnishing)}
               >
@@ -653,6 +656,7 @@ export function ListingForm({
           <div className="space-y-2">
             <Label htmlFor="possession">Possession</Label>
             <Select
+              disabled={readOnly}
               value={form.possessionStatus ?? "READY_TO_MOVE"}
               onValueChange={(value) => set("possessionStatus", value as PossessionStatus)}
             >
@@ -708,6 +712,7 @@ export function ListingForm({
             <div className="space-y-2">
               <Label htmlFor="tenant-preference">Will rent to</Label>
               <Select
+                disabled={readOnly}
                 value={form.tenantPreference ?? NOT_STATED}
                 onValueChange={(value) =>
                   set("tenantPreference", value === NOT_STATED ? null : (value as TenantPreference))
@@ -731,6 +736,7 @@ export function ListingForm({
           <div className="space-y-2">
             <Label htmlFor="facing">Facing</Label>
             <Select
+              disabled={readOnly}
               value={form.facing ?? NOT_STATED}
               onValueChange={(value) =>
                 set("facing", value === NOT_STATED ? null : (value as Facing))
@@ -759,6 +765,7 @@ export function ListingForm({
         </CardHeader>
         <CardContent>
           <LocationFields
+            disabled={readOnly}
             value={form}
             cities={cities}
             errors={errors}

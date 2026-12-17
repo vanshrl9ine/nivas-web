@@ -250,6 +250,27 @@ src/
     └── use-async.ts                  fetch state
 ```
 
+## Deploy warm-up (DEC-111)
+
+`next build` prerenders `/` as a shell without API reads (DEC-46 i). Right
+after `next start` on a new deploy, mark `/` and every city home stale so the
+next visitor and crawler get real content instead of the shell:
+
+```bash
+curl -fsS -X POST "$SITE/api/internal/revalidate" \
+  -H "X-Nivas-Revalidate-Key: $NIVAS_REVALIDATE_KEY"
+# {"revalidated":["/","/city/bengaluru",...]}
+```
+
+- `NIVAS_REVALIDATE_KEY` (runtime, server only, at least 32 characters, e.g.
+  `openssl rand -hex 32`). Unset or shorter: the route answers 404 to everyone.
+  A wrong or missing key, and any other method, also get 404, so the route
+  can't be probed. Keep it out of `NEXT_PUBLIC_*`.
+- The answer is `Cache-Control: no-store` and `X-Robots-Tag: noindex`; `/api/`
+  is disallowed in robots.txt and in no sitemap.
+- The pages render on their next request, so request `/` once afterwards and
+  check it no longer serves the shell (the deploy verify does this).
+
 ## Checks
 
 ```bash

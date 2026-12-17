@@ -14,6 +14,13 @@ import type { ItemListName } from "@/lib/analytics";
  * unlabelled paid card can appear. "About promoted listings" sits once, next
  * to the heading of the first promoted section shown (PL-4).
  */
+/**
+ * One responsive grid for every promoted section, the takeover included
+ * (PM-SEEKER-08): a single column stretched one card across the whole desktop
+ * width and pushed the organic rails below the fold.
+ */
+export const PROMOTED_GRID = "grid gap-4 sm:grid-cols-2 lg:grid-cols-3";
+
 export function HomeSections({ sections, listName }: { sections: SeoHomeSection[]; listName: ItemListName }) {
   const promoted = numberPromoted(sections);
   const firstPromoted = firstShownPromoted(sections, promoted);
@@ -35,7 +42,7 @@ export function HomeSections({ sections, listName }: { sections: SeoHomeSection[
                 </h2>
                 {sectionIndex === firstPromoted && <AboutPromotedListings />}
               </div>
-              <div className={takeover ? "grid gap-4" : "grid gap-4 sm:grid-cols-2 lg:grid-cols-3"}>
+              <div className={PROMOTED_GRID}>
                 {items.map(({ item, position }) => (
                   <PromotedSlot
                     key={item.placementId}

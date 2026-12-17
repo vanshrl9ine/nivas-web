@@ -44,7 +44,8 @@ export const LEGAL = {
   grievanceOfficer: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER || "Test Officer",
   grievanceDesignation: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION || "Grievance Officer",
   grievancePhone: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE || "+91 80 0000 0000",
-  mailDomain: (process.env.NIVAS_MAIL_DOMAIN || "nivas.example").toLowerCase(),
+  // nivas.in, not nivas.example: production refuses reserved domains (RC-WEB-PRIVACY-SEO-1).
+  mailDomain: (process.env.NIVAS_MAIL_DOMAIN || "nivas.in").toLowerCase(),
 } as const;
 
 /** The API under `/api/v1`. */

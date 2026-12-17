@@ -12,7 +12,7 @@ NEXT_PUBLIC_SITE_URL=https://nivas.example NIVAS_ENV=production \
 NIVAS_ENV=production NIVAS_INTERNAL_API_BASE_URL=http://localhost:9110 \
   NIVAS_LEGAL_NAME="Nivas Test Homes Private Limited" NIVAS_LEGAL_REGISTERED_OFFICE="1 Test Road, Bengaluru 560001" \
   NIVAS_LEGAL_GRIEVANCE_OFFICER="Test Officer" NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION="Grievance Officer" \
-  NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE="+91 80 0000 0000" NIVAS_MAIL_DOMAIN=nivas.example \
+  NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE="+91 80 0000 0000" NIVAS_MAIL_DOMAIN=nivas.in \
   npx next start -p 3110    # production exits 1 without the six legal values (DEC-112 a); these are test values
 
 npm run e2e                 # every project
@@ -39,7 +39,7 @@ another run on the same mock. `npm run e2e` runs everything at once, which suits
 | `E2E_NIVAS_ENV` | `production` | the `NIVAS_ENV` the website runs with. `production`: indexable pages and the production robots.txt are expected. Anything else: `Disallow: /` and `X-Robots-Tag: noindex` everywhere |
 | `E2E_STRICT` | unset | `1` (release candidate): pending checks fail like any other |
 | `E2E_PAID_PLANS` | unset | `true` when the build has `NEXT_PUBLIC_PAID_PLANS` on |
-| `NIVAS_LEGAL_*`, `NIVAS_MAIL_DOMAIN` | the e2e test values above | the legal details the website runs with (DEC-112 a): `seo.legal.*` expects them on /grievance and the mailboxes at the mail domain, and the PII scan allows the Grievance Officer's phone on /grievance only |
+| `NIVAS_LEGAL_*`, `NIVAS_MAIL_DOMAIN` | the e2e test values above | the legal details the website runs with (DEC-112 a): `seo.legal.*` expects them on /grievance and the mailboxes at the mail domain, and the PII scan allows the Grievance Officer's phone on /grievance only. The mail domain is `nivas.in`: production refuses reserved domains such as `nivas.example` |
 | `E2E_REVALIDATE_KEY` | unset | the website's runtime `NIVAS_REVALIDATE_KEY` (DEC-111). Set: the global setup calls `POST /api/internal/revalidate` so `/` leaves the build shell within seconds, and `seo.revalidate.closed` also checks the right key (200 by POST, 404 by every other method). Unset: the long home wait below, and only the 404s are checked |
 | `E2E_HOME_WARMUP_SECONDS` | `330` | how long the global setup waits for `/` to leave the build shell (DEC-46 i) when the warm-up is not used or not taken; `0` skips the wait |
 | `E2E_WORKERS` | `2` | parallel workers (the shared stack rate-limits per IP) |

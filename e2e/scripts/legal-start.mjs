@@ -4,8 +4,10 @@
 //   npm run e2e:legal-start        needs a finished `next build` in .next (the gate's build)
 //
 // Starts this build's `next start` on free local ports with NIVAS_ENV=production, once without each of the
-// six variables, once with one still a bracketed placeholder and once with a malformed mail domain: each
-// must exit 1 with a log line that names the variable and none of the values. Then once with all six,
+// six variables, once with one still a bracketed placeholder, once with a malformed and once with a reserved
+// mail domain (nivas.example, RC-WEB-PRIVACY-SEO-1), and this production build once without NIVAS_ENV and
+// once with NIVAS_ENV=staging (RC-WEB-PRIVACY-SEO-2): each must exit 1 with a log line that names the
+// variable and none of the values. Then once with all six (mail domain nivas.in),
 // which must come up and answer /grievance with 200. The values are the e2e test ones (e2e/env.ts LEGAL),
 // not a real company. Ports come from the OS (port 0), so no team port is touched.
 import { spawn } from "node:child_process";
@@ -25,7 +27,8 @@ const LEGAL = {
   NIVAS_LEGAL_GRIEVANCE_OFFICER: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER || "Test Officer",
   NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION || "Grievance Officer",
   NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE || "+91 80 0000 0000",
-  NIVAS_MAIL_DOMAIN: process.env.NIVAS_MAIL_DOMAIN || "nivas.example",
+  // Production refuses reserved domains such as nivas.example (RC-WEB-PRIVACY-SEO-1), so the DEC-03 brand domain.
+  NIVAS_MAIL_DOMAIN: process.env.NIVAS_MAIL_DOMAIN || "nivas.in",
 };
 
 if (!fs.existsSync(path.join(ROOT, ".next", "BUILD_ID"))) {
@@ -46,9 +49,10 @@ function freePort() {
 }
 
 /** Runs `next start` with `legal` and reports how it ended: {exit, log} or {ready, status}. */
-async function start(legal, { expectReady }) {
+async function start(legal, { expectReady, nivasEnv = "production" }) {
   const port = await freePort();
-  const env = { ...process.env, NIVAS_ENV: "production", NEXT_TELEMETRY_DISABLED: "1" };
+  const env = { ...process.env, NIVAS_ENV: nivasEnv, NEXT_TELEMETRY_DISABLED: "1" };
+  if (nivasEnv === null) delete env.NIVAS_ENV;
   for (const name of Object.keys(LEGAL)) delete env[name];
   Object.assign(env, legal);
   const child = spawn(process.execPath, [NEXT_BIN, "start", "-p", String(port), "-H", "127.0.0.1"], {
@@ -91,8 +95,8 @@ async function start(legal, { expectReady }) {
 
 const problems = [];
 const values = Object.values(LEGAL);
-// The mail domain is also in the site URL the build prints, so it is not a leak by itself.
-const leaks = (log) => values.filter((v) => v !== "nivas.example" && log.includes(v));
+// The mail domain is the brand's public domain, not a secret: only the other values count as a leak.
+const leaks = (log) => values.filter((v) => v !== LEGAL.NIVAS_MAIL_DOMAIN && log.includes(v));
 
 const cases = [
   ...Object.keys(LEGAL).map((name) => {
@@ -101,11 +105,16 @@ const cases = [
     return { label: `without ${name}`, name, legal };
   }),
   { label: "with NIVAS_LEGAL_NAME still a placeholder", name: "NIVAS_LEGAL_NAME", legal: { ...LEGAL, NIVAS_LEGAL_NAME: "[Registered company name]" } },
-  { label: "with NIVAS_MAIL_DOMAIN as a URL", name: "NIVAS_MAIL_DOMAIN", legal: { ...LEGAL, NIVAS_MAIL_DOMAIN: "https://www.nivas.example" } },
+  { label: "with NIVAS_MAIL_DOMAIN as a URL", name: "NIVAS_MAIL_DOMAIN", legal: { ...LEGAL, NIVAS_MAIL_DOMAIN: "https://www.nivas.in" } },
+  // RC-WEB-PRIVACY-SEO-1: a reserved domain receives no mail, so production refuses it.
+  { label: "with NIVAS_MAIL_DOMAIN=nivas.example (reserved)", name: "NIVAS_MAIL_DOMAIN", legal: { ...LEGAL, NIVAS_MAIL_DOMAIN: "nivas.example" } },
+  // RC-WEB-PRIVACY-SEO-2: this build was made with NIVAS_ENV=production, so a start without it is refused too.
+  { label: "a production build started without NIVAS_ENV", name: "NIVAS_ENV", legal: { ...LEGAL }, nivasEnv: null },
+  { label: "a production build started with NIVAS_ENV=staging", name: "NIVAS_ENV", legal: { ...LEGAL }, nivasEnv: "staging" },
 ];
 
 for (const c of cases) {
-  const { ended, log } = await start(c.legal, { expectReady: false });
+  const { ended, log } = await start(c.legal, { expectReady: false, ...("nivasEnv" in c ? { nivasEnv: c.nivasEnv } : {}) });
   const line = log.split("\n").find((l) => /refusing to start/i.test(l)) ?? "";
   if (!ended) problems.push(`${c.label}: still running after ${EXIT_WITHIN_MS / 1000} s (want exit 1)`);
   else if (ended.code !== 1) problems.push(`${c.label}: exit ${ended.code ?? ended.signal} (want 1)`);
@@ -125,4 +134,4 @@ if (problems.length) {
   console.error(`legal-start: FAIL\n  ${problems.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`legal-start: PASS — ${cases.length} incomplete configs exit 1 naming the variable, none prints a value; the full config serves /grievance`);
+console.log(`legal-start: PASS — ${cases.length} refused configs exit 1 naming the variable, none prints a value; the full config serves /grievance`);

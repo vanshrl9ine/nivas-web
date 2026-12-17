@@ -37,7 +37,7 @@ test(...check("journey.owner.plan-full", "PM-SELLER-05, DEC-112 c a full free pl
   expect(problems).toEqual([]);
 }));
 
-test(...check("journey.owner.closed-read-only", "PM-SELLER-11 a closed listing's page has h1 \"Closed listing\", [data-read-only], every form control disabled and no save or publish button", async ({ page, api }) => {
+test(...check("journey.owner.closed-read-only", "PM-SELLER-11 a closed listing's page has h1 \"Closed listing\", [data-read-only], every form control and Select disabled (a click opens no listbox) and no save or publish button", async ({ page, api }) => {
   const owner = await createRunAccount(api, "OWNER", "closed-read-only");
   const listing = await createRunListing(api, owner.token, "closed read only");
   await api.json("PATCH", `/properties/${listing.id}/status`, { bearer: owner.token, data: { status: "RENTED", reason: "RENTED" } });
@@ -53,6 +53,12 @@ test(...check("journey.owner.closed-read-only", "PM-SELLER-11 a closed listing's
       .map((el) => el.getAttribute("name") || el.getAttribute("id") || el.getAttribute("aria-label") || el.tagName.toLowerCase()),
   );
   expect(enabled, "enabled controls on a closed listing's form").toEqual([]);
+  // RC-WEB-CORRECTNESS-2 (fe2 b49a9db): the Selects are disabled too, so a click opens no list.
+  const listingType = form.locator("#listing-type");
+  await expect(listingType).toBeDisabled();
+  await listingType.click({ force: true });
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("listbox"), "a closed listing's Select opens no listbox").toHaveCount(0);
   await expect(form.getByRole("button", { name: /save|publish/i })).toHaveCount(0);
 }));
 

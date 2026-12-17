@@ -66,6 +66,31 @@ test(...check("seo.privacy.redaction-bypasses", "W2-GATE-3 phone numbers and ema
     `${listing.path}: an obfuscated number or email survived redaction`).toEqual([]);
 }));
 
+test(...check("seo.privacy.redaction-dec115", "DEC-115 b, c: a 3-3-4 mobile with spaced hyphens in the description and a {at}/{dot} email in a public address line stay out of the HTML, RSC payload and JSON-LD; a list of unit sizes stays visible", async ({ api, mock, request }) => {
+  const owner = await createRunAccount(api, "OWNER", "hostile-dec115");
+  const listing = await createRunListing(api, owner.token, "hostile dec115");
+  const phone = markerDigits();
+  const mailbox = markerMailbox();
+  const sizes = "Unit sizes 750 / 950 / 1250 sq ft";
+  await mock.patchListing(listing.ref, {
+    description: `A bright two-bedroom home. Call ${phone.slice(0, 3)} - ${phone.slice(3, 6)} - ${phone.slice(6)}. ${sizes}.`,
+    addressVisibility: "PUBLIC",
+    addressLine: `Plot 4, Kondapur, write to ${mailbox}{at}gmail{dot}com`,
+  });
+  const html = await listingHtml(request, listing.path);
+  expect(html, "the patched description is what the page renders").toContain("A bright two-bedroom home");
+  expect(html, "the public address line is rendered").toContain("Plot 4, Kondapur");
+  // The whole response: visible HTML, the RSC payload and every JSON-LD block are in it.
+  expect(leaksIn(html, [{ label: "description 3-3-4 with \" - \"", marker: phone }, { label: "address {at}{dot} email", marker: mailbox }]),
+    `${listing.path}: a DEC-115 spelling survived redaction`).toEqual([]);
+  const jsonLd = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+  expect(jsonLd.length, "the listing page has JSON-LD").toBeGreaterThan(0);
+  expect(leaksIn(jsonLd, [{ label: "JSON-LD phone", marker: phone }, { label: "JSON-LD email", marker: mailbox }])).toEqual([]);
+  // Not a mobile: three sizes followed by an area unit (fe1 a1e7b9a) must reach the reader as written.
+  const text = html.replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  expect(text, "the unit sizes stay visible in the page text").toContain(sizes);
+}));
+
 test(...check("seo.privacy.hostile-image-url", "W2-GATE-7 a pasted photo URL whose query holds a phone number is not published in props, og:image or JSON-LD", async ({ api, request }) => {
   const owner = await createRunAccount(api, "OWNER", "hostile-image");
   const phone = markerDigits();

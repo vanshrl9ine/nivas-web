@@ -63,7 +63,8 @@ jobs:
       NIVAS_LEGAL_GRIEVANCE_OFFICER: Test Officer
       NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: Grievance Officer
       NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: +91 80 0000 0000
-      NIVAS_MAIL_DOMAIN: nivas.example
+      # The brand domain: production refuses reserved ones such as nivas.example (RC-WEB-PRIVACY-SEO-1); CI sends no mail.
+      NIVAS_MAIL_DOMAIN: nivas.in
       # DEC-111 warm-up key of the site under test (runtime) and the same value for the e2e run. A test value
       # for this job only, not a secret; a deploy sets its own from `openssl rand -hex 32`.
       NIVAS_REVALIDATE_KEY: e2e-revalidate-key-test-only-not-a-secret

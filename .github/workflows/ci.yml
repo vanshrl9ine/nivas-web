@@ -42,3 +42,7 @@ jobs:
         run: npm run build
         env:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
+          # Canonical origin (DEC-03); next build fails without it.
+          NEXT_PUBLIC_SITE_URL: https://nivas.example
+          # Hosts next/image may optimise: the demo photos and the local gateway's media.
+          NIVAS_IMAGE_HOSTS: images.unsplash.com,http://localhost:8080

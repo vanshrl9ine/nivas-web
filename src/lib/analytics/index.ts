@@ -16,15 +16,19 @@
 
 import type { SearchCriteria, UserResponse } from "@/lib/api/types";
 
-import type {
-  AnalyticsEvents,
-  EventName,
-  ListingParams,
-  PlanItem,
-  PromotionParams,
-  SignInMethod,
+import {
+  EVENT_NAMES,
+  type AnalyticsEvents,
+  type EventName,
+  type ListingParams,
+  type PlanItem,
+  type PromotionParams,
+  type SignInMethod,
 } from "./events";
 import { isValidName, MAX_EVENT_NAME_LENGTH, sanitizeParams } from "./limits";
+import { pageContext, safePagePath, safeReferrer, type PageContext } from "./page";
+
+export { ALLOWED_QUERY_KEYS, pageContext, safePagePath, type PageContext } from "./page";
 
 type Gtag = (...args: unknown[]) => void;
 
@@ -38,6 +42,19 @@ declare global {
 export const GA_MEASUREMENT_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "";
 export const ANALYTICS_DEBUG = process.env.NEXT_PUBLIC_ANALYTICS_DEBUG === "true";
 
+/** Where the cookie banner keeps the visitor's answer: "granted" or "denied". */
+export const ANALYTICS_CONSENT_KEY = "nivas.analytics.consent";
+
+/** True only once the visitor has allowed analytics cookies on this browser. */
+export function analyticsConsentGranted(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ANALYTICS_CONSENT_KEY) === "granted";
+  } catch {
+    return false;
+  }
+}
+
 function gtag(): Gtag | null {
   if (typeof window === "undefined") return null;
   return window.gtag ?? null;
@@ -49,10 +66,30 @@ function debug(label: string, payload?: unknown) {
   }
 }
 
+const KNOWN_EVENTS: ReadonlySet<string> = new Set(EVENT_NAMES);
+
+/** True for a name in the catalogue that GA will accept. */
+export function isKnownEvent(name: string): name is EventName {
+  return KNOWN_EVENTS.has(name) && isValidName(name, MAX_EVENT_NAME_LENGTH);
+}
+
+/**
+ * Pages that send nothing to GA at all: the admin console (F-25) is staff
+ * work on other people's listings, not product use.
+ */
+export function untrackedPath(pathname: string): boolean {
+  return /^\/admin(\/|$|\?)/.test(pathname);
+}
+
+function onUntrackedPage(): boolean {
+  return typeof window !== "undefined" && untrackedPath(window.location?.pathname ?? "");
+}
+
 export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]): void {
-  if (!isValidName(name, MAX_EVENT_NAME_LENGTH)) {
-    // Only reachable if events.ts gains a bad name; the catalogue test catches it.
-    debug(`refused event with invalid name "${name}"`);
+  if (onUntrackedPage()) return;
+  if (!isKnownEvent(name)) {
+    // The compiler stops unknown names; this stops a cast or a bad catalogue entry.
+    debug(`refused event "${name}": not in the catalogue`);
     return;
   }
   const { params: clean, dropped } = sanitizeParams(params as Record<string, unknown>);
@@ -65,16 +102,49 @@ export function track<N extends EventName>(name: N, params: AnalyticsEvents[N]):
  * One page_view per route. GA's automatic page_view is off (send_page_view:
  * false in the config call), because in a client-routed app it only sees the
  * first load; this is called on every navigation instead.
+ *
+ * GA only ever sees the safe form of the URL (review B-1): the path plus the
+ * allow-listed query keys (`safePagePath`), never a token, search text or
+ * `next=`. The same values are `set` on the GA config, so every later event on
+ * the page (enhanced measurement included) reports them instead of the real
+ * document location and referrer. Everything then passes the PII guard; a
+ * value the guard refuses is replaced, not left out, because GA would fill a
+ * missing one from the document itself.
+ *
+ * `context` defaults to what the path says (`pageContext`): `page_type` and,
+ * on landings, `landing_template`.
  */
-export function pageView(pathWithQuery: string): void {
+export function pageView(pathWithQuery: string, context?: Partial<PageContext>): void {
   if (typeof window === "undefined") return;
-  const params = {
-    page_location: window.location.origin + pathWithQuery,
-    page_path: pathWithQuery,
-    page_title: document.title,
+  if (untrackedPath(pathWithQuery)) return;
+  const origin = window.location.origin;
+  const safePath = safePagePath(pathWithQuery);
+  const derived = pageContext(safePath);
+  const raw: AnalyticsEvents["page_view"] = {
+    page_location: origin + safePath,
+    page_path: safePath,
+    page_title: typeof document === "undefined" ? "" : document.title,
+    page_type: context?.page_type ?? derived.page_type,
+    landing_template: context?.landing_template ?? derived.landing_template,
   };
+  const { params, dropped } = sanitizeParams(raw as unknown as Record<string, unknown>);
+  if (dropped.length) debug("page_view: dropped params", dropped);
+  // Never let GA fall back to the real location, path or title.
+  const fallbackPath = safePath.split("?")[0].split("/").slice(0, 2).join("/") || "/";
+  if (params.page_location === undefined) params.page_location = origin + fallbackPath;
+  if (params.page_path === undefined) params.page_path = fallbackPath;
+  if (params.page_title === undefined) params.page_title = "Nivas";
+
+  const referrer =
+    typeof document === "undefined" ? "" : safeReferrer(document.referrer ?? "", origin);
+  const send = gtag();
+  send?.("set", {
+    page_location: params.page_location,
+    page_title: params.page_title,
+    page_referrer: referrer,
+  });
   debug("page_view", params);
-  gtag()?.("event", "page_view", ANALYTICS_DEBUG ? { ...params, debug_mode: true } : params);
+  send?.("event", "page_view", ANALYTICS_DEBUG ? { ...params, debug_mode: true } : params);
 }
 
 /**
@@ -141,7 +211,6 @@ export function listingParams(listing: ListingLike): ListingParams {
     locality: listing.localityName ?? listing.locality?.name ?? undefined,
     bedrooms: listing.bedrooms ?? undefined,
     price: listing.price ?? undefined,
-    is_verified: listing.verified ?? undefined,
   };
 }
 
@@ -171,7 +240,7 @@ export function searchParams(
   resultCount: number,
 ): AnalyticsEvents["search"] {
   return {
-    search_term: criteria.q?.trim() || undefined,
+    has_search_term: Boolean(criteria.q?.trim()),
     listing_type: criteria.listingType,
     city: criteria.city,
     bedrooms: criteria.bedrooms?.length ? [...criteria.bedrooms].sort().join(",") : undefined,
@@ -181,6 +250,9 @@ export function searchParams(
     near_me: criteria.lat !== undefined && criteria.lon !== undefined,
     filter_count: filterCount,
     result_count: resultCount,
+    seller_type: criteria.sellerType
+      ? (criteria.sellerType.toLowerCase() as "owner" | "agent")
+      : undefined,
   };
 }
 
@@ -194,7 +266,8 @@ const SLOT_BY_SECTION: Record<string, string> = {
 interface PromotedSectionLike {
   id: string;
   title: string;
-  listings: { id: string; title: string; propertyType?: string | null; price?: number | null }[];
+  /** The seller's title, if present, is never sent (review W1-FE2-1). */
+  listings: { id: string; propertyType?: string | null; price?: number | null }[];
 }
 
 /** GA4 promotion params for a paid home-page section on a city's page. */
@@ -207,7 +280,6 @@ export function promotionParams(section: PromotedSectionLike, city: string): Pro
     location_id: city.toLowerCase(),
     items: section.listings.map((listing, index) => ({
       item_id: listing.id,
-      item_name: listing.title,
       item_category: listing.propertyType?.toLowerCase() ?? undefined,
       location_id: city.toLowerCase(),
       price: listing.price ?? undefined,
@@ -257,4 +329,14 @@ function write(ids: string[]) {
   }
 }
 
-export type { AnalyticsEvents, EventName, ListingParams, PlanItem, PromotionParams } from "./events";
+export type {
+  AnalyticsEvents,
+  CtaLocation,
+  EventName,
+  ItemListName,
+  ListingItem,
+  ListingParams,
+  PageType,
+  PlanItem,
+  PromotionParams,
+} from "./events";

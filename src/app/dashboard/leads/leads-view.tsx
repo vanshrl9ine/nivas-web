@@ -6,12 +6,15 @@ import { useSearchParams } from "next/navigation";
 import { Download, Mail, MessageCircle, MessageSquare, Phone } from "lucide-react";
 import { toast } from "sonner";
 
+import { OpenLinkButton } from "@/components/contact/open-link-button";
+import { FilterTabs } from "@/components/filter-tabs";
 import { FollowUpPopover } from "@/components/leads/follow-up-popover";
 import { LeadNotes } from "@/components/leads/lead-notes";
 import { LeadStatsCard } from "@/components/leads/lead-stats-card";
 import { RequireAuth } from "@/components/require-auth";
 import { LeadStatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -22,18 +25,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toastApiError } from "@/lib/api/toast-error";
 import { leadApi } from "@/lib/api/endpoints";
 import type { LeadResponse, LeadStatus } from "@/lib/api/types";
 import { filenameFromContentDisposition, leadExportFilename, saveBlob } from "@/lib/download";
 import { formatDateTime, formatRelative, humanise } from "@/lib/format";
-import { leadStatusOptions } from "@/lib/lead-status";
+import { leadSourceLabel, leadStatusOptions } from "@/lib/lead-status";
 import { whatsappLink } from "@/lib/links";
+import { dialPhone, displayPhone } from "@/lib/my-enquiries";
 import { useAsync } from "@/lib/use-async";
 import { track } from "@/lib/analytics";
 
 type View = "all" | "due" | "scheduled";
+
+const VIEWS: readonly { value: View; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "due", label: "Follow-ups due" },
+  { value: "scheduled", label: "All follow-ups" },
+];
 
 export function LeadsPage() {
   const propertyId = useSearchParams().get("propertyId");
@@ -60,8 +69,8 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
 
   const changed = () => setVersion((current) => current + 1);
 
-  function switchView(next: string) {
-    setView(next as View);
+  function switchView(next: View) {
+    setView(next);
     setPage(0);
   }
 
@@ -116,15 +125,15 @@ function LeadsView({ propertyId }: { propertyId: string | null }) {
         </Button>
       </div>
 
-      <LeadStatsCard version={version} />
+      <LeadStatsCard version={version} scoped={Boolean(propertyId) && view === "all"} />
 
-      <Tabs value={view} onValueChange={switchView} className="mb-4">
-        <TabsList>
-          <TabsTrigger value="all">All</TabsTrigger>
-          <TabsTrigger value="due">Follow-ups due</TabsTrigger>
-          <TabsTrigger value="scheduled">All follow-ups</TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <FilterTabs
+        label="Show enquiries"
+        options={VIEWS}
+        value={view}
+        onChange={switchView}
+        className="mb-4"
+      />
 
       {error && (
         <Alert variant="destructive" className="mb-4">
@@ -201,6 +210,8 @@ function LeadCard({
   onChanged: () => void;
 }) {
   const [notesOpen, setNotesOpen] = useState(false);
+  const whatsapp = whatsappLink(lead.phone);
+  const sourceLabel = leadSourceLabel(lead.source);
 
   return (
     <Card>
@@ -210,6 +221,11 @@ function LeadCard({
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{lead.name}</span>
               <LeadStatusBadge status={lead.status} />
+              {sourceLabel && (
+                <Badge variant="outline" className="font-normal">
+                  {sourceLabel}
+                </Badge>
+              )}
               <span className="text-xs text-muted-foreground">
                 {formatRelative(lead.createdAt)}
               </span>
@@ -252,30 +268,36 @@ function LeadCard({
         {lead.message && <p className="rounded-md bg-muted/50 p-3 text-sm">{lead.message}</p>}
 
         <div className="flex flex-wrap items-center gap-4 text-sm">
-          <a
-            href={`mailto:${lead.email}`}
-            className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
-          >
-            <Mail className="size-3.5" />
-            {lead.email}
-          </a>
-          <a
-            href={`tel:${lead.phone}`}
-            className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+          {lead.email && (
+            <OpenLinkButton
+              action="email"
+              url={`mailto:${lead.email}`}
+              variant="link"
+              className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
+            >
+              <Mail className="size-3.5" />
+              {lead.email}
+            </OpenLinkButton>
+          )}
+          <OpenLinkButton
+            action="call"
+            url={`tel:${dialPhone(lead.phone)}`}
+            variant="link"
+            className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
           >
             <Phone className="size-3.5" />
-            {lead.phone}
-          </a>
-          {whatsappLink(lead.phone) && (
-            <a
-              href={whatsappLink(lead.phone)!}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-1.5 text-muted-foreground underline-offset-4 hover:underline"
+            {displayPhone(lead.phone)}
+          </OpenLinkButton>
+          {whatsapp && (
+            <OpenLinkButton
+              action="whatsapp"
+              url={whatsapp}
+              variant="link"
+              className="h-auto gap-1.5 p-0 font-normal text-muted-foreground"
             >
               <MessageCircle className="size-3.5" />
               WhatsApp
-            </a>
+            </OpenLinkButton>
           )}
           <span className="text-xs text-muted-foreground">
             {lead.firstRespondedAt

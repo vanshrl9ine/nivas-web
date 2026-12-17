@@ -27,9 +27,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import { activeNavHref } from "@/lib/nav";
 import { cn } from "@/lib/utils";
+import { newListingHref } from "@/lib/post-listing-source";
 
 const NAV_LINKS = [
   { href: "/search", label: "Search", icon: Search },
@@ -154,13 +156,13 @@ export function SiteHeader() {
                   <div className="truncate text-xs text-muted-foreground">
                     {user.email ?? user.phone}
                   </div>
-                  <div className="mt-1 text-xs text-muted-foreground">{user.role}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{roleLabel(user.role)}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {isOwner && (
                   <>
                     <DropdownMenuItem asChild>
-                      <Link href="/dashboard/listings/new">List a property</Link>
+                      <Link href={newListingHref("header")}>List a property</Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
                       <Link href="/dashboard/plans">Plans</Link>
@@ -171,8 +173,19 @@ export function SiteHeader() {
                   </>
                 )}
                 <DropdownMenuItem asChild>
+                  <Link href="/account">Account</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <Link href="/enquiries">My enquiries</Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link href="/notifications">Notifications</Link>
                 </DropdownMenuItem>
+                {user.role === "ADMIN" && (
+                  <DropdownMenuItem asChild>
+                    <Link href="/admin">Moderation</Link>
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => void logout()}>
                   <LogOut className="size-4" />
@@ -187,7 +200,7 @@ export function SiteHeader() {
               <Link href="/login">Sign in</Link>
             </Button>
             <Button asChild size="sm">
-              <Link href="/register?role=OWNER">
+              <Link href="/post-property">
                 <span className="sm:hidden">Post free</span>
                 <span className="hidden sm:inline">Post property — free</span>
               </Link>
@@ -197,4 +210,16 @@ export function SiteHeader() {
       </div>
     </header>
   );
+}
+
+const ROLE_LABELS: Record<Role, string> = {
+  SEEKER: "Home seeker",
+  OWNER: "Owner",
+  AGENT: "Agent",
+  ADMIN: "Nivas admin",
+};
+
+/** The account menu's role line in words, never the raw enum (PM-SELLER-09). */
+export function roleLabel(role: Role | string): string {
+  return ROLE_LABELS[role as Role] ?? "Account";
 }

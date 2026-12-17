@@ -15,6 +15,32 @@ describe("safeInternalHref", () => {
     expect(safeInternalHref("javascript:alert(1)")).toBeNull();
   });
 
+  it("refuses control characters that URL parsing would drop (W1-FE2-3)", () => {
+    for (const value of [
+      "/\t/evil.example",
+      "/\n/evil.example",
+      "/\r//evil.example",
+      "/\t/evil.example/login",
+      "/%09/evil.example".replace("%09", "\t"),
+      "/\u0000/evil.example",
+      "/a\\b",
+    ]) {
+      expect(safeInternalHref(value), JSON.stringify(value)).toBeNull();
+    }
+    // Still encoded (the query parameter was decoded once already): not a path.
+    expect(safeInternalHref("%2F%2Fevil.example")).toBeNull();
+  });
+
+  it("returns the parsed path, which stays on the site", () => {
+    expect(safeInternalHref("/%2F/evil.example")).toBe("/%2F/evil.example");
+    expect(safeInternalHref("/a/../../b")).toBe("/b");
+    expect(safeInternalHref("  /search?city=pune  ")).toBe("/search?city=pune");
+    for (const value of ["/%2F/evil.example", "/a/../../b"]) {
+      const href = safeInternalHref(value)!;
+      expect(new URL(href, "https://nivas.example").origin).toBe("https://nivas.example");
+    }
+  });
+
   it("treats empty as absent", () => {
     expect(safeInternalHref(null)).toBeNull();
     expect(safeInternalHref("")).toBeNull();

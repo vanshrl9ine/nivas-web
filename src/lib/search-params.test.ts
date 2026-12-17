@@ -5,10 +5,13 @@ import {
   canonicalCity,
   countActiveFilters,
   criteriaFromSearchParams,
+  criteriaSummary,
   criteriaToSearchParams,
   describeSearch,
   hasActiveFilters,
+  localityNameFromSlug,
   parseBound,
+  placePhrase,
 } from "@/lib/search-params";
 
 /**
@@ -52,12 +55,12 @@ describe("parsing", () => {
     expect(parse("lat=north").lat).toBeUndefined();
   });
 
-  it("only treats verifiedOnly=true as true", () => {
-    expect(parse("verifiedOnly=true").verifiedOnly).toBe(true);
-    // Anything else means "not filtering", so the key is dropped entirely —
-    // sending verifiedOnly=false would be a filter, not the absence of one.
-    expect(parse("verifiedOnly=false").verifiedOnly).toBeUndefined();
-    expect(parse("verifiedOnly=yes").verifiedOnly).toBeUndefined();
+  it("ignores the retired verifiedOnly filter (DEC-05, DEC-31 d)", () => {
+    // No listing is "verified" any more, so an old link must not filter to nothing.
+    expect(parse("verifiedOnly=true").verifiedOnly).toBeUndefined();
+    expect(serialise(parse("city=Pune&listingType=RENT&verifiedOnly=true"))).toBe(
+      "city=Pune&listingType=RENT",
+    );
   });
 });
 
@@ -117,6 +120,35 @@ describe("serialising", () => {
   });
 });
 
+describe("seller type and map area (F-19, F-37)", () => {
+  it("keeps the owner filter through the URL", () => {
+    expect(parse("sellerType=OWNER").sellerType).toBe("OWNER");
+    expect(parse("sellerType=AGENT").sellerType).toBe("AGENT");
+    expect(parse("sellerType=BUILDER").sellerType).toBeUndefined();
+    expect(serialise({ city: "pune", listingType: "RENT", sellerType: "OWNER" })).toBe(
+      "city=pune&listingType=RENT&sellerType=OWNER",
+    );
+  });
+
+  it("keeps a valid polygon and drops a tampered one", () => {
+    expect(parse("polygon=12.9,77.6;12.95,77.6;12.95,77.65").polygon).toBe(
+      "12.9,77.6;12.95,77.6;12.95,77.65",
+    );
+    expect(parse("polygon=12.9,77.6;12.95,77.6").polygon).toBeUndefined();
+    expect(parse("polygon=12.9,77.6;12.95,x;12.95,77.65").polygon).toBeUndefined();
+    expect(parse("polygon=91,77.6;12.95,77.6;12.95,77.65").polygon).toBeUndefined();
+    expect(parse("polygon=1,2,3;4,5;6,7").polygon).toBeUndefined();
+    const tooMany = Array.from({ length: 21 }, (_, i) => `12.${i},77.${i}`).join(";");
+    expect(parse(`polygon=${tooMany}`).polygon).toBeUndefined();
+    const twenty = Array.from({ length: 20 }, (_, i) => `12.${i + 1}1,77.${i + 1}1`).join(";");
+    expect(parse(`polygon=${encodeURIComponent(twenty)}`).polygon).toBe(twenty);
+  });
+
+  it("counts both as filters", () => {
+    expect(countActiveFilters(parse("sellerType=OWNER"))).toBe(1);
+  });
+});
+
 describe("round trip", () => {
   it("preserves a fully-populated search", () => {
     const original: SearchCriteria = {
@@ -128,10 +160,11 @@ describe("round trip", () => {
       maxPrice: 60000,
       bedrooms: [2, 3],
       amenities: ["PARKING", "LIFT"],
-      verifiedOnly: true,
+      sellerType: "OWNER",
       lat: 12.9352,
       lon: 77.6245,
       radiusKm: 5,
+      polygon: "12.9,77.6;12.95,77.6;12.95,77.65;12.9,77.65",
       sort: "DISTANCE",
       page: 2,
       size: 24,
@@ -165,8 +198,9 @@ describe("active filter counting", () => {
     expect(countActiveFilters(parse("amenities=PARKING&amenities=LIFT&city=Pune"))).toBe(3);
   });
 
-  it("counts a boolean filter once", () => {
-    expect(countActiveFilters(parse("verifiedOnly=true"))).toBe(1);
+  it("does not count the retired verifiedOnly filter", () => {
+    expect(countActiveFilters(parse("verifiedOnly=true"))).toBe(0);
+    expect(countActiveFilters({ verifiedOnly: true })).toBe(0);
   });
 });
 
@@ -230,5 +264,46 @@ describe("describeSearch", () => {
 
   it("falls back to Homes", () => {
     expect(describeSearch({}, price)).toBe("Homes");
+  });
+
+  it("names the locality before the city (PM-SEEKER-06)", () => {
+    const criteria: SearchCriteria = {
+      city: "Bengaluru",
+      localitySlugs: ["bengaluru-koramangala"],
+      listingType: "RENT",
+      propertyTypes: ["APARTMENT", "PENTHOUSE", "STUDIO"],
+      bedrooms: [2],
+    };
+    expect(describeSearch(criteria, price)).toBe("2 BHK to rent in Koramangala, Bengaluru");
+    expect(criteriaSummary(criteria, price)).toBe("to rent · 2 BHK · Koramangala, Bengaluru");
+    // The same search, read back from the URL the landing page's sort link builds.
+    const fromUrl = criteriaFromSearchParams(
+      new URLSearchParams(
+        "city=Bengaluru&localitySlugs=bengaluru-koramangala&listingType=RENT&propertyTypes=APARTMENT&propertyTypes=PENTHOUSE&propertyTypes=STUDIO&bedrooms=2&sort=PRICE_ASC",
+      ),
+    );
+    expect(describeSearch(fromUrl, price)).toBe("2 BHK to rent in Koramangala, Bengaluru");
+  });
+
+  it("names two localities, counts more, and reads a slug without its city", () => {
+    expect(localityNameFromSlug("bengaluru-hsr-layout", "Bengaluru")).toBe("Hsr Layout");
+    expect(localityNameFromSlug("navi-mumbai-vashi", "Navi Mumbai")).toBe("Vashi");
+    expect(localityNameFromSlug("koramangala")).toBe("Koramangala");
+    const two = {
+      city: "Bengaluru",
+      localitySlugs: ["bengaluru-koramangala", "bengaluru-indiranagar"],
+    };
+    expect(placePhrase(two)).toBe("Koramangala or Indiranagar, Bengaluru");
+    expect(
+      placePhrase({ ...two, localitySlugs: [...two.localitySlugs, "bengaluru-hsr-layout"] }),
+    ).toBe("Koramangala and 2 more localities, Bengaluru");
+    expect(
+      placePhrase({ city: "Bengaluru", localitySlugs: ["bengaluru-hsr-layout"] }, (slug) =>
+        slug === "bengaluru-hsr-layout" ? "HSR Layout" : undefined,
+      ),
+    ).toBe("HSR Layout, Bengaluru");
+    expect(placePhrase({ city: "pune" })).toBe("Pune");
+    expect(placePhrase({})).toBeUndefined();
+    expect(criteriaSummary({}, price)).toBe("no filters");
   });
 });

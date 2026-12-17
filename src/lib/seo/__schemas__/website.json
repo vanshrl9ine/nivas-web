@@ -1,0 +1,22 @@
+{
+  "$id": "https://nivas.example/schemas/website.json",
+  "title": "WebSite with SearchAction",
+  "type": "object",
+  "required": ["@type", "@id", "url", "name", "potentialAction"],
+  "properties": {
+    "@type": { "const": "WebSite" },
+    "url": { "type": "string", "pattern": "^https://" },
+    "potentialAction": {
+      "type": "object",
+      "required": ["@type", "target", "query-input"],
+      "properties": {
+        "@type": { "const": "SearchAction" },
+        "target": {
+          "type": "object",
+          "required": ["urlTemplate"],
+          "properties": { "urlTemplate": { "type": "string", "pattern": "\\{search_term_string\\}" } }
+        }
+      }
+    }
+  }
+}

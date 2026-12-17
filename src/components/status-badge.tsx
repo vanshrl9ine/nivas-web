@@ -4,12 +4,12 @@ import { humanise } from "@/lib/format";
 
 /** Colour carries meaning here: green is live, amber is waiting on someone. */
 const PROPERTY_VARIANTS: Record<PropertyStatus, string> = {
-  DRAFT: "bg-muted text-muted-foreground",
+  DRAFT: "bg-muted text-neutral-700 dark:text-neutral-300",
   PENDING_REVIEW: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   ACTIVE: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
   SOLD: "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
   RENTED: "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
-  ARCHIVED: "bg-muted text-muted-foreground line-through",
+  ARCHIVED: "bg-muted text-neutral-700 dark:text-neutral-300 line-through",
   // Not closed — one click brings it back — so it reads as "needs you", not "done".
   EXPIRED: "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
 };
@@ -18,23 +18,29 @@ const LEAD_VARIANTS: Record<LeadStatus, string> = {
   NEW: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
   CONTACTED: "bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200",
   QUALIFIED: "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
-  CLOSED: "bg-muted text-muted-foreground",
+  CLOSED: "bg-muted text-neutral-700 dark:text-neutral-300",
   SPAM: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
 };
 
 const ORDER_VARIANTS: Record<OrderStatus, string> = {
   CREATED: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+  PENDING: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
   PAID: "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200",
   FAILED: "bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200",
+  EXPIRED: "bg-muted text-neutral-700 dark:text-neutral-300",
+  CANCELLED: "bg-muted text-neutral-700 dark:text-neutral-300",
   REFUND_DUE: "bg-orange-100 text-orange-900 dark:bg-orange-950 dark:text-orange-200",
-  REFUNDED: "bg-muted text-muted-foreground",
+  REFUNDED: "bg-muted text-neutral-700 dark:text-neutral-300",
 };
 
-/** CREATED reads as "awaiting payment": that is what it means to a buyer. */
+/** CREATED and PENDING read as "awaiting payment": that is what they mean to a buyer. */
 const ORDER_LABELS: Record<OrderStatus, string> = {
   CREATED: "Awaiting payment",
+  PENDING: "Awaiting payment",
   PAID: "Paid",
   FAILED: "Failed",
+  EXPIRED: "Expired",
+  CANCELLED: "Cancelled",
   REFUND_DUE: "Refund due",
   REFUNDED: "Refunded",
 };

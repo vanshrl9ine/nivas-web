@@ -147,3 +147,43 @@ describe("viewerId", () => {
     expect(viewerId()).not.toBe("not-a-uuid");
   });
 });
+
+describe("apiFetch bodies", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function respond(response: Response) {
+    vi.stubGlobal("window", {
+      localStorage: { getItem: () => null, setItem: () => undefined, removeItem: () => undefined },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => response));
+  }
+
+  it("reads an empty 202 as no body instead of failing", async () => {
+    respond(new Response(null, { status: 202 }));
+    await expect(apiFetch("/api/v1/auth/password/forgot", { method: "POST" })).resolves.toBe(
+      undefined,
+    );
+  });
+
+  it("carries publish warnings and field error codes on the error", async () => {
+    respond(
+      new Response(
+        JSON.stringify({
+          status: 422,
+          code: "publish_warning",
+          warnings: [{ code: "PRICE_OUTLIER", median: 52000 }],
+          errors: [{ field: "city", code: "unknown_city", message: "Unknown city" }],
+        }),
+        { status: 422 },
+      ),
+    );
+    const failure = (await apiFetch("/api/v1/properties", { method: "POST" }).catch(
+      (caught: unknown) => caught,
+    )) as ApiError;
+    expect(failure.code).toBe("publish_warning");
+    expect(failure.warnings).toEqual([{ code: "PRICE_OUTLIER", median: 52000 }]);
+    expect(failure.fieldErrors[0].code).toBe("unknown_city");
+  });
+});

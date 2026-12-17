@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist } from "next/font/google";
 
 import { Analytics } from "@/components/analytics";
+import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/lib/auth-context";
+import { ROOT_METADATA } from "@/lib/seo/metadata";
+import { WebVitals } from "@/lib/vitals/web-vitals";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -12,17 +15,9 @@ const geistSans = Geist({
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-export const metadata: Metadata = {
-  // Each page names itself (WEB-17); the brand follows.
-  title: { default: "Nivas — find your next home", template: "%s — Nivas" },
-  description:
-    "Property search over Elasticsearch, backed by Postgres. Faceted, geo-aware listing search with saved-search alerts.",
-};
+// Site-wide defaults (tech-design §3.1); every public page overrides title,
+// description, canonical and hreflang through pageMetadata().
+export const metadata: Metadata = ROOT_METADATA;
 
 export default function RootLayout({
   children,
@@ -31,20 +26,25 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      lang="en-IN"
+      className={`${geistSans.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:shadow"
+        >
+          Skip to main content
+        </a>
         <AuthProvider>
           <SiteHeader />
-          <main className="flex-1">{children}</main>
-          <footer className="border-t py-6">
-            <div className="mx-auto max-w-7xl px-4 text-sm text-muted-foreground">
-              © Nivas. Homes to rent and buy across India.
-            </div>
-          </footer>
+          <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
+            {children}
+          </main>
+          <SiteFooter />
           <Toaster richColors position="top-center" />
           <Analytics />
+          <WebVitals />
         </AuthProvider>
       </body>
     </html>

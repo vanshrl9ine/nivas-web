@@ -1,11 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Bookmark, MapPin, Navigation, SearchIcon, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 
+import { GetAlertsButton } from "@/components/discovery/get-alerts-button";
+import { NoResultsHelp } from "@/components/discovery/no-results-help";
 import { Pager } from "@/components/pager";
+import { FilterTabs } from "@/components/filter-tabs";
+import { SearchMap } from "@/components/map/search-map";
+import { AboutPromotedListings } from "@/components/promoted/about-promoted";
+import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
 import { SaveSearchDialog } from "@/components/search/save-search-dialog";
 import { SearchFilters } from "@/components/search/search-filters";
@@ -33,8 +39,17 @@ import {
   describeSearch,
   SORT_LABELS,
 } from "@/lib/search-params";
-import { listingParams, searchParams as searchEventParams, track } from "@/lib/analytics";
+import { searchParams as searchEventParams, track } from "@/lib/analytics";
+import { normalisePromoted } from "@/lib/placements/normalise";
+import { layoutSearchPromoted, searchPromotedParams } from "@/lib/placements/search-layout";
 import { useAsync } from "@/lib/use-async";
+import { mapTilesConfigured } from "@/lib/map-tiles";
+import { searchViewMode, withSearchView, type SearchViewMode } from "@/lib/search-view-mode";
+
+const VIEW_OPTIONS = [
+  { value: "list", label: "List" },
+  { value: "map", label: "Map" },
+] as const;
 
 /** Bengaluru, used as the origin for the "near me" demo when geolocation is denied. */
 const FALLBACK_POINT = { lat: 12.9352, lon: 77.6245 };
@@ -51,13 +66,21 @@ export function SearchView() {
     [searchParams],
   );
 
+  // List or map (F-37): kept in the URL beside the criteria, never part of them.
+  const mapsOn = mapTilesConfigured();
+  const view = searchViewMode(new URLSearchParams(searchParams.toString()), mapsOn);
+  // The criteria alone, so switching view is neither a new request nor a new search event.
+  const criteriaKey = useMemo(() => criteriaToSearchParams(criteria).toString(), [criteria]);
+
   const applyCriteria = useCallback(
     (next: SearchCriteria) => {
-      const params = criteriaToSearchParams(next);
-      router.push(`/search?${params.toString()}`, { scroll: false });
+      router.push(withSearchView(criteriaToSearchParams(next), view), { scroll: false });
     },
-    [router],
+    [router, view],
   );
+
+  const showAs = (next: SearchViewMode) =>
+    router.push(withSearchView(criteriaToSearchParams(criteria), next), { scroll: false });
 
   const patch = useCallback(
     (changes: Partial<SearchCriteria>) => {
@@ -68,10 +91,28 @@ export function SearchView() {
     [criteria, applyCriteria],
   );
 
-  const { data, error, loading } = useAsync(
-    () => searchApi.search({ ...criteria, size: criteria.size ?? 24 }),
-    [searchParams.toString()],
-  );
+  // Organic results and the paid placements for the same query arrive
+  // together, so promoted cards and the spotlight column never push results
+  // that are already on screen (CLS). Promotion fails open: a slow or failed
+  // serve call (2 s cap) just means no promoted cards.
+  const {
+    data: loaded,
+    error,
+    loading,
+  } = useAsync(async () => {
+    const promotedParams = searchPromotedParams(criteria);
+    const [search, promoted] = await Promise.all([
+      searchApi.search({ ...criteria, size: criteria.size ?? 24 }),
+      promotedParams
+        ? searchApi
+            .promoted(promotedParams)
+            .then((raw) => normalisePromoted(raw, criteria.listingType ?? null))
+            .catch(() => null)
+        : Promise.resolve(null),
+    ]);
+    return { search, promoted, key: criteriaKey };
+  }, [criteriaKey]);
+  const data = loaded?.search ?? null;
 
   const submitQuery = (event: React.FormEvent) => {
     event.preventDefault();
@@ -98,20 +139,35 @@ export function SearchView() {
     );
   };
 
+  // Few or no homes (F-18): ask which filter to drop, which localities nearby
+  // have some, and how far to widen the budget. Only then, and failing quietly.
+  const fewResults = data !== null && data.results.totalElements < FEW_RESULTS;
+  const { data: relaxations } = useAsync(
+    () =>
+      fewResults ? searchApi.relaxations(relaxationCriteria(criteria)) : Promise.resolve(null),
+    [criteriaKey, fewResults],
+  );
+  const help =
+    fewResults && relaxations ? (
+      <NoResultsHelp relaxations={relaxations} criteria={criteria} mode="search" />
+    ) : null;
+
   const facets = data?.facets ?? {};
   const activeFilters = countActiveFilters(criteria);
   const results = data?.results;
 
   // One `search` per distinct query that returned, not per render. The page
   // number is part of the query string, so paging also counts as a search.
-  const query = searchParams.toString();
+  const query = criteriaKey;
   const total = results?.totalElements;
+  // While the next query is in flight the previous results stay on screen, so
+  // wait for this query's own answer: otherwise the old count is reported too.
   useEffect(() => {
-    if (total === undefined) return;
+    if (loading || total === undefined) return;
     track("search", searchEventParams(criteria, activeFilters, total));
     // criteria and activeFilters derive from the query string.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [query, total]);
+  }, [query, total, loading]);
 
   const filterPanel = (idPrefix: string) => (
     <SearchFilters
@@ -127,6 +183,15 @@ export function SearchView() {
   // a non-zero total. That is not "nothing matches".
   const pastTheEnd =
     results !== undefined && results.content.length === 0 && results.totalElements > 0;
+
+  const promoted = layoutSearchPromoted(loaded?.promoted ?? null, results?.content.length ?? 0);
+  const firstPage = (results?.page ?? 0) === 0;
+  const pageHref = (page: number) => {
+    // `page` is 1-based here; page 1 is the clean URL.
+    const query = criteriaToSearchParams({ ...criteria, page: page > 1 ? page - 1 : undefined });
+    const text = query.toString();
+    return text ? `/search?${text}` : "/search";
+  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6">
@@ -152,12 +217,22 @@ export function SearchView() {
         </Button>
       </form>
 
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
+      <div
+        className={`grid gap-6 ${
+          // The spotlight column exists only once the serve answer says there is a
+          // spotlight, and it arrives with the results (W2-QA2-FE2-6). The filter
+          // column keeps its width either way, so the results column never moves:
+          // only its right edge does, while new cards replace the old ones.
+          promoted.spotlight
+            ? "lg:grid-cols-[260px_minmax(0,1fr)_280px]"
+            : "lg:grid-cols-[260px_minmax(0,1fr)]"
+        }`}
+      >
         <aside className="hidden lg:block">
           <div className="sticky top-20">{filterPanel("filters")}</div>
         </aside>
 
-        <div className="min-w-0">
+        <div className="@container min-w-0">
           {/* Result header */}
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <Sheet>
@@ -187,20 +262,33 @@ export function SearchView() {
               ) : null}
             </div>
 
-            {user && (
+            {/* Signed in: name it and pick how often. Signed out: "Get alerts"
+                signs in and comes back with the alert saved (fe1, F-18). */}
+            {user ? (
               <SaveSearchDialog criteria={criteria}>
                 <Button variant="outline" size="sm">
                   <Bookmark className="size-4" />
                   Save search
                 </Button>
               </SaveSearchDialog>
+            ) : (
+              <GetAlertsButton criteria={criteria} source="search" />
+            )}
+
+            {mapsOn && (
+              <FilterTabs
+                label="Show results as"
+                options={VIEW_OPTIONS}
+                value={view}
+                onChange={showAs}
+              />
             )}
 
             <Select
               value={criteria.sort ?? (criteria.q ? "RELEVANCE" : "NEWEST")}
               onValueChange={(value) => patch({ sort: value as SortOption })}
             >
-              <SelectTrigger size="sm" className="w-[170px]">
+              <SelectTrigger size="sm" className="w-[170px]" aria-label="Sort results">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -252,37 +340,95 @@ export function SearchView() {
           )}
 
           {/* Results */}
-          {loading && !data ? (
+          {view === "map" ? (
+            // fe1's map (FE1-21) draws pins or clusters for these criteria;
+            // selecting one opens its card there.
+            <div className="h-[70vh] min-h-96 overflow-hidden rounded-lg border" data-search-map>
+              <SearchMap params={criteria} />
+            </div>
+          ) : loading && !data ? (
             <ResultGrid>
               {Array.from({ length: 6 }, (_, index) => (
                 <PropertyCardSkeleton key={index} />
               ))}
             </ResultGrid>
           ) : results && results.content.length > 0 ? (
-            <>
+            // Keyed by the search that produced them: a new answer mounts new
+            // cards rather than moving the old ones when the spotlight column
+            // comes or goes (a moved card is a layout shift; a new one is not).
+            <Fragment key={loaded?.key}>
+              {/* Once per page with promoted homes (PL-4, W2-QA2-FE2-1): the chip
+                  sits inside each card's link, so the explanation is its own button. */}
+              {(promoted.above.length > 0 || promoted.third || promoted.spotlight) && (
+                <div className="mb-1 flex justify-end">
+                  <AboutPromotedListings />
+                </div>
+              )}
+              {(promoted.above.length > 0 || promoted.third) && (
+                <section aria-label="Promoted homes" className="mb-4">
+                  <ResultGrid>
+                    {promoted.above.map((item) => (
+                      <PromotedSlot
+                        key={item.impressionToken}
+                        item={item}
+                        position={item.position}
+                        listName="search_results"
+                      />
+                    ))}
+                    {promoted.third && (
+                      <div className="hidden md:block">
+                        <PromotedSlot
+                          item={promoted.third}
+                          position={promoted.third.position}
+                          listName="search_results"
+                        />
+                      </div>
+                    )}
+                  </ResultGrid>
+                </section>
+              )}
+
               <ResultGrid>
                 {results.content.map((property, index) => (
-                  <PropertyCard
-                    key={property.id}
-                    property={property}
-                    onSelect={() =>
-                      track("select_item", {
-                        ...listingParams(property),
-                        item_list_name: "search_results",
-                        index: results.page * results.size + index,
-                      })
-                    }
-                  />
+                  <Fragment key={property.id}>
+                    <PropertyCard
+                      summary={property}
+                      position={results.page * results.size + index}
+                      listName="search_results"
+                      priority={firstPage && index < 2 && promoted.above.length === 0}
+                    />
+                    {promoted.third && index + 1 === promoted.thirdAfter && (
+                      <div className="md:hidden">
+                        <PromotedSlot
+                          item={promoted.third}
+                          position={promoted.third.position}
+                          listName="search_results"
+                        />
+                      </div>
+                    )}
+                    {promoted.spotlight && index + 1 === promoted.spotlightAfter && (
+                      <div className="lg:hidden">
+                        <PromotedSlot
+                          item={promoted.spotlight}
+                          position={promoted.spotlight.position}
+                          listName="search_results"
+                          variant="spotlight"
+                        />
+                      </div>
+                    )}
+                  </Fragment>
                 ))}
               </ResultGrid>
 
+              {help && <div className="mt-6">{help}</div>}
+
               <Pager
                 className="mt-8"
-                page={results.page}
-                totalPages={results.totalPages}
-                onPage={(page) => applyCriteria({ ...criteria, page })}
+                page={results.page + 1}
+                total={results.totalPages}
+                hrefFor={pageHref}
               />
-            </>
+            </Fragment>
           ) : pastTheEnd ? (
             <div className="rounded-lg border border-dashed py-16 text-center">
               <p className="font-medium">There is no page {(criteria.page ?? 0) + 1}</p>
@@ -301,28 +447,60 @@ export function SearchView() {
             </div>
           ) : (
             !error && (
-              <div className="rounded-lg border border-dashed py-16 text-center">
-                <p className="font-medium">No listings match those filters</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Try widening your budget or clearing a filter.
-                </p>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mt-4"
-                  onClick={() => applyCriteria({})}
-                >
-                  Clear everything
-                </Button>
+              <div className="space-y-6">
+                <div className="rounded-lg border border-dashed py-16 text-center">
+                  <p className="font-medium">No listings match those filters</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    Try widening your budget or removing a filter, or clear everything and start
+                    again.
+                  </p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        track("empty_state_action", { action: "search_clear_filters" });
+                        applyCriteria({});
+                      }}
+                    >
+                      Clear everything
+                    </Button>
+                    {!user && <GetAlertsButton criteria={criteria} source="no_results" />}
+                  </div>
+                </div>
+                {help}
               </div>
             )
           )}
         </div>
+
+        {promoted.spotlight && (
+          <aside aria-label="Promoted home" className="hidden lg:block">
+            <div className="sticky top-20">
+              <PromotedSlot
+                item={promoted.spotlight}
+                position={promoted.spotlight.position}
+                listName="search_results"
+                variant="spotlight"
+              />
+            </div>
+          </aside>
+        )}
       </div>
     </div>
   );
 }
 
+/** Below this many results the search asks for relaxations (F-18). */
+const FEW_RESULTS = 5;
+
+/** The search itself, without paging or order: relaxations count matches. */
+function relaxationCriteria(criteria: SearchCriteria): SearchCriteria {
+  return { ...criteria, page: undefined, size: undefined, sort: undefined };
+}
+
 function ResultGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{children}</div>;
+  // Sized by the results column, not the window, so the spotlight column
+  // narrows the grid instead of squeezing three cards into it.
+  return <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">{children}</div>;
 }

@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -22,16 +23,30 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api/client";
-import { localityApi, propertyApi } from "@/lib/api/endpoints";
+import {
+  type CoordinateSource,
+  type LocationValue,
+  LocationFields,
+  useCityOptions,
+} from "@/components/listing-form/location/location-fields";
+import {
+  findCity,
+  locationMethod,
+  pincodeProblem,
+} from "@/components/listing-form/location/location";
+import { billingApi, mediaApi, propertyApi } from "@/lib/api/endpoints";
 import type {
+  AddressVisibility,
   Amenity,
   Facing,
   Furnishing,
   ListingType,
-  LocalityResponse,
+  MediaConfig,
   PossessionStatus,
   PropertyDetailResponse,
   PropertyType,
+  PublishWarning,
+  PublishWarningCode,
   TenantPreference,
   UpsertPropertyRequest,
 } from "@/lib/api/types";
@@ -44,24 +59,46 @@ import {
   TENANT_PREFERENCES,
 } from "@/lib/api/types";
 import { listingParams, track } from "@/lib/analytics";
+import { analyticsAttribution } from "@/lib/analytics/client-id";
 import { humanise } from "@/lib/format";
-import { fieldErrorSummary, groupFieldErrors } from "@/lib/listing-field-errors";
+import {
+  needsNumberNudge,
+  VERIFY_NUMBER_HREF,
+  VERIFY_NUMBER_NUDGE,
+} from "@/components/dashboard/verify-number-nudge";
+import { useAuth } from "@/lib/auth-context";
+import {
+  FORM_LEVEL,
+  blockedChecks,
+  fieldErrorSummary,
+  groupFieldErrors,
+} from "@/lib/listing-field-errors";
+import { ChoiceGroup } from "@/components/listing-form/choice-group";
+import { PriceWarningDialog } from "@/components/listing-form/price-warning-dialog";
+import {
+  DEFAULT_MEDIA_CONFIG,
+  imagesPayload,
+  linkPhoto,
+  photosBlockingSave,
+  photosFromListing,
+  refusalMessage,
+  sentRows,
+  type PhotoItem,
+} from "@/lib/media";
+import { PhotoUploader } from "@/components/media/photo-uploader";
 import { publishSteps } from "@/lib/listing-lifecycle";
+import { planFullMessage, planIsFull } from "@/lib/checkout-notice";
+import { paidPlansEnabled } from "@/lib/paid-plans";
+import { useAsync } from "@/lib/use-async";
+import { postListingSource } from "@/lib/post-listing-source";
 
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
 const NOT_STATED = "NOT_STATED";
 
-/** Stand-in photos, so a demo listing can be published without an upload pipeline. */
-const SAMPLE_IMAGES = [
-  "https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=1200",
-  "https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=1200",
-  "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1200",
-  "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=1200",
-];
-
 type FormState = Omit<UpsertPropertyRequest, "amenities" | "images"> & {
   amenities: Amenity[];
-  imageUrls: string[];
+  /** Pasted links and uploads, in order; the first is the cover. */
+  photos: PhotoItem[];
 };
 
 const EMPTY: FormState = {
@@ -95,14 +132,39 @@ const EMPTY: FormState = {
   tenantPreference: null,
   facing: null,
   amenities: [],
-  imageUrls: [SAMPLE_IMAGES[0], SAMPLE_IMAGES[1], SAMPLE_IMAGES[2]],
+  photos: [],
 };
 
-export function ListingForm({ existing }: { existing?: PropertyDetailResponse }) {
+/**
+ * `readOnly`: a closed (sold, rented or archived) listing, which can't change
+ * any more (PM-SELLER-11). The edit page wraps the form in a disabled
+ * fieldset; the form drops its save buttons and says why.
+ */
+export function ListingForm({
+  existing,
+  readOnly = false,
+}: {
+  existing?: PropertyDetailResponse;
+  readOnly?: boolean;
+}) {
   const router = useRouter();
-  const [form, setForm] = useState<FormState>(() => (existing ? fromExisting(existing) : EMPTY));
-  const [localities, setLocalities] = useState<LocalityResponse[]>([]);
-  const [cities, setCities] = useState<string[]>([]);
+  const [form, setForm] = useState<FormState>(() =>
+    existing ? fromExisting(existing) : EMPTY,
+  );
+  // Uploads or pasted links (F-13); null until the API has said which.
+  const [mediaConfig, setMediaConfig] = useState<MediaConfig | null>(null);
+  const cities = useCityOptions();
+  const { user } = useAuth();
+  // F-27: an owner's street address is theirs to share; an agent's usually is not private.
+  const addressVisibility: AddressVisibility =
+    form.addressVisibility ?? (user?.sellerType === "AGENT" ? "PUBLIC" : "PRIVATE");
+  // The server's price warning (F-26), and whether that save was a publish.
+  const [priceWarning, setPriceWarning] = useState<{
+    warnings: PublishWarning[];
+    publish: boolean;
+  } | null>(null);
+  // What set the coordinates last, for post_listing_submitted's location_method.
+  const coordinatesRef = useRef<CoordinateSource>("centroid");
   const [saving, setSaving] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   // The listing this form has already created, if any. Publishing is a second
@@ -112,43 +174,43 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   const createdIdRef = useRef<string | null>(null);
   // Shown once a new listing was saved but could not be published.
   const [savedDraftId, setSavedDraftId] = useState<string | null>(null);
-  // Set when the owner picks another city, so the State follows it once that
-  // city's localities have loaded. Not on first load: an edited listing keeps
-  // the State it was saved with.
-  const cityChangedRef = useRef(false);
   // The API's field errors, keyed like FormState (photos as "images.N"),
   // shown under each input until that input is edited.
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // A new listing starts with no photos, uploads on or off: only the
+  // seller's own photos may be published (review W1-FE2-6).
   useEffect(() => {
-    localityApi.cities().then(setCities).catch(() => setCities([]));
+    let active = true;
+    mediaApi
+      .config()
+      .catch(() => DEFAULT_MEDIA_CONFIG)
+      .then((config) => {
+        if (active) setMediaConfig(config);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // The top of the posting funnel: someone opened a blank listing form.
   const isNew = !existing;
   useEffect(() => {
-    if (isNew) track("post_listing_start", {});
+    if (isNew) {
+      const source = postListingSource(window.location.search);
+      track("post_listing_start", source ? { source } : {});
+    }
   }, [isNew]);
-
-  // Reload localities whenever the city changes; the two selects must agree or
-  // the listing ends up filed under a locality in a different city.
-  useEffect(() => {
-    if (!form.city) return;
-    localityApi
-      .byCity(form.city)
-      .then((loaded) => {
-        setLocalities(loaded);
-        if (cityChangedRef.current && loaded.length > 0) {
-          cityChangedRef.current = false;
-          setForm((current) => ({ ...current, state: loaded[0].state }));
-        }
-      })
-      .catch(() => setLocalities([]));
-  }, [form.city]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
-    clearErrors(key === "imageUrls" ? "images" : key);
+    clearErrors(key === "photos" ? "images" : key);
+  }
+
+  /** Photo changes arrive late (uploads), so always as an update of the latest list. */
+  function updatePhotos(update: (current: PhotoItem[]) => PhotoItem[]) {
+    setForm((current) => ({ ...current, photos: update(current.photos) }));
+    clearErrors("images");
   }
 
   /** Drops the errors for a field (for "images", every photo's too). */
@@ -171,61 +233,64 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
       : { "data-field": field };
   }
 
-  /** Copies the chosen locality's centroid, so publishing has coordinates. */
-  function selectLocality(localityId: string) {
-    const locality = localities.find((entry) => entry.id === localityId);
-    setForm((current) => ({
-      ...current,
-      localityId,
-      latitude: locality?.latitude ?? current.latitude,
-      longitude: locality?.longitude ?? current.longitude,
-      state: locality?.state ?? current.state,
-    }));
-    clearErrors("latitude");
-    clearErrors("longitude");
-    clearErrors("localityId");
+  /** Location edits: the fields change together (a city clears its locality). */
+  function patchLocation(patch: Partial<LocationValue>) {
+    setForm((current) => ({ ...current, ...patch }));
+    Object.keys(patch).forEach(clearErrors);
   }
 
-  /**
-   * A locality, its coordinates and the State belong to one city. Keeping them
-   * across a city change filed a Mumbai listing under a Bengaluru locality
-   * with Bengaluru coordinates, so they are cleared and the State follows.
-   */
-  function selectCity(city: string) {
-    if (city === form.city) return;
-    cityChangedRef.current = true;
-    setForm((current) => ({
-      ...current,
-      city,
-      localityId: null,
-      latitude: null,
-      longitude: null,
-    }));
+  function setFieldError(field: string, message: string | null) {
+    setErrors((current) => {
+      if (!message) {
+        if (!(field in current)) return current;
+        const next = { ...current };
+        delete next[field];
+        return next;
+      }
+      return { ...current, [field]: message };
+    });
   }
 
-  async function save(publish: boolean) {
+  async function save(publish: boolean, confirmWarnings?: PublishWarningCode[]) {
     // "Save and publish" is not the submit button, so run the same checks the
     // browser runs for "Save as draft": required title and price, lengths.
     if (publish && !formRef.current?.reportValidity()) return;
+    // The server refuses a pincode outside the city too; saying so first keeps the
+    // seller on the field rather than reading a toast.
+    const pincodeWrong = pincodeProblem(form.pincode, findCity(cities, form.city));
+    if (pincodeWrong) {
+      setFieldError("pincode", pincodeWrong);
+      toast.error(pincodeWrong);
+      formRef.current?.querySelector<HTMLElement>('[data-field="pincode"]')?.focus();
+      return;
+    }
+    const photosWaiting = photosBlockingSave(form.photos);
+    if (photosWaiting) {
+      setErrors((current) => ({ ...current, images: photosWaiting }));
+      toast.error(photosWaiting);
+      return;
+    }
     setSaving(true);
     const targetId = existing?.id ?? createdIdRef.current;
     try {
+      const { photos, ...fields } = form;
       const payload: UpsertPropertyRequest = {
-        ...form,
+        ...fields,
         title: form.title.trim(),
         description: form.description?.trim() || null,
         addressLine: form.addressLine?.trim() || null,
         pincode: form.pincode?.trim() || null,
         reraId: form.reraId?.trim() || null,
+        addressVisibility,
+        ...(confirmWarnings ? { confirmWarnings } : {}),
         amenities: form.amenities,
-        images: form.imageUrls
-          .filter((url) => url.trim())
-          .map((url) => ({ url: url.trim(), caption: null, width: null, height: null })),
+        images: imagesPayload(photos),
       };
 
       const saved = targetId
         ? await propertyApi.update(targetId, payload)
-        : await propertyApi.create(payload);
+        : // GA's client id for the server's listing_published, with consent only (BE1-20).
+          await propertyApi.create({ ...payload, ...analyticsAttribution() });
       if (!targetId) createdIdRef.current = saved.id;
 
       if (publish) {
@@ -243,11 +308,34 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
               await propertyApi.changeStatus(saved.id, step);
             }
           }
-          if (steps.length > 0) track("post_listing_submitted", listingParams(saved));
+          // A server that lists a new home straight away (the mock does) still
+          // counts as a submission.
+          const submitted = steps.length > 0 || !targetId;
+          if (submitted) {
+            track("post_listing_submitted", {
+              ...listingParams(saved),
+              address_visibility: addressVisibility === "PRIVATE" ? "private" : "public",
+              location_method: locationMethod({
+                manual: coordinatesRef.current === "manual",
+                pin: coordinatesRef.current === "pin",
+              }),
+            });
+          }
           toast.success(
-            steps.length === 0
-              ? "Changes saved — it is already live."
-              : "Published — it will show up in search within a few seconds.",
+            submitted
+              ? "Published — it will show up in search within a few seconds."
+              : "Changes saved — it is already live.",
+            // Buyers see no number until it is verified (DEC-64 d).
+            submitted && needsNumberNudge(user)
+              ? {
+                  description: `${VERIFY_NUMBER_NUDGE}.`,
+                  duration: 10_000,
+                  action: {
+                    label: "Verify",
+                    onClick: () => router.push(VERIFY_NUMBER_HREF),
+                  },
+                }
+              : undefined,
           );
         }
       } else {
@@ -258,17 +346,31 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
     } catch (caught) {
       // Publishing enforces completeness server-side: a price, coordinates, at
       // least one photo, and a bedroom count for residential listings.
+      if (
+        caught instanceof ApiError &&
+        caught.code === "publish_warning" &&
+        caught.warnings.length
+      ) {
+        caught.warnings.forEach((warning) =>
+          track("publish_check_warned", { check: warning.code.toLowerCase() }),
+        );
+        setPriceWarning({ warnings: caught.warnings, publish });
+        return;
+      }
       let message = caught instanceof ApiError ? caught.userMessage : "Could not save that listing";
       if (caught instanceof ApiError && caught.fieldErrors.length > 0) {
+        blockedChecks(caught.fieldErrors).forEach((check) =>
+          track("publish_check_blocked", { check }),
+        );
         // Every problem at once, each under its own field (publishing lists
         // all that is missing, not just the first).
         // Empty photo rows are not sent, so the API's photo indexes count
         // only the filled ones; map them back to the rows on screen.
-        const sentRows = form.imageUrls.flatMap((url, row) => (url.trim() ? [row] : []));
+        const rows = sentRows(form.photos);
         const grouped = Object.fromEntries(
           Object.entries(groupFieldErrors(caught.fieldErrors)).map(([key, value]) => {
             const photo = /^images\.(\d+)$/.exec(key);
-            return [photo ? `images.${sentRows[Number(photo[1])] ?? photo[1]}` : key, value];
+            return [photo ? `images.${rows[Number(photo[1])] ?? photo[1]}` : key, value];
           }),
         );
         setErrors(grouped);
@@ -300,6 +402,14 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   const status = existing?.status ?? "DRAFT";
   const steps = publishSteps(status);
   const publishLabel = status === "EXPIRED" ? "Save and repost" : "Save and publish";
+  const publishable = steps !== null && steps.length > 0;
+  // PM-SELLER-05: with no live listing left on the plan, say so before the
+  // seller fills the form in, and offer only the draft save.
+  const plan = useAsync(
+    () => (publishable ? billingApi.entitlements() : Promise.resolve(null)),
+    [publishable],
+  );
+  const planFull = publishable && planIsFull(plan.data);
 
   return (
     <form
@@ -307,9 +417,21 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void save(false);
+        if (!readOnly) void save(false);
       }}
     >
+      {planFull && plan.data && (
+        <Alert data-plan-full>
+          <AlertTitle>Your plan is full</AlertTitle>
+          <AlertDescription>
+            {planFullMessage(plan.data, paidPlansEnabled())} You can still save this listing as a
+            draft and publish it later.{" "}
+            <Link className="underline" href="/dashboard">
+              Go to your listings
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">The basics</CardTitle>
@@ -333,6 +455,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <div className="space-y-2">
             <Label htmlFor="listing-type">Listing type</Label>
             <Select
+              disabled={readOnly}
               value={form.listingType}
               onValueChange={(value) => set("listingType", value as ListingType)}
             >
@@ -349,6 +472,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <div className="space-y-2">
             <Label htmlFor="property-type">Property type</Label>
             <Select
+              disabled={readOnly}
               value={form.propertyType}
               onValueChange={(value) => set("propertyType", value as PropertyType)}
             >
@@ -483,6 +607,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <div className="space-y-2">
               <Label htmlFor="furnishing">Furnishing</Label>
               <Select
+                disabled={readOnly}
                 value={form.furnishing ?? "UNFURNISHED"}
                 onValueChange={(value) => set("furnishing", value as Furnishing)}
               >
@@ -531,6 +656,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <div className="space-y-2">
             <Label htmlFor="possession">Possession</Label>
             <Select
+              disabled={readOnly}
               value={form.possessionStatus ?? "READY_TO_MOVE"}
               onValueChange={(value) => set("possessionStatus", value as PossessionStatus)}
             >
@@ -546,6 +672,29 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
               </SelectContent>
             </Select>
           </div>
+
+          {(form.listingType === "SALE" || form.reraId) && (
+            <div className="space-y-2">
+              <Label htmlFor="rera-id">Project RERA ID</Label>
+              <Input
+                id="rera-id"
+                {...errorProps("reraId")}
+                maxLength={50}
+                autoComplete="off"
+                aria-describedby={errors.reraId ? "reraId-error" : "rera-id-hint"}
+                value={form.reraId ?? ""}
+                onChange={(event) => set("reraId", event.target.value)}
+              />
+              {errors.reraId ? (
+                <FieldMessage field="reraId" errors={errors} />
+              ) : (
+                <p id="rera-id-hint" className="text-xs text-muted-foreground">
+                  The project&apos;s registration number. Required for homes under construction in
+                  some states.
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label htmlFor="available-from">Available from</Label>
@@ -563,6 +712,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <div className="space-y-2">
               <Label htmlFor="tenant-preference">Will rent to</Label>
               <Select
+                disabled={readOnly}
                 value={form.tenantPreference ?? NOT_STATED}
                 onValueChange={(value) =>
                   set("tenantPreference", value === NOT_STATED ? null : (value as TenantPreference))
@@ -586,8 +736,11 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <div className="space-y-2">
             <Label htmlFor="facing">Facing</Label>
             <Select
+              disabled={readOnly}
               value={form.facing ?? NOT_STATED}
-              onValueChange={(value) => set("facing", value === NOT_STATED ? null : (value as Facing))}
+              onValueChange={(value) =>
+                set("facing", value === NOT_STATED ? null : (value as Facing))
+              }
             >
               <SelectTrigger id="facing" className="w-full">
                 <SelectValue />
@@ -610,94 +763,81 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         <CardHeader>
           <CardTitle className="text-base">Where it is</CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="city">City</Label>
-            <Select value={form.city} onValueChange={selectCity}>
-              <SelectTrigger id="city" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(cities.length > 0 ? cities : [form.city]).map((city) => (
-                  <SelectItem key={city} value={city}>
-                    {humanise(city)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="locality">Locality</Label>
-            <Select value={form.localityId ?? ""} onValueChange={selectLocality}>
-              <SelectTrigger id="locality" className="w-full">
-                <SelectValue placeholder="Pick a locality" />
-              </SelectTrigger>
-              <SelectContent>
-                {localities.map((locality) => (
-                  <SelectItem key={locality.id} value={locality.id}>
-                    {locality.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <p className="text-xs text-muted-foreground">
-              Picking one fills in coordinates, which publishing requires.
-            </p>
-          </div>
-
-          <div className="space-y-2 sm:col-span-2">
-            <Label htmlFor="address">Address</Label>
-            <Input
-              id="address"
-              {...errorProps("addressLine")}
-              maxLength={255}
-              value={form.addressLine ?? ""}
-              onChange={(event) => set("addressLine", event.target.value)}
-            />
-            <FieldMessage field="addressLine" errors={errors} />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="state">State</Label>
-            <Input
-              id="state"
-              {...errorProps("state")}
-              required
-              value={form.state}
-              onChange={(event) => set("state", event.target.value)}
-            />
-            <FieldMessage field="state" errors={errors} />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="pincode">Pincode</Label>
-            <Input
-              id="pincode"
-              {...errorProps("pincode")}
-              maxLength={12}
-              value={form.pincode ?? ""}
-              onChange={(event) => set("pincode", event.target.value)}
-            />
-            <FieldMessage field="pincode" errors={errors} />
-          </div>
-
-          <NumberField
-            label="Latitude"
-            field="latitude"
-            error={errors.latitude}
-            value={form.latitude}
-            onChange={(value) => set("latitude", value)}
-            step="any"
+        <CardContent>
+          <LocationFields
+            disabled={readOnly}
+            value={form}
+            cities={cities}
+            errors={errors}
+            onChange={patchLocation}
+            onCoordinates={(source) => {
+              coordinatesRef.current = source;
+            }}
+            onFieldError={setFieldError}
           />
-          <NumberField
-            label="Longitude"
-            field="longitude"
-            error={errors.longitude}
-            value={form.longitude}
-            onChange={(value) => set("longitude", value)}
-            step="any"
+          <ChoiceGroup
+            className="mt-6"
+            name="addressVisibility"
+            legend="Who sees the exact address?"
+            value={addressVisibility}
+            onChange={(value) => set("addressVisibility", value)}
+            options={[
+              {
+                value: "PRIVATE",
+                label: "Only people who view my number",
+                hint: "Everyone else sees the locality and city, and the map pin is approximate.",
+              },
+              {
+                value: "PUBLIC",
+                label: "Everyone",
+                hint: "Usual for projects and gated societies.",
+              },
+            ]}
           />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">How seekers reach you</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <ChoiceGroup
+            name="contactPreference"
+            legend="Your phone number"
+            value={form.contactPreference ?? "PHONE_AND_ENQUIRY"}
+            onChange={(value) => set("contactPreference", value)}
+            options={[
+              {
+                value: "PHONE_AND_ENQUIRY",
+                label: "Show my number to verified seekers",
+                hint: "Seekers who sign in and verify their own phone can see it. Anyone can send an enquiry.",
+              },
+              {
+                value: "ENQUIRY_ONLY",
+                label: "Enquiries only",
+                hint: "Your number is never shown. Seekers send an enquiry and you reply when it suits you.",
+              },
+            ]}
+          />
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="conquest-opt-out"
+              className="mt-0.5"
+              checked={form.conquestOptOut === true}
+              onCheckedChange={(checked) => set("conquestOptOut", checked === true)}
+              aria-describedby="conquest-opt-out-hint"
+            />
+            <div className="grid gap-1">
+              <Label htmlFor="conquest-opt-out" className="font-normal">
+                Don&apos;t show other homes&apos; ads on my listing page
+              </Label>
+              <p id="conquest-opt-out-hint" className="text-xs text-muted-foreground">
+                Promoted homes from other sellers won&apos;t appear among the similar homes on your
+                listing&apos;s page.
+              </p>
+            </div>
+          </div>
         </CardContent>
       </Card>
 
@@ -735,57 +875,125 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
           <CardTitle className="text-base">Photos</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <p className="text-xs text-muted-foreground">
-            Image URLs. There is no upload pipeline in this project — object storage and signed
-            uploads are a separate concern from what it sets out to demonstrate. The first photo is
-            the cover.
-          </p>
-
           <FieldMessage field="images" errors={errors} />
 
-          {form.imageUrls.map((url, index) => (
-            <div key={index} className="space-y-1">
+          {mediaConfig === null ? (
+            <Skeleton className="h-24 w-full" />
+          ) : mediaConfig.enabled ? (
+            <PhotoUploader
+              disabled={readOnly}
+              config={mediaConfig}
+              photos={form.photos}
+              onPhotosChange={updatePhotos}
+              errors={errors}
+              onUploadsDisabled={() => {
+                // Switched off since the config was read: back to links,
+                // keeping the photos that did finish.
+                setMediaConfig({ ...mediaConfig, enabled: false });
+                updatePhotos((list) =>
+                  list.filter((photo) => photo.source === "link" || photo.state === "ready"),
+                );
+                toast.error(refusalMessage("uploads_disabled"));
+              }}
+            />
+          ) : (
+            <>
+              <p className="text-xs text-muted-foreground">
+                Add links to your photos. The first photo is the cover.
+              </p>
+
+              {form.photos.map((photo, index) =>
+                photo.source === "link" ? (
+                  <div key={photo.key} className="space-y-1">
+                    <div className="flex gap-2">
+                      <Input
+                        {...errorProps(`images.${index}`)}
+                        value={photo.url}
+                        type="url"
+                        aria-label={`Photo ${index + 1} URL${index === 0 ? " (cover)" : ""}`}
+                        placeholder="https://…"
+                        onChange={(event) => {
+                          const url = event.target.value;
+                          updatePhotos((list) =>
+                            list.map((entry) =>
+                              entry.key === photo.key ? { ...entry, url } : entry,
+                            ),
+                          );
+                        }}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Remove photo ${index + 1}`}
+                        onClick={() =>
+                          updatePhotos((list) => list.filter((entry) => entry.key !== photo.key))
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                    <FieldMessage field={`images.${index}`} errors={errors} />
+                    {/* The form has no caption input: a refused caption (contact
+                        details, F-26) can only be removed. */}
+                    {photo.caption && errors[`images.${index}`] && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto p-0"
+                        onClick={() => {
+                          updatePhotos((list) =>
+                            list.map((entry) =>
+                              entry.key === photo.key ? { ...entry, caption: null } : entry,
+                            ),
+                          );
+                          setFieldError(`images.${index}`, null);
+                        }}
+                      >
+                        Remove this photo&apos;s caption
+                      </Button>
+                    )}
+                  </div>
+                ) : (
+                  // An upload that finished before uploads were switched off.
+                  <div key={photo.key} className="space-y-1">
+                    <div className="flex gap-2">
+                      <Input
+                        value={photo.name}
+                        readOnly
+                        aria-label={`Photo ${index + 1}${index === 0 ? " (cover)" : ""}, uploaded`}
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        aria-label={`Remove photo ${index + 1}`}
+                        onClick={() =>
+                          updatePhotos((list) => list.filter((entry) => entry.key !== photo.key))
+                        }
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                    <FieldMessage field={`images.${index}`} errors={errors} />
+                  </div>
+                ),
+              )}
+
               <div className="flex gap-2">
-                <Input
-                  {...errorProps(`images.${index}`)}
-                  value={url}
-                  type="url"
-                  aria-label={`Photo ${index + 1} URL${index === 0 ? " (cover)" : ""}`}
-                  placeholder="https://…"
-                  onChange={(event) => {
-                    const next = [...form.imageUrls];
-                    next[index] = event.target.value;
-                    set("imageUrls", next);
-                  }}
-                />
                 <Button
                   type="button"
                   variant="outline"
-                  size="icon"
-                  aria-label={`Remove photo ${index + 1}`}
-                  onClick={() => set("imageUrls", form.imageUrls.filter((_, i) => i !== index))}
+                  size="sm"
+                  onClick={() => updatePhotos((list) => [...list, linkPhoto("")])}
                 >
-                  <Trash2 className="size-4" />
+                  <Plus className="size-4" />
+                  Add a URL
                 </Button>
               </div>
-              <FieldMessage field={`images.${index}`} errors={errors} />
-            </div>
-          ))}
-
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => set("imageUrls", [...form.imageUrls, ""])}>
-              <Plus className="size-4" />
-              Add a URL
-            </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => set("imageUrls", SAMPLE_IMAGES)}
-            >
-              Use sample photos
-            </Button>
-          </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -793,8 +1001,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         <Alert>
           <AlertTitle>Saved as a draft, not published yet</AlertTitle>
           <AlertDescription>
-            Fix what is marked above and publish again; this updates the same listing. It is
-            also in{" "}
+            Fix what is marked above and publish again; this updates the same listing. It is also in{" "}
             <Link className="underline" href={`/dashboard/listings/${savedDraftId}`}>
               your listings
             </Link>
@@ -803,19 +1010,57 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         </Alert>
       )}
 
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="outline" disabled={saving}>
-          {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
-        </Button>
-        {steps !== null && steps.length > 0 && (
-          <Button type="button" onClick={() => void save(true)} disabled={saving}>
-            {publishLabel}
+      {errors[FORM_LEVEL] && (
+        <Alert variant="destructive" role="alert">
+          <AlertTitle>{errors[FORM_LEVEL]}</AlertTitle>
+        </Alert>
+      )}
+
+      <PriceWarningDialog
+        warnings={priceWarning?.warnings ?? null}
+        listingType={form.listingType}
+        price={form.price}
+        publishing={priceWarning?.publish ?? false}
+        onFix={() => {
+          setPriceWarning(null);
+          requestAnimationFrame(() =>
+            formRef.current?.querySelector<HTMLElement>('[data-field="price"]')?.focus(),
+          );
+        }}
+        onConfirm={() => {
+          const confirmed = priceWarning;
+          setPriceWarning(null);
+          if (confirmed) {
+            void save(
+              confirmed.publish,
+              confirmed.warnings.map((warning) => warning.code),
+            );
+          }
+        }}
+      />
+
+      {readOnly ? (
+        <p className="text-sm text-muted-foreground" data-read-only>
+          This listing is closed, so it can&apos;t be edited.{" "}
+          <Link className="underline" href="/dashboard">
+            Back to your listings
+          </Link>
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" variant="outline" disabled={saving}>
+            {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
           </Button>
-        )}
-        <Button type="button" variant="ghost" onClick={() => router.back()}>
-          Cancel
-        </Button>
-      </div>
+          {publishable && !planFull && (
+            <Button type="button" onClick={() => void save(true)} disabled={saving}>
+              {publishLabel}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" onClick={() => router.back()}>
+            Cancel
+          </Button>
+        </div>
+      )}
     </form>
   );
 }
@@ -894,12 +1139,15 @@ function fromExisting(property: PropertyDetailResponse): FormState {
     latitude: property.latitude,
     longitude: property.longitude,
     reraId: property.reraId,
+    addressVisibility: property.addressVisibility,
+    contactPreference: property.contactPreference,
+    conquestOptOut: property.conquestOptOut,
     // Carried through even where this form shows no field for them: the update
     // is a PUT, so anything left out of the body is cleared on the server.
     possessionStatus: property.possessionStatus,
     tenantPreference: property.tenantPreference,
     facing: property.facing,
     amenities: property.amenities,
-    imageUrls: property.images.map((image) => image.url),
+    photos: photosFromListing(property.images),
   };
 }

@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { AlertTriangle, BadgeCheck, Info } from "lucide-react";
+import { AlertTriangle, Info } from "lucide-react";
 
 import { RequireAuth } from "@/components/require-auth";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -34,18 +35,30 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, randomUuid } from "@/lib/api/client";
 import { billingApi, propertyApi } from "@/lib/api/endpoints";
 import type { CheckoutResponse, EntitlementsResponse, PackageResponse } from "@/lib/api/types";
 import {
   listingPackNotice,
   onPaidPlan,
+  PLAN_FULL_CTA,
+  planFullMessage,
+  planIsFull,
   slotAvailability,
   type CheckoutNotice,
 } from "@/lib/checkout-notice";
 import { formatDate, formatPaise, formatRupees, humanise } from "@/lib/format";
+import {
+  PAID_PLANS_COMING_SOON,
+  PAID_PLANS_COMING_SOON_DETAIL,
+  paidPlansEnabled,
+} from "@/lib/paid-plans";
+import { INELIGIBLE_COPY, boostChoices } from "@/lib/boosts";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
+import { analyticsAttribution } from "@/lib/analytics/client-id";
+import { opensPaymentWindow, pendingCheckouts, storedCheckout } from "@/lib/payments/checkout";
+import { orderPath, usePayOrder } from "@/lib/payments/use-pay-order";
 
 export default function PlansPage() {
   return (
@@ -56,16 +69,21 @@ export default function PlansPage() {
 }
 
 function PlansView() {
+  // Off until a real payment gateway passes UAT (DEC-04): no prices, no Buy.
+  const paid = paidPlansEnabled();
   const entitlements = useAsync(() => billingApi.entitlements(), []);
-  const packages = useAsync(() => billingApi.packages(), []);
+  const packages = useAsync(
+    () => (paid ? billingApi.packages() : Promise.resolve<PackageResponse[]>([])),
+    [paid],
+  );
 
   useEffect(() => {
-    if (!packages.data?.length) return;
+    if (!paid || !packages.data?.length) return;
     track("view_item_list", {
       item_list_name: "plans",
       items: packages.data.map((entry) => planItem(entry, entry.priceRupees)),
     });
-  }, [packages.data]);
+  }, [paid, packages.data]);
   const [buying, setBuying] = useState<PackageResponse | null>(null);
 
   return (
@@ -108,43 +126,64 @@ function PlansView() {
                 value={`${entitlements.data.listingsUsed} of ${entitlements.data.listingsAllowed}`}
               />
               <Figure label="Remaining" value={String(entitlements.data.listingsRemaining)} />
-              {entitlements.data.autoVerify && (
-                <Badge className="gap-1 bg-emerald-600 text-white hover:bg-emerald-600">
-                  <BadgeCheck className="size-3" />
-                  Listings verified automatically
-                </Badge>
+              {planIsFull(entitlements.data) && (
+                <p role="status" className="basis-full text-sm" data-plan-full>
+                  {planFullMessage(entitlements.data, paid)}
+                </p>
               )}
             </div>
           )}
         </CardContent>
       </Card>
 
-      <h2 className="mb-3 font-semibold">Available</h2>
-      {packages.error ? (
-        <Alert variant="destructive">
-          <AlertTitle>Could not load plans</AlertTitle>
-          <AlertDescription>{packages.error.userMessage}</AlertDescription>
-        </Alert>
-      ) : !packages.data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 3 }, (_, index) => (
-            <Skeleton key={index} className="h-48 w-full" />
-          ))}
-        </div>
+      {!paid ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">{PAID_PLANS_COMING_SOON}</CardTitle>
+            <CardDescription>{PAID_PLANS_COMING_SOON_DETAIL}</CardDescription>
+          </CardHeader>
+          <CardFooter>
+            {planIsFull(entitlements.data) ? (
+              <Button asChild>
+                <Link href="/dashboard">{PLAN_FULL_CTA}</Link>
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link href="/dashboard/listings/new">List a home for free</Link>
+              </Button>
+            )}
+          </CardFooter>
+        </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {packages.data
-            // On a paid plan the free one is not something to choose.
-            .filter((entry) => !(entry.pricePaise === 0 && onPaidPlan(entitlements.data)))
-            .map((salesPackage) => (
-              <PackageCard
-                key={salesPackage.id}
-                salesPackage={salesPackage}
-                current={salesPackage.code === entitlements.data?.packageCode}
-                onBuy={() => setBuying(salesPackage)}
-              />
-            ))}
-        </div>
+        <>
+          <h2 className="mb-3 font-semibold">Available</h2>
+          {packages.error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Could not load plans</AlertTitle>
+              <AlertDescription>{packages.error.userMessage}</AlertDescription>
+            </Alert>
+          ) : !packages.data ? (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {Array.from({ length: 3 }, (_, index) => (
+                <Skeleton key={index} className="h-48 w-full" />
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {packages.data
+                // On a paid plan the free one is not something to choose.
+                .filter((entry) => !(entry.pricePaise === 0 && onPaidPlan(entitlements.data)))
+                .map((salesPackage) => (
+                  <PackageCard
+                    key={salesPackage.id}
+                    salesPackage={salesPackage}
+                    current={salesPackage.code === entitlements.data?.packageCode}
+                    onBuy={() => setBuying(salesPackage)}
+                  />
+                ))}
+            </div>
+          )}
+        </>
       )}
 
       <CheckoutDialog
@@ -201,7 +240,6 @@ function PackageCard({
               {salesPackage.listingQuota === 1 ? "" : "s"}
             </li>
           )}
-          {salesPackage.autoVerify && <li>Verified badge on your listings</li>}
           {Object.entries(salesPackage.slotsPerSurface).map(([surface, slots]) => (
             <li key={surface}>
               {slots} slot{slots === 1 ? "" : "s"} on {humanise(surface).toLowerCase()}
@@ -222,13 +260,11 @@ function PackageCard({
 }
 
 /**
- * Starts a checkout and shows the order it created.
- *
- * Deliberately stops there. Creating an order takes no money and grants
- * nothing: the order becomes PAID only when the payment provider's signed
- * webhook reaches the backend. A "success" screen at this point would be a
- * lie, so the dialog says what is pending and links to the order, which
- * reports the real status.
+ * Creates the order and opens the payment window for it (F-12). The order
+ * page then says where the payment stands; nothing here claims success, since
+ * an order is PAID only once the bank's confirmation reaches the server.
+ * Where the gateway has no window (the local one), the dialog stops at the
+ * created order and links to it.
  */
 function CheckoutDialog({
   salesPackage,
@@ -264,23 +300,34 @@ function CheckoutForm({
 }) {
   // Boosts and takeovers promote one live listing, so they need to know which.
   const needsListing = salesPackage.packageType !== "LISTING";
-  const live = useAsync(
-    () => (needsListing ? propertyApi.listMine("ACTIVE", 0, 100) : Promise.resolve(null)),
+  // Every listing, so a draft or closed one shows why it cannot be picked (F-09).
+  const mine = useAsync(
+    () => (needsListing ? propertyApi.listMine(undefined, 0, 100) : Promise.resolve(null)),
     [needsListing],
   );
+  const choices = boostChoices(mine.data?.content ?? []);
   const [propertyId, setPropertyId] = useState<string>("");
-  // Slots are sold per city: once a listing is picked, ask how many are left
-  // in its city, so a sold-out slot is seen here rather than at checkout.
-  const city = live.data?.content.find((listing) => listing.id === propertyId)?.city ?? null;
-  const inventory = useAsync(
-    () => (needsListing && city ? billingApi.packages(city) : Promise.resolve(null)),
-    [needsListing, city],
+  // With the listing named, the API says whether it can take this package and
+  // where it would show, with the slots left there (§3.14 preview).
+  const forListing = useAsync(
+    () =>
+      needsListing && propertyId
+        ? billingApi.packages(undefined, propertyId)
+        : Promise.resolve(null),
+    [needsListing, propertyId],
   );
-  const scoped = city ? inventory.data?.find((entry) => entry.code === salesPackage.code) : null;
-  const slots = scoped ? slotAvailability(scoped) : null;
+  const offer = forListing.data?.find((entry) => entry.code === salesPackage.code) ?? null;
+  const city = mine.data?.content.find((listing) => listing.id === propertyId)?.city ?? null;
+  const ineligible = offer?.eligible === false ? (offer.ineligibleReason ?? "sold_out") : null;
+  // Older servers send no preview: fall back to the slots left in the city.
+  const slots = offer && !offer.preview?.length ? slotAvailability(offer) : null;
   const [couponCode, setCouponCode] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [order, setOrder] = useState<CheckoutResponse | null>(null);
+  // One key per dialog: a double click or a retried request gets the same order.
+  const [attemptKey] = useState(randomUuid);
+  const { pay, opening } = usePayOrder();
+  const router = useRouter();
   // A refusal (a pack too small for what is live, a sold-out slot, a bad
   // coupon) is shown in the dialog, where the buyer is deciding, not as a
   // toast that is gone before it is read.
@@ -290,19 +337,42 @@ function CheckoutForm({
     setSubmitting(true);
     setRefusal(null);
     try {
-      const created = await billingApi.checkout({
-        packageCode: salesPackage.code,
-        propertyId: needsListing ? propertyId : null,
-        couponCode: couponCode.trim() || null,
-      });
-      setOrder(created);
+      const created = await billingApi.checkout(
+        {
+          packageCode: salesPackage.code,
+          propertyId: needsListing ? propertyId : null,
+          listingId: needsListing ? propertyId : null,
+          couponCode: couponCode.trim() || null,
+          // GA's client id, only with analytics consent (BE2-26, DEC-89).
+          ...analyticsAttribution(),
+        },
+        attemptKey,
+      );
       pendingOrders.remember(created.orderId);
       track("begin_checkout", {
         currency: created.currency,
         value: created.amountPaise / 100,
         coupon: created.couponCode ?? undefined,
-        items: [planItem({ ...created, packageType: salesPackage.packageType }, created.amountPaise / 100)],
+        item_category: salesPackage.packageType.toLowerCase(),
+        items: [
+          planItem(
+            { ...created, packageType: salesPackage.packageType },
+            created.amountPaise / 100,
+          ),
+        ],
       });
+      const checkout = storedCheckout(created, salesPackage.name);
+      if (checkout) pendingCheckouts.save(checkout);
+      if (checkout && opensPaymentWindow(checkout.gateway)) {
+        // Close the dialog first: its focus trap would keep the keyboard and
+        // pointer away from the payment window. The window takes the buyer to
+        // the order page however it ends; if it cannot open, go there now
+        // ("Pay now" is offered on it).
+        onClose();
+        if (!(await pay(checkout))) router.push(orderPath(created.orderId));
+        return;
+      }
+      setOrder(created);
     } catch (caught) {
       // Sold-out inventory, a used-up coupon, a listing that is not live, or a
       // listing pack smaller than what is live (409) all come back as
@@ -310,7 +380,11 @@ function CheckoutForm({
       if (caught instanceof ApiError && caught.isSessionExpired) return;
       setRefusal({
         message: caught instanceof ApiError ? caught.userMessage : "Could not start checkout",
-        tooSmall: caught instanceof ApiError && caught.status === 409,
+        // A pack smaller than what is live; not a sold-out slot or a package off sale.
+        tooSmall:
+          caught instanceof ApiError &&
+          caught.status === 409 &&
+          !["sold_out", "package_unavailable", "paid_plans_disabled"].includes(caught.code),
       });
     } finally {
       setSubmitting(false);
@@ -332,11 +406,8 @@ function CheckoutForm({
           <Info className="size-4" />
           <AlertTitle>Awaiting payment</AlertTitle>
           <AlertDescription>
-            Nothing has been charged and nothing is granted yet. The plan starts only when the
-            payment provider confirms the payment to Nivas directly (by its webhook) — not when this
-            page says so. This build does not open a payment widget; with the backend&apos;s mock
-            gateway, the payment is completed by sending it a signed webhook for provider order{" "}
-            <span className="font-mono text-xs">{order.gatewayOrderId}</span>.
+            Nothing has been charged yet. Your plan starts as soon as the payment is confirmed; the
+            order page shows where it stands.
           </AlertDescription>
         </Alert>
         <DialogFooter>
@@ -350,8 +421,6 @@ function CheckoutForm({
       </DialogContent>
     );
   }
-
-  const liveListings = live.data?.content ?? [];
 
   return (
     <DialogContent>
@@ -367,9 +436,9 @@ function CheckoutForm({
         {needsListing && (
           <div className="space-y-2">
             <Label htmlFor="checkout-listing">Listing to promote</Label>
-            {live.loading && !live.data ? (
+            {mine.loading && !mine.data ? (
               <Skeleton className="h-9 w-full" />
-            ) : liveListings.length === 0 ? (
+            ) : choices.every((choice) => choice.blocked) ? (
               <p className="text-sm text-muted-foreground">
                 You need a live listing to promote. Publish one first.
               </p>
@@ -379,15 +448,42 @@ function CheckoutForm({
                   <SelectValue placeholder="Pick a live listing" />
                 </SelectTrigger>
                 <SelectContent>
-                  {liveListings.map((listing) => (
-                    <SelectItem key={listing.id} value={listing.id}>
-                      {listing.title}
+                  {choices.map(({ listing, blocked }) => (
+                    <SelectItem key={listing.id} value={listing.id} disabled={blocked !== null}>
+                      <span className="truncate">{listing.title}</span>
+                      {blocked && (
+                        <span className="ml-1 text-xs text-muted-foreground">({blocked})</span>
+                      )}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             )}
           </div>
+        )}
+
+        {propertyId && forListing.loading && !forListing.data && (
+          <Skeleton className="h-12 w-full" />
+        )}
+        {ineligible && (
+          <Alert variant="destructive">
+            <AlertTriangle className="size-4" />
+            <AlertTitle>This listing can&apos;t take {salesPackage.name}</AlertTitle>
+            <AlertDescription>{INELIGIBLE_COPY[ineligible]}</AlertDescription>
+          </Alert>
+        )}
+        {!ineligible && offer?.preview && offer.preview.length > 0 && (
+          <ul className="space-y-1 rounded-md border p-3 text-sm">
+            {offer.preview.map((entry) => (
+              <li key={`${entry.surface}-${entry.scopeKey}`}>
+                {entry.text}
+                <span className="block text-xs text-muted-foreground">
+                  {entry.freeSlots === 1 ? "1 slot" : `${entry.freeSlots} slots`} of{" "}
+                  {entry.capacity} left in {entry.scopeName}.
+                </span>
+              </li>
+            ))}
+          </ul>
         )}
 
         {slots?.kind === "left" && (
@@ -442,12 +538,14 @@ function CheckoutForm({
           onClick={() => void checkout()}
           disabled={
             submitting ||
+            opening ||
             (needsListing && !propertyId) ||
             notice?.kind === "too-small" ||
-            slots?.kind === "sold-out"
+            slots?.kind === "sold-out" ||
+            ineligible !== null
           }
         >
-          {submitting ? "Creating order…" : "Create order"}
+          {submitting || opening ? "Opening payment…" : "Continue to payment"}
         </Button>
       </DialogFooter>
     </DialogContent>

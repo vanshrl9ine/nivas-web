@@ -4,6 +4,7 @@ import type {
   ListingType,
   PropertyType,
   SearchCriteria,
+  SellerType,
   SortOption,
 } from "@/lib/api/types";
 import {
@@ -11,6 +12,7 @@ import {
   FURNISHINGS,
   LISTING_TYPES,
   PROPERTY_TYPES,
+  SELLER_TYPES,
   SORT_OPTIONS,
 } from "@/lib/api/types";
 
@@ -58,6 +60,29 @@ function singleEnum<T extends string>(
     : undefined;
 }
 
+/** The most vertices a map-drawn area may have (§3.4, F-37). */
+export const MAX_POLYGON_VERTICES = 20;
+
+/**
+ * A polygon as the API takes it, `lat,lon;lat,lon;…`, normalised; or undefined
+ * when it is not 3 to 20 valid coordinates (a tampered URL must not 400).
+ */
+export function parsePolygon(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  const vertices = raw.split(";").filter(Boolean);
+  if (vertices.length < 3 || vertices.length > MAX_POLYGON_VERTICES) return undefined;
+  const points: string[] = [];
+  for (const vertex of vertices) {
+    const parts = vertex.split(",");
+    if (parts.length !== 2 || parts.some((part) => part.trim() === "")) return undefined;
+    const [lat, lon] = parts.map(Number);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return undefined;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
+    points.push(`${lat},${lon}`);
+  }
+  return points.join(";");
+}
+
 export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteria {
   const bedrooms = params
     .getAll("bedrooms")
@@ -72,6 +97,7 @@ export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteri
     localitySlugs: localitySlugs.length > 0 ? localitySlugs : undefined,
     listingType: singleEnum<ListingType>(params, "listingType", LISTING_TYPES),
     propertyTypes: enums<PropertyType>(params, "propertyTypes", PROPERTY_TYPES),
+    sellerType: singleEnum<SellerType>(params, "sellerType", SELLER_TYPES),
     minPrice: num(params, "minPrice"),
     maxPrice: num(params, "maxPrice"),
     bedrooms: bedrooms.length > 0 ? bedrooms : undefined,
@@ -79,10 +105,10 @@ export function criteriaFromSearchParams(params: URLSearchParams): SearchCriteri
     maxAreaSqft: num(params, "maxAreaSqft"),
     furnishing: enums<Furnishing>(params, "furnishing", FURNISHINGS),
     amenities: enums<Amenity>(params, "amenities", AMENITIES),
-    verifiedOnly: one(params, "verifiedOnly") === "true" ? true : undefined,
     lat: num(params, "lat"),
     lon: num(params, "lon"),
     radiusKm: num(params, "radiusKm"),
+    polygon: parsePolygon(one(params, "polygon")),
     sort: singleEnum<SortOption>(params, "sort", SORT_OPTIONS),
     page: num(params, "page"),
     size: num(params, "size"),
@@ -102,6 +128,7 @@ const KEY_ORDER: (keyof SearchCriteria)[] = [
   "localitySlugs",
   "listingType",
   "propertyTypes",
+  "sellerType",
   "minPrice",
   "maxPrice",
   "bedrooms",
@@ -109,10 +136,10 @@ const KEY_ORDER: (keyof SearchCriteria)[] = [
   "maxAreaSqft",
   "furnishing",
   "amenities",
-  "verifiedOnly",
   "lat",
   "lon",
   "radiusKm",
+  "polygon",
   "sort",
   "page",
   "size",
@@ -197,9 +224,41 @@ function bedroomsPhrase(bedrooms: number[] | undefined): string | undefined {
   return hasBhk ? `${joined} BHK` : joined;
 }
 
+/** "bengaluru-koramangala" in Bengaluru -> "Koramangala": a locality slug as a name. */
+export function localityNameFromSlug(slug: string, city?: string): string {
+  const citySlug = city?.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const own = citySlug && slug.startsWith(`${citySlug}-`) ? slug.slice(citySlug.length + 1) : slug;
+  return own
+    .split("-")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
 /**
- * A plain-English name for a search, e.g. "2 BHK to rent in Bengaluru under
- * ₹45,000". Used to prefill the saved-search name.
+ * Where a search looks (PM-SEEKER-06): "Koramangala, Bengaluru",
+ * "Koramangala or HSR Layout, Bengaluru", "Koramangala and 2 more localities,
+ * Bengaluru", or just the city. `localityName` names a slug when the caller
+ * knows it; otherwise the slug is read as a name.
+ */
+export function placePhrase(
+  criteria: Pick<SearchCriteria, "city" | "localitySlugs">,
+  localityName: (slug: string) => string | undefined = () => undefined,
+): string | undefined {
+  const city = criteria.city ? capitalise(criteria.city) : undefined;
+  const names = (criteria.localitySlugs ?? []).map(
+    (slug) => localityName(slug) ?? localityNameFromSlug(slug, criteria.city),
+  );
+  let localities: string | undefined;
+  if (names.length === 1) localities = names[0];
+  else if (names.length === 2) localities = `${names[0]} or ${names[1]}`;
+  else if (names.length > 2) localities = `${names[0]} and ${names.length - 1} more localities`;
+  return [localities, city].filter(Boolean).join(", ") || undefined;
+}
+
+/**
+ * A plain-English name for a search, e.g. "2 BHK to rent in Koramangala,
+ * Bengaluru under ₹45,000". The search page's h1 and the saved-search name.
  */
 export function describeSearch(
   criteria: SearchCriteria,
@@ -214,7 +273,8 @@ export function describeSearch(
 
   if (criteria.listingType) parts.push(criteria.listingType === "RENT" ? "to rent" : "for sale");
   if (criteria.q) parts.push(`matching "${criteria.q}"`);
-  if (criteria.city) parts.push(`in ${capitalise(criteria.city)}`);
+  const place = placePhrase(criteria);
+  if (place) parts.push(`in ${place}`);
   if (criteria.minPrice !== undefined && criteria.maxPrice !== undefined) {
     parts.push(`${formatPrice(criteria.minPrice)}–${formatPrice(criteria.maxPrice)}`);
   } else if (criteria.maxPrice !== undefined) {
@@ -222,9 +282,27 @@ export function describeSearch(
   } else if (criteria.minPrice !== undefined) {
     parts.push(`from ${formatPrice(criteria.minPrice)}`);
   }
-  if (criteria.verifiedOnly) parts.push("(verified)");
 
   return parts.join(" ");
+}
+
+/**
+ * A one-line summary of a saved search's filters, so the name is not the only
+ * clue: "to rent · 2 BHK · Koramangala, Bengaluru · under ₹45,000".
+ */
+export function criteriaSummary(
+  criteria: SearchCriteria,
+  formatPrice: (value: number) => string,
+): string {
+  const parts: string[] = [];
+  if (criteria.q) parts.push(`"${criteria.q}"`);
+  if (criteria.listingType) parts.push(criteria.listingType === "RENT" ? "to rent" : "to buy");
+  if (criteria.bedrooms?.length) parts.push(`${criteria.bedrooms.join("/")} BHK`);
+  const place = placePhrase(criteria);
+  if (place) parts.push(place);
+  if (criteria.maxPrice) parts.push(`under ${formatPrice(criteria.maxPrice)}`);
+  if (criteria.amenities?.length) parts.push(`${criteria.amenities.length} amenities`);
+  return parts.length > 0 ? parts.join(" · ") : "no filters";
 }
 
 function humaniseLower(value: string): string {

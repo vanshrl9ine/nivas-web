@@ -6,6 +6,8 @@
  * arrives, and the debug log shows exactly that.
  */
 
+import { isPersonalKey, looksPersonal } from "./pii";
+
 export const MAX_EVENT_NAME_LENGTH = 40;
 export const MAX_PARAMS_PER_EVENT = 25;
 export const MAX_PARAM_NAME_LENGTH = 40;
@@ -39,10 +41,15 @@ function clampValue(value: unknown): ParamValue | undefined {
   return undefined;
 }
 
+/** A key GA would reject, or one that would carry personal data. */
+function refused(key: string, raw: unknown): boolean {
+  return !isValidName(key, MAX_PARAM_NAME_LENGTH) || isPersonalKey(key) || looksPersonal(key, raw);
+}
+
 function cleanObject(input: Record<string, unknown>): Record<string, ParamValue> {
   const out: Record<string, ParamValue> = {};
   for (const [key, raw] of Object.entries(input)) {
-    if (!isValidName(key, MAX_PARAM_NAME_LENGTH)) continue;
+    if (refused(key, raw)) continue;
     const value = clampValue(raw);
     if (value !== undefined) out[key] = value;
   }
@@ -50,7 +57,8 @@ function cleanObject(input: Record<string, unknown>): Record<string, ParamValue>
 }
 
 /**
- * Drops empty values and badly named keys, clamps strings, keeps `items`
+ * Drops empty values, badly named keys and anything that looks like personal
+ * data (see pii.ts), clamps strings, keeps `items`
  * arrays (GA4 ecommerce) within bounds, and keeps at most 25 params.
  *
  * Returns the dropped keys too, so a debug build can say what went missing.
@@ -66,11 +74,13 @@ export function sanitizeParams(input: Record<string, unknown>): {
     if (key === "items" && Array.isArray(raw)) {
       params.items = raw
         .slice(0, MAX_ITEMS)
-        .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+        .filter(
+          (item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+        )
         .map(cleanObject);
       continue;
     }
-    if (!isValidName(key, MAX_PARAM_NAME_LENGTH)) {
+    if (refused(key, raw)) {
       dropped.push(key);
       continue;
     }

@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { use, useEffect, useState } from "react";
-import { ArrowLeft, Printer } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, use, useEffect, useState } from "react";
+import { ArrowLeft, Download, Printer } from "lucide-react";
+import { toast } from "sonner";
 
+import { DeliveryPanel } from "@/components/dashboard/delivery/delivery-panel";
 import { RequireAuth } from "@/components/require-auth";
 import { OrderStatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,40 +14,70 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApiError } from "@/lib/api/client";
 import { billingApi } from "@/lib/api/endpoints";
-import type { InvoiceResponse, OrderResponse } from "@/lib/api/types";
+import type { CreditNote, InvoiceResponse, OrderResponse } from "@/lib/api/types";
+import { gstStateName } from "@/lib/account";
+import { filenameFromContentDisposition, invoicePdfFilename, saveBlob } from "@/lib/download";
+import { creditReasonLabel } from "@/lib/delivery";
 import { formatDateTime, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
+import { paidPlansEnabled } from "@/lib/paid-plans";
+import {
+  CONFIRM_POLL_LIMIT_MS,
+  CONFIRM_POLL_MS,
+  PENDING_POLL_MS,
+  opensPaymentWindow,
+  orderStateView,
+  pendingCheckouts,
+  stillPending,
+  storedCheckout,
+  type OrderAction,
+  type StoredCheckout,
+} from "@/lib/payments/checkout";
+import { orderPath, usePayOrder } from "@/lib/payments/use-pay-order";
 
 /** Packages whose placement shows on a city's home page. */
 const CITY_HOME_PACKAGES = new Set(["AUDIENCE_MAXIMIZER", "BOOST_CITY_HOME"]);
-
-/** How often an unpaid order is re-read while someone is looking at it. */
-const POLL_MS = 5_000;
 
 export default function OrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
 
   return (
     <RequireAuth ownerOnly>
-      <OrderView id={id} />
+      <Suspense>
+        <OrderView id={id} />
+      </Suspense>
     </RequireAuth>
   );
 }
 
 function OrderView({ id }: { id: string }) {
+  // Set when the payment window reported a payment and sent the buyer here.
+  const confirming = useSearchParams().get("confirming") === "1";
   const [tick, setTick] = useState(0);
-  const { data: order, error, loading } = useAsync(() => billingApi.order(id), [id, tick]);
-  const awaiting = order?.status === "CREATED";
+  const { data: order, error, loading, reload } = useAsync(() => billingApi.order(id), [id, tick]);
+  const pending = order ? stillPending(order.status) : false;
+  // After a payment: every 3 s for at most 2 minutes, then say it is slow.
+  const [slow, setSlow] = useState(false);
 
   // While the order is unpaid, keep asking: the status changes on the server
-  // when the provider's webhook arrives, and nothing tells the browser.
+  // when the bank's confirmation arrives, and nothing tells the browser.
   useEffect(() => {
-    if (!awaiting) return;
-    const interval = window.setInterval(() => setTick((current) => current + 1), POLL_MS);
+    if (!pending || slow) return;
+    const interval = window.setInterval(
+      () => setTick((current) => current + 1),
+      confirming ? CONFIRM_POLL_MS : PENDING_POLL_MS,
+    );
     return () => window.clearInterval(interval);
-  }, [awaiting]);
+  }, [pending, slow, confirming]);
+
+  useEffect(() => {
+    if (!confirming || !pending) return;
+    const timeout = window.setTimeout(() => setSlow(true), CONFIRM_POLL_LIMIT_MS);
+    return () => window.clearTimeout(timeout);
+  }, [confirming, pending]);
 
   // The first time an order this browser checked out is seen paid, report the
   // purchase. pendingOrders.take answers true once per order.
@@ -65,6 +98,21 @@ function OrderView({ id }: { id: string }) {
       <div className="mx-auto max-w-3xl space-y-4 px-4 py-8">
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-64 w-full" />
+      </div>
+    );
+  }
+
+  if (error && !order && error.status === 404) {
+    // Someone else's order reads exactly like one that does not exist.
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+        <h1 className="text-2xl font-semibold">Order not found</h1>
+        <p className="text-sm text-muted-foreground">
+          There is no order at this address in your account.
+        </p>
+        <Button asChild variant="outline">
+          <Link href="/dashboard/orders">See your orders</Link>
+        </Button>
       </div>
     );
   }
@@ -93,14 +141,84 @@ function OrderView({ id }: { id: string }) {
 
       <h1 className="text-2xl font-semibold print:hidden">Order</h1>
 
-      <OrderSummary order={order} />
+      <OrderSummary
+        order={order}
+        confirming={confirming}
+        slow={slow}
+        onCheckAgain={() => {
+          setSlow(false);
+          reload();
+        }}
+        onChanged={reload}
+      />
 
-      {order.status === "PAID" && <Invoice orderId={order.id} />}
+      {(order.placements?.length ?? 0) > 0 && (
+        <DeliveryPanel
+          orderId={order.id}
+          pausedFrom={Object.fromEntries(
+            (order.placements ?? []).map((placement) => [
+              placement.placementId,
+              placement.pausedFrom ?? null,
+            ]),
+          )}
+        />
+      )}
+
+      {(order.creditNotes?.length ?? 0) > 0 && <CreditNotes notes={order.creditNotes ?? []} />}
+
+      {/* A refunded order keeps its invoice; the credit note above offsets it. */}
+      {(order.status === "PAID" || order.status === "REFUNDED") && <Invoice orderId={order.id} />}
     </div>
   );
 }
 
-function OrderSummary({ order }: { order: OrderResponse }) {
+/** Credit notes for boosts ended early (F-09): the unused days, credited. */
+function CreditNotes({ notes }: { notes: CreditNote[] }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-base">Credit notes</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul className="divide-y text-sm">
+          {notes.map((note) => (
+            <li key={note.number} className="flex flex-wrap justify-between gap-2 py-2">
+              <span>
+                <span className="font-medium">{note.number}</span>
+                <span className="block text-xs text-muted-foreground">
+                  {formatDateTime(note.issuedAt)}
+                  {note.reason ? ` · ${creditReasonLabel(note.reason)}` : ""}
+                </span>
+              </span>
+              <span className="font-semibold tabular-nums">{formatRupees(note.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
+  );
+}
+
+function OrderSummary({
+  order,
+  confirming,
+  slow,
+  onCheckAgain,
+  onChanged,
+}: {
+  order: OrderResponse;
+  confirming: boolean;
+  slow: boolean;
+  onCheckAgain: () => void;
+  onChanged: () => void;
+}) {
+  const paidPlans = paidPlansEnabled();
+  // "Pay now" needs the checkout this browser started (kept for the session).
+  // This renders only in the browser, after sign-in is known.
+  const [stored] = useState<StoredCheckout | null>(() => pendingCheckouts.get(order.id));
+  const canPay = Boolean(stored && opensPaymentWindow(stored.gateway));
+  const view = orderStateView(order, { confirming, slow, canPay, paidPlans });
+
   return (
     <Card className="print:hidden">
       <CardHeader>
@@ -125,7 +243,10 @@ function OrderSummary({ order }: { order: OrderResponse }) {
           <Row
             label="Live on"
             value={
-              <Link href={`/city/${order.city.toLowerCase()}`} className="underline underline-offset-4">
+              <Link
+                href={`/city/${order.city.toLowerCase()}`}
+                className="underline underline-offset-4"
+              >
                 the {humanise(order.city)} home page
               </Link>
             }
@@ -133,40 +254,140 @@ function OrderSummary({ order }: { order: OrderResponse }) {
         )}
         <Row label="Order" value={<span className="font-mono text-xs">{order.id}</span>} />
 
-        {order.status === "CREATED" && (
-          <Alert>
-            <AlertTitle>Awaiting payment</AlertTitle>
+        {view && (
+          <Alert variant={view.tone === "error" ? "destructive" : "default"}>
+            <AlertTitle>{view.title}</AlertTitle>
             <AlertDescription>
-              Payment is confirmed only when the payment provider&apos;s webhook reaches Nivas. This
-              page checks every few seconds; nothing is granted until then.
+              <p>{view.body}</p>
+              {slow && stillPending(order.status) && (
+                <Button variant="outline" size="sm" className="mt-2" onClick={onCheckAgain}>
+                  Check again
+                </Button>
+              )}
             </AlertDescription>
           </Alert>
         )}
-        {order.status === "FAILED" && (
-          <Alert variant="destructive">
-            <AlertTitle>Payment failed</AlertTitle>
-            <AlertDescription>
-              {order.failureReason ?? "The provider reported the payment as failed."}
-            </AlertDescription>
-          </Alert>
-        )}
-        {order.status === "REFUND_DUE" && (
-          <Alert>
-            <AlertTitle>Refund on its way</AlertTitle>
-            <AlertDescription>
-              The payment went through but what it bought could not be delivered — usually because
-              the slot sold while you were paying. The refund is being retried until the provider
-              confirms it.
-            </AlertDescription>
-          </Alert>
+        {view && view.actions.length > 0 && (
+          <OrderActions
+            order={order}
+            actions={view.actions}
+            stored={stored}
+            onChanged={onChanged}
+          />
         )}
       </CardContent>
     </Card>
   );
 }
 
+/** Pay now, cancel, or try again with a new order (F-12). */
+function OrderActions({
+  order,
+  actions,
+  stored,
+  onChanged,
+}: {
+  order: OrderResponse;
+  actions: OrderAction[];
+  stored: StoredCheckout | null;
+  onChanged: () => void;
+}) {
+  const router = useRouter();
+  const { pay, opening } = usePayOrder();
+  const [busy, setBusy] = useState<OrderAction | null>(null);
+
+  function refused(caught: unknown, fallback: string) {
+    if (caught instanceof ApiError && caught.isSessionExpired) return;
+    toast.error(caught instanceof ApiError ? caught.userMessage : fallback);
+  }
+
+  async function cancel() {
+    setBusy("cancel");
+    try {
+      await billingApi.cancelOrder(order.id);
+      pendingCheckouts.drop(order.id);
+      toast.success("Order cancelled. Nothing was charged.");
+    } catch (caught) {
+      // Paid or expired in the meantime (409): the page shows what it is now.
+      refused(caught, "Could not cancel this order");
+    } finally {
+      setBusy(null);
+      onChanged();
+    }
+  }
+
+  async function retry() {
+    setBusy("retry");
+    track("payment_retry", {});
+    try {
+      const created = await billingApi.retryOrder(order.id);
+      pendingOrders.remember(created.orderId);
+      track("begin_checkout", {
+        currency: created.currency,
+        value: created.amountPaise / 100,
+        coupon: created.couponCode ?? undefined,
+        items: [
+          planItem({ ...created, packageName: order.packageName }, created.amountPaise / 100),
+        ],
+      });
+      const checkout = storedCheckout(created, order.packageName);
+      if (checkout) pendingCheckouts.save(checkout);
+      if (!checkout || !opensPaymentWindow(checkout.gateway) || !(await pay(checkout))) {
+        router.push(orderPath(created.orderId));
+      }
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "order_not_retryable") {
+        // Already retried (DEC-92), or no longer retryable: the page shows why.
+        toast.error("This order can't be retried. Pay the newer order in your orders.");
+        onChanged();
+        return;
+      }
+      refused(caught, "Could not start a new order");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      {actions.includes("pay") && stored && (
+        <Button disabled={opening || busy !== null} onClick={() => void pay(stored)}>
+          {opening ? "Opening payment…" : "Pay now"}
+        </Button>
+      )}
+      {actions.includes("retry") && (
+        <Button disabled={busy !== null || opening} onClick={() => void retry()}>
+          {busy === "retry" ? "Starting…" : "Try again"}
+        </Button>
+      )}
+      {actions.includes("cancel") && (
+        <Button variant="outline" disabled={busy !== null || opening} onClick={() => void cancel()}>
+          {busy === "cancel" ? "Cancelling…" : "Cancel order"}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function Invoice({ orderId }: { orderId: string }) {
   const { data: invoice, error, loading } = useAsync(() => billingApi.invoice(orderId), [orderId]);
+  const [downloading, setDownloading] = useState(false);
+
+  async function downloadPdf(invoiceNumber: string) {
+    setDownloading(true);
+    try {
+      const file = await billingApi.invoicePdf(orderId);
+      saveBlob(
+        file.blob,
+        filenameFromContentDisposition(file.contentDisposition, invoicePdfFilename(invoiceNumber)),
+      );
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.isSessionExpired) return;
+      toast.error("Could not download the invoice. Try again in a moment.");
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   if (loading && !invoice) return <Skeleton className="h-64 w-full" />;
   if (error) {
@@ -181,27 +402,55 @@ function Invoice({ orderId }: { orderId: string }) {
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4">
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
         <div>
           <CardTitle className="text-base">Tax invoice {invoice.invoiceNumber}</CardTitle>
           <p className="text-xs text-muted-foreground">
             FY {invoice.financialYear} · issued {formatDateTime(invoice.issuedAt)}
           </p>
         </div>
-        <Button variant="outline" size="sm" className="print:hidden" onClick={() => window.print()}>
-          <Printer className="size-4" />
-          Print
-        </Button>
+        <div className="flex gap-2 print:hidden">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void downloadPdf(invoice.invoiceNumber)}
+            disabled={downloading}
+          >
+            <Download className="size-4" />
+            {downloading ? "Downloading…" : "Download PDF"}
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()}>
+            <Printer className="size-4" />
+            Print
+          </Button>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <Row label="Item" value={invoice.packageName} />
-        <Row label="Supply" value={`${humanise(invoice.supplyType)} · ${invoice.placeOfSupply}`} />
-        <Row label="Seller state" value={invoice.sellerState} />
+        <Row
+          label="Supply"
+          value={`${humanise(invoice.supplyType)} · place of supply ${stateLabel(invoice.placeOfSupply)}`}
+        />
+        <Row label="Seller state" value={stateLabel(invoice.sellerState)} />
+        <Row label="Your GSTIN" value={invoice.buyerGstin || "None (B2C invoice)"} />
         <Separator />
         <InvoiceLines invoice={invoice} />
+        <p className="text-xs text-muted-foreground print:hidden">
+          An issued invoice can&apos;t be changed. Your{" "}
+          <Link href="/account#billing" className="underline underline-offset-4">
+            billing details
+          </Link>{" "}
+          apply to your next purchase.
+        </p>
       </CardContent>
     </Card>
   );
+}
+
+/** "Karnataka (29)" for a GST State code; anything else as it came. */
+function stateLabel(code: string): string {
+  const name = gstStateName(code);
+  return name && name !== code ? `${name} (${code})` : code;
 }
 
 /**

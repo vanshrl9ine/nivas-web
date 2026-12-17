@@ -1,4 +1,4 @@
-import type { ProblemDetail, TokenResponse } from "./types";
+import type { FieldError, ProblemDetail, PublishWarning, TokenResponse } from "./types";
 
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
@@ -15,7 +15,9 @@ const REFRESH_TOKEN_KEY = "nivas.refreshToken";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
-  readonly fieldErrors: { field: string; message: string }[];
+  readonly fieldErrors: FieldError[];
+  /** Set on `422 publish_warning`: what the seller must confirm to publish anyway. */
+  readonly warnings: PublishWarning[];
   readonly retryAfterSeconds: number | null;
 
   constructor(problem: ProblemDetail, retryAfterSeconds: number | null = null) {
@@ -24,6 +26,7 @@ export class ApiError extends Error {
     this.status = problem.status;
     this.code = problem.code ?? "unknown";
     this.fieldErrors = problem.errors ?? [];
+    this.warnings = problem.warnings ?? [];
     this.retryAfterSeconds = retryAfterSeconds;
   }
 
@@ -146,7 +149,7 @@ export function viewerId(): string | null {
   }
 }
 
-function randomUuid(): string {
+export function randomUuid(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return crypto.randomUUID();
   }
@@ -316,7 +319,9 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
   if (response.status === 204) {
     return undefined as T;
   }
-  return (await response.json()) as T;
+  // Several endpoints answer 200 or 202 with no body at all.
+  const text = await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 export interface DownloadedFile {

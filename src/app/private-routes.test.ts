@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Metadata } from "next";
@@ -53,4 +53,19 @@ describe("/reset-password (B3-W1-7)", () => {
   it("sends no referrer, since the reset token is in its URL", () => {
     expect(layouts["./reset-password/layout.tsx"].metadata?.referrer).toBe("no-referrer");
   });
+});
+
+describe("pages that read their query string (PM-ADMIN-SEO-01)", () => {
+  // A prerendered page that calls useSearchParams ships an empty <main>
+  // (BAILOUT_TO_CLIENT_SIDE_RENDERING) and the footer jumps when it fills.
+  it.each(["login", "register", "reset-password", "compare"])(
+    "/%s renders per request, so the server sends the whole page",
+    (root) => {
+      const layout = readFileSync(join(__dirname, root, "layout.tsx"), "utf8");
+      expect(layout).toMatch(/import \{ connection \} from "next\/server";/);
+      expect(layout).toMatch(/export default async function Layout[\s\S]*await connection\(\);/);
+      const page = readFileSync(join(__dirname, root, "page.tsx"), "utf8");
+      expect(page).toContain("useSearchParams");
+    },
+  );
 });

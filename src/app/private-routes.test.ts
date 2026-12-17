@@ -66,6 +66,8 @@ describe("pages that read their query string (PM-ADMIN-SEO-01)", () => {
       expect(layout).toMatch(/export default async function Layout[\s\S]*await connection\(\);/);
       const page = readFileSync(join(__dirname, root, "page.tsx"), "utf8");
       expect(page).toContain("useSearchParams");
+      // A Suspense boundary here would stream the form in after the footer.
+      expect(page).not.toMatch(/<Suspense/);
     },
   );
 });

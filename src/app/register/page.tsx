@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -19,12 +19,10 @@ import { safeInternalHref } from "@/lib/links";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordProblem } from "@/lib/validation";
 
 export default function RegisterPage() {
-  // useSearchParams needs a Suspense boundary on a prerendered page.
-  return (
-    <Suspense>
-      <RegisterView />
-    </Suspense>
-  );
+  // No Suspense boundary: the layout renders this page per request, so the
+  // query string is known on the server and the whole page is in the first
+  // HTML, not streamed in after the footer (PM-ADMIN-SEO-01).
+  return <RegisterView />;
 }
 
 function RegisterView() {

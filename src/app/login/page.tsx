@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -23,11 +23,10 @@ import { track } from "@/lib/analytics";
 import { whatsappEnabled, whatsappFallback } from "@/lib/whatsapp";
 
 export default function LoginPage() {
-  return (
-    <Suspense>
-      <LoginView />
-    </Suspense>
-  );
+  // No Suspense boundary: the layout renders this page per request, so the
+  // query string is known on the server and the whole page is in the first
+  // HTML, not streamed in after the footer (PM-ADMIN-SEO-01).
+  return <LoginView />;
 }
 
 function LoginView() {

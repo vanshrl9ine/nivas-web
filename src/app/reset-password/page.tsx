@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { NewPasswordField } from "@/components/auth/new-password-field";
@@ -14,12 +14,10 @@ import { resetErrorMessage } from "@/lib/password-reset";
 import { passwordProblem } from "@/lib/validation";
 
 export default function ResetPasswordPage() {
-  // useSearchParams needs a Suspense boundary on a prerendered page.
-  return (
-    <Suspense>
-      <ResetView />
-    </Suspense>
-  );
+  // No Suspense boundary: the layout renders this page per request, so the
+  // query string is known on the server and the whole page is in the first
+  // HTML, not streamed in after the footer (PM-ADMIN-SEO-01).
+  return <ResetView />;
 }
 
 /**

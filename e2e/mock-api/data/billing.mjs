@@ -137,9 +137,9 @@ export const ORDERS = [
   O("owner-cancelled", "owner", "CONQUEST", "CANCELLED", { listingRef: "b1r2k0a4" }),
   O("owner-refunded", "owner", "BOOST_SEARCH", "REFUNDED", {
     listingRef: "b1n0ff2a", refundedAt: "2026-12-03T10:00:00Z",
-    // The backend's CreditNote shape (72eb323): paise, no rupee `amount`.
+    // The backend's CreditNote shape (be2 79c4126): `amount` in rupees beside the paise.
     creditNotes: [{ id: uuidFrom("credit-note:owner-refunded"), number: "NIVCN/2026-27/000001", placementId: null, invoiceNumber: "NIV/2026-27/REFUND",
-      reason: "LISTING_CLOSED", daysUnused: 30, daysBooked: 30, currency: "INR", totalPaise: 49900, taxablePaise: 42288, cgstPaise: 3806,
+      reason: "LISTING_CLOSED", daysUnused: 30, daysBooked: 30, currency: "INR", amount: 499, totalPaise: 49900, taxablePaise: 42288, cgstPaise: 3806,
       sgstPaise: 3806, igstPaise: 0, issuedAt: "2026-12-03T10:00:00Z" }],
   }),
   O("owner2-paid-search", "owner2", "BOOST_SEARCH", "PAID", { listingRef: "b1w5f1a4" }),

@@ -1,4 +1,3 @@
 {
-  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check.",
-  "money.credit-note-amount": {"ticket": "W3-QA2-BE2-1", "owner": "be2", "priority": "P1", "note": "the backend's credit notes have totalPaise and no amount, so the order page reads — (qa2-to-be2)"}
+  "$comment": "Checks waiting on an open item (DEC-32, DEC-75): an unmerged ticket, an open review finding or a defect filed in requests/qa2-to-<lane>.md (W2-QA2-*), with the owner lane and priority. They run every time and report PENDING; FIXED fails the run until the line is deleted. Never a line for a regression. Checked by npm run e2e:pending -- --check."
 }

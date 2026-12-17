@@ -137,7 +137,8 @@ describe("review holds pause boosts (DEC-96, DEC-100 a)", () => {
     assert.equal(note.placementId, order.placements[0].placementId);
     assert.ok(note.totalPaise > 0);
     assert.match(note.number, /^NIVCN\/2026-27\/\d{6}$/);
-    assert.equal("amount" in note, false, "the backend's CreditNote has totalPaise, no rupee amount (72eb323)");
+    assert.equal(note.amount, note.totalPaise / 100, "amount in rupees beside the paise (be2 79c4126)");
+    assert.deepEqual(Object.keys(note).slice(7, 10), ["currency", "amount", "totalPaise"]);
   });
 
   it("a same-day hold and restore credits nothing; a hold by reports pauses too", async () => {

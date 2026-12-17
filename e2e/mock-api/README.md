@@ -163,8 +163,9 @@ What the mock mirrors from be1/be2 at `72eb323` (fe2-to-qa2 "mock follow-ups"):
   ADMIN_CANCELLED, OWNER_ENDED) and credits from the first held day.
 - **Credit notes** have the backend's `CreditNote` shape: `id, number
   (NIVCN/2026-27/000001), placementId, invoiceNumber, reason, daysUnused,
-  daysBooked, currency, totalPaise, taxablePaise, cgstPaise, sgstPaise,
-  igstPaise, issuedAt`. There is no rupee `amount` (W3-QA2-BE2-1).
+  daysBooked, currency, amount, totalPaise, taxablePaise, cgstPaise, sgstPaise,
+  igstPaise, issuedAt`, `amount` in rupees (`totalPaise / 100`, be2 79c4126,
+  W3-QA2-BE2-1 fixed), on the order read and a boost's end response.
 - **Admin placement cancel** needs `{"reason": "…"}` (1–500 characters): no
   body is 400 `malformed_body`, `{}` or blank is 400 `validation_failed` on
   `reason`. Recorded as `placement-cancel` with the reason.
@@ -178,6 +179,12 @@ What the mock mirrors from be1/be2 at `72eb323` (fe2-to-qa2 "mock follow-ups"):
   400. A retry carries the first order's id.
 - Boost move and end of a placement that is not LIVE are 409
   `placement_not_active`.
+- RC fixes (DEC-108 c, e): a search 400 about one parameter carries
+  `errors[{field, code: "invalid_parameter", message}]` (an unknown
+  `furnishing` value included), and `/api/v1/home` and `/api/v1/home/{city}`
+  send a strong ETag (`"home-…"`, the content without impression tokens,
+  turning over every 6 h) and Last-Modified; `If-None-Match`, or
+  `If-Modified-Since` alone, answers 304 with the same Cache-Control.
 
 ## Canned responses
 

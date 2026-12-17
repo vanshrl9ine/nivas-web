@@ -261,3 +261,40 @@ describe("canned fixtures (--fixtures)", () => {
     assert.equal((await canned.api("/api/v1/search?city=bengaluru")).status, 200);
   });
 });
+
+describe("RC fixes (DEC-108 c, e)", () => {
+  it("search 400s about one parameter name it with code invalid_parameter (W3-QA1-BE2-1)", async () => {
+    const cases = [
+      ["/api/v1/search?city=bengaluru&minPrice=50000&maxPrice=10000", "minPrice"],
+      ["/api/v1/search/promoted?surfaces=SIMILAR_RAIL,SEARCH_TOP&forListing=00000000-0000-4000-8000-000000000000", "surfaces"],
+      ["/api/v1/search/promoted?surfaces=SEARCH_TOP&listingType=RENT&city=bengaluru&furnishing=FURNISHED", "furnishing"],
+      ["/api/v1/search?city=bengaluru&bedrooms=-1", "bedrooms"],
+    ];
+    for (const [path, field] of cases) {
+      const r = await mock.api(path);
+      assert.equal(r.status, 400, path);
+      assert.equal(r.json.code, "invalid_parameter");
+      assert.equal(r.json.errors[0].field, field);
+      assert.equal(r.json.errors[0].code, "invalid_parameter");
+      assert.ok(r.json.errors[0].message);
+    }
+    assert.equal((await mock.api("/api/v1/search?city=bengaluru&furnishing=SEMI_FURNISHED")).status, 200);
+  });
+
+  it("home pages send a strong ETag and Last-Modified and answer 304 (W3-QA1-BE2-3)", async () => {
+    for (const path of ["/api/v1/home", "/api/v1/home/bengaluru"]) {
+      const first = await mock.api(path);
+      const etag = first.headers.get("etag");
+      assert.match(etag, /^"home-[0-9a-f]+"$/);
+      assert.equal((await mock.api(path)).headers.get("etag"), etag, "the same content, the same ETag (tokens aside)");
+      const lastModified = first.headers.get("last-modified");
+      assert.ok(Date.parse(lastModified));
+      const byTag = await mock.api(path, { headers: { "If-None-Match": etag } });
+      assert.equal(byTag.status, 304);
+      assert.equal(byTag.text, "");
+      assert.equal(byTag.headers.get("cache-control"), first.headers.get("cache-control"));
+      assert.equal((await mock.api(path, { headers: { "If-Modified-Since": lastModified } })).status, 304);
+      assert.equal((await mock.api(path, { headers: { "If-None-Match": '"other"', "If-Modified-Since": lastModified } })).status, 200);
+    }
+  });
+});

@@ -5,6 +5,7 @@ import { PRIVATE, PUBLIC, ok, problem } from "../lib/http.mjs";
 import { isLive, page, sellerOf, summary } from "../lib/project.mjs";
 import { facetsAndStats, matches, median, parseCriteria, runSearch } from "../lib/search.mjs";
 import { istDay, signToken } from "../lib/util.mjs";
+import { createHash } from "node:crypto";
 
 const SERVABLE = new Set(["SEARCH_TOP", "LOCALITY_TOP", "SEARCH_SIDEBAR", "SIMILAR_RAIL"]);
 const KNOWN_SURFACES = new Set([...SERVABLE, "ALERT_EMAIL", "CITY_HOME_HERO", "CITY_HOME_FEATURED", "NATIONAL_HOME_HERO"]);
@@ -79,6 +80,26 @@ function homeResponse(state, options, city) {
   return { city: city ? { slug: city.slug, name: city.name } : null, takeover: false, sections };
 }
 
+const HOME_TURNOVER_MS = 6 * 3600 * 1000;
+
+/**
+ * A home page with a strong ETag and Last-Modified (W3-QA1-BE2-3, be2 e5855f5, DEC-108 e): the ETag hashes the
+ * content without its impression tokens and turns over every 6 h, so cached tokens are refreshed; `If-None-Match`
+ * with it, or else `If-Modified-Since` not before Last-Modified, is 304 with no body and the same Cache-Control.
+ */
+function homeAnswer(state, body, requestHeaders) {
+  const bucket = Math.floor(Date.now() / HOME_TURNOVER_MS);
+  const content = JSON.stringify(body, (key, value) => (key === "impressionToken" ? undefined : value));
+  const etag = `"home-${createHash("sha256").update(`${bucket}:${content}`).digest("hex").slice(0, 24)}"`;
+  const shown = new Set(body.sections.flatMap((section) => section.listings.map((l) => l.id)));
+  const changed = state.listings.filter((l) => shown.has(l.id)).map((l) => Date.parse(l.updatedAt ?? l.publishedAt ?? 0) || 0);
+  const lastModified = Math.floor(Math.max(bucket * HOME_TURNOVER_MS, ...changed) / 1000) * 1000;
+  const headers = { ...PUBLIC(60, ", s-maxage=300"), ETag: etag, "Last-Modified": new Date(lastModified).toUTCString() };
+  const since = Date.parse(requestHeaders["if-modified-since"] ?? "");
+  if (!requestHeaders["if-none-match"] && Number.isFinite(since) && since >= lastModified) return { status: 304, body: undefined, headers };
+  return ok(body, headers);
+}
+
 function haversineKm(a, b) {
   const rad = (d) => (d * Math.PI) / 180;
   const dLat = rad(b.latitude - a.latitude);
@@ -107,12 +128,12 @@ export function register(router) {
     return ok(pool.sort((a, b) => b.viewCount - a.viewCount || a.id.localeCompare(b.id)).slice(0, limit).map((l) => summary(state, l)), PUBLIC(60, ", s-maxage=300"));
   }, { group: "trending" });
 
-  router.add("GET", "/api/v1/home", ({ state, options }) => ok(homeResponse(state, options, null), PUBLIC(60, ", s-maxage=300")), { group: "home" });
+  router.add("GET", "/api/v1/home", ({ state, options, headers }) => homeAnswer(state, homeResponse(state, options, null), headers), { group: "home" });
 
-  router.add("GET", "/api/v1/home/:city", ({ params, state, options }) => {
+  router.add("GET", "/api/v1/home/:city", ({ params, state, options, headers }) => {
     const found = findCity(params.city);
     if (!found) return problem(404, "city_not_found", `No city ${params.city}`);
-    return ok(homeResponse(state, options, found.city), PUBLIC(60, ", s-maxage=300"));
+    return homeAnswer(state, homeResponse(state, options, found.city), headers);
   }, { group: "home" });
 
   // -- promoted serving (BE2-15) ----------------------------------------------
@@ -124,7 +145,10 @@ export function register(router) {
     const emptyBody = (context) => ({ context, top: [], sidebar: [], rail: [] });
 
     if (surfaces.includes("SIMILAR_RAIL")) {
-      if (surfaces.length > 1) return problem(400, "invalid_parameter", "SIMILAR_RAIL cannot be mixed with other surfaces");
+      if (surfaces.length > 1) {
+        const detail = "SIMILAR_RAIL cannot be mixed with other surfaces";
+        return problem(400, "invalid_parameter", detail, { errors: [{ field: "surfaces", code: "invalid_parameter", message: detail }] });
+      }
       const forListing = query.get("forListing");
       if (!forListing) return problem(400, "invalid_parameter", "SIMILAR_RAIL needs forListing");
       const v = state.listingByIdOrRef(forListing);

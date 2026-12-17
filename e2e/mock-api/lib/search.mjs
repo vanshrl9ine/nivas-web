@@ -20,11 +20,15 @@ const NUM = (query, key) => {
 };
 
 const LISTING_TYPES = new Set(["RENT", "SALE"]);
+const FURNISHINGS = new Set(["UNFURNISHED", "SEMI_FURNISHED", "FULLY_FURNISHED"]);
 const SORTS = new Set(["RELEVANCE", "PRICE_ASC", "PRICE_DESC", "AREA_DESC", "NEWEST", "DISTANCE"]);
 
 /** Parses /search parameters. Returns `{criteria}` or `{error}` (a problem response). */
 export function parseCriteria(query) {
-  const bad = (detail) => ({ error: problem(400, "invalid_parameter", detail) });
+  // W3-QA1-BE2-1 (be2 394704e, DEC-108 c): a 400 about one parameter names it in errors[{field, code, message}].
+  const bad = (detail, field) => ({
+    error: problem(400, "invalid_parameter", detail, field ? { errors: [{ field, code: "invalid_parameter", message: detail }] } : {}),
+  });
   const c = {};
   const city = query.get("city") ?? query.get("citySlug");
   if (city) {
@@ -34,24 +38,27 @@ export function parseCriteria(query) {
   c.localitySlugs = LIST(query, "localitySlugs").map((s) => s.toLowerCase());
   const lt = query.get("listingType");
   if (lt) {
-    if (!LISTING_TYPES.has(lt)) return bad("listingType must be RENT or SALE");
+    if (!LISTING_TYPES.has(lt)) return bad("listingType must be RENT or SALE", "listingType");
     c.listingType = lt;
   }
   c.propertyTypes = LIST(query, "propertyTypes");
   for (const key of ["minPrice", "maxPrice", "minAreaSqft", "maxAreaSqft"]) {
     const v = NUM(query, key);
-    if (Number.isNaN(v) || v < 0) return bad(`${key} must be a non-negative number`);
+    if (Number.isNaN(v) || v < 0) return bad(`${key} must be a non-negative number`, key);
     c[key] = v;
   }
-  if (c.minPrice !== undefined && c.maxPrice !== undefined && c.minPrice > c.maxPrice) return bad("minPrice is above maxPrice");
+  if (c.minPrice !== undefined && c.maxPrice !== undefined && c.minPrice > c.maxPrice) return bad("minPrice is above maxPrice", "minPrice");
   c.bedrooms = LIST(query, "bedrooms").map(Number);
-  if (c.bedrooms.some((b) => !Number.isInteger(b) || b < 0)) return bad("bedrooms must be non-negative integers");
+  if (c.bedrooms.some((b) => !Number.isInteger(b) || b < 0)) return bad("bedrooms must be non-negative integers", "bedrooms");
   const sellerType = query.get("sellerType");
   if (sellerType) {
-    if (!["OWNER", "AGENT"].includes(sellerType)) return bad("sellerType must be OWNER or AGENT");
+    if (!["OWNER", "AGENT"].includes(sellerType)) return bad("sellerType must be OWNER or AGENT", "sellerType");
     c.sellerType = sellerType;
   }
   c.furnishing = LIST(query, "furnishing");
+  // A value the Furnishing enum does not have is a binding failure on the backend: 400 on `furnishing`.
+  const furnishing = c.furnishing.find((f) => !FURNISHINGS.has(f));
+  if (furnishing) return bad(`furnishing: ${furnishing} is not one of UNFURNISHED, SEMI_FURNISHED, FULLY_FURNISHED`, "furnishing");
   c.amenities = LIST(query, "amenities");
   c.verifiedOnly = query.get("verifiedOnly") === "true";
   c.q = (query.get("q") ?? "").trim().toLowerCase();
@@ -59,12 +66,12 @@ export function parseCriteria(query) {
   if (polygon) {
     const points = polygon.split(";").map((p) => p.split(",").map(Number));
     if (points.length < 3 || points.length > 20 || points.some((p) => p.length !== 2 || p.some((n) => !Number.isFinite(n)))) {
-      return bad("polygon needs 3 to 20 lat,lon vertices");
+      return bad("polygon needs 3 to 20 lat,lon vertices", "polygon");
     }
     c.polygon = points;
   }
   const sort = query.get("sort");
-  if (sort && !SORTS.has(sort.split(",")[0])) return bad("unknown sort");
+  if (sort && !SORTS.has(sort.split(",")[0])) return bad("unknown sort", "sort");
   c.sort = sort ? sort.split(",")[0] : "RELEVANCE";
   const pageIndex = NUM(query, "page");
   const size = NUM(query, "size");

@@ -55,7 +55,7 @@ const invoiceNumber = (order) => `NIV/2026-27/${order.id.slice(0, 6).toUpperCase
 /**
  * A credit note for booked days not delivered (CreditNoteService, BE2-04, DEC-96): only on a paid order,
  * its share of the amount for the unused days, rounded down to the paisa, GST carved out the invoice's way.
- * The shape is the backend's `CreditNote` record at 72eb323 (`totalPaise`, no rupee `amount`).
+ * The shape is the backend's `CreditNote` record (be2 79c4126): `amount` in rupees (`totalPaise / 100`) after `currency`.
  */
 function credit(state, pl, unused, reason, heldFrom = null) {
   const order = state.orders.find((o) => o.key === pl.orderKey);
@@ -72,7 +72,7 @@ function credit(state, pl, unused, reason, heldFrom = null) {
   const tax = totalPaise - taxablePaise;
   const note = {
     id: newId("credit-note"), number: `NIVCN/2026-27/${String(state.creditNoteSequence).padStart(6, "0")}`, placementId: pl.placementId,
-    invoiceNumber: invoiceNumber(order), reason, daysUnused: unused, daysBooked: booked, currency: "INR", totalPaise, taxablePaise,
+    invoiceNumber: invoiceNumber(order), reason, daysUnused: unused, daysBooked: booked, currency: "INR", amount: totalPaise / 100, totalPaise, taxablePaise,
     cgstPaise: intra ? Math.floor(tax / 2) : 0, sgstPaise: intra ? tax - Math.floor(tax / 2) : 0, igstPaise: intra ? 0 : tax, issuedAt: isoNow(),
   };
   if (heldFrom) note.heldFrom = heldFrom;

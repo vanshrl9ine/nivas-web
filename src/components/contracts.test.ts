@@ -136,15 +136,18 @@ describe("shared contracts other lanes mount", () => {
   });
 
   it("takes the detail page's listing and seller, and never prints a phone number", () => {
-    const markup =
-      html(
-        createElement(
-          AuthProvider,
-          null,
-          createElement(ContactCard, { listing: detail, seller: detail.seller }),
-          createElement(StickyContactBar, { listing: detail }),
-        ),
-      ) + html(createElement(ReportListingButton, { listingId: detail.id }));
+    // The root layout's AuthProvider wraps all three on the page; the report
+    // button asks it whether the viewer is the seller (PM-SELLER-10).
+    const markup = html(
+      createElement(
+        AuthProvider,
+        null,
+        createElement(ContactCard, { listing: detail, seller: detail.seller }),
+        createElement(StickyContactBar, { listing: detail }),
+        createElement(ReportListingButton, { listingId: detail.id }),
+      ),
+    );
+    expect(markup).toContain("Report this listing");
     expect(visibleText(markup)).not.toMatch(PHONE);
     expect(markup).not.toContain("tel:");
     expect(markup).not.toContain("wa.me");

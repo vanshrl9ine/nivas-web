@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { authApi } from "@/lib/api/endpoints";
-import { indianMobileE164 } from "@/lib/contact-reveal";
+import { indianMobileE164, MOBILE_PLACEHOLDER } from "@/lib/contact-reveal";
 import { resetErrorMessage, sentMessage } from "@/lib/password-reset";
 import { passwordProblem } from "@/lib/validation";
 
@@ -179,7 +179,7 @@ function PhoneReset() {
               inputMode="numeric"
               autoComplete="tel-national"
               required
-              placeholder="98765 43210"
+              placeholder={MOBILE_PLACEHOLDER}
               className="rounded-l-none"
               value={phone}
               onChange={(event) => setPhone(event.target.value)}

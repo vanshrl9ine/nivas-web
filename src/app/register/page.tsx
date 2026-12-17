@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -14,17 +14,15 @@ import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
-import { indianMobileE164 } from "@/lib/contact-reveal";
+import { indianMobileE164, MOBILE_PLACEHOLDER } from "@/lib/contact-reveal";
 import { safeInternalHref } from "@/lib/links";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordProblem } from "@/lib/validation";
 
 export default function RegisterPage() {
-  // useSearchParams needs a Suspense boundary on a prerendered page.
-  return (
-    <Suspense>
-      <RegisterView />
-    </Suspense>
-  );
+  // No Suspense boundary: the layout renders this page per request, so the
+  // query string is known on the server and the whole page is in the first
+  // HTML, not streamed in after the footer (PM-ADMIN-SEO-01).
+  return <RegisterView />;
 }
 
 function RegisterView() {
@@ -159,7 +157,7 @@ function RegisterView() {
                   id="phone"
                   inputMode="numeric"
                   autoComplete="tel-national"
-                  placeholder="98765 43210"
+                  placeholder={MOBILE_PLACEHOLDER}
                   className="rounded-l-none"
                   value={form.phone}
                   onChange={(event) => setForm({ ...form, phone: event.target.value })}

@@ -9,7 +9,7 @@ import { track } from "@/lib/analytics";
 import { ApiError } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
 import type { UserResponse } from "@/lib/api/types";
-import { indianMobileE164, verifyPhoneMessage } from "@/lib/contact-reveal";
+import { indianMobileE164, MOBILE_PLACEHOLDER, verifyPhoneMessage } from "@/lib/contact-reveal";
 
 /**
  * Verify the signed-in account's mobile number in place (§3.7
@@ -96,7 +96,7 @@ export function VerifyPhone({
               id={`${idPrefix}-phone`}
               inputMode="numeric"
               autoComplete="tel-national"
-              placeholder="98765 43210"
+              placeholder={MOBILE_PLACEHOLDER}
               className="rounded-l-none"
               value={phone}
               onChange={(event) => setPhone(event.target.value)}

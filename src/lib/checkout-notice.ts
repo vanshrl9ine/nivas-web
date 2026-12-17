@@ -79,3 +79,28 @@ export function slotAvailability(
   }
   return count === 0 ? { kind: "sold-out" } : { kind: "left", count };
 }
+
+/** The way out of a full plan while paid plans are off (PM-SELLER-05, DEC-112 c: never "upgrade"). */
+export const PLAN_FULL_CTA = "Close a listing to publish another";
+
+/** True when the plan has no live listing left to publish into. */
+export function planIsFull(
+  entitlements: Pick<EntitlementsResponse, "listingsRemaining"> | null | undefined,
+): boolean {
+  return entitlements != null && entitlements.listingsRemaining <= 0;
+}
+
+/**
+ * What a full plan means, said before the seller tries to publish
+ * (PM-SELLER-05). A bigger plan is offered only while paid plans are on.
+ */
+export function planFullMessage(
+  entitlements: Pick<EntitlementsResponse, "listingsAllowed">,
+  paid: boolean,
+): string {
+  const inUse =
+    entitlements.listingsAllowed === 1
+      ? "Your plan's one live listing is in use."
+      : `All ${entitlements.listingsAllowed} live listings on your plan are in use.`;
+  return `${inUse} Close a listing to publish another${paid ? ", or choose a bigger plan" : ""}.`;
+}

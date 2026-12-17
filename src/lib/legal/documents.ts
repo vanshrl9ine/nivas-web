@@ -1,7 +1,18 @@
-import { COMPANY, mailbox } from "./company";
+import { COMPANY, type LegalConfig, type LegalField, mailbox, type MailboxName } from "./company";
 
-/** A paragraph, a bulleted list, or a paragraph with one email link. */
+/**
+ * A paragraph, a bulleted list, or a paragraph with one of our mailboxes. Text
+ * may name a company value as `{legalName}`, `{registeredOffice}`,
+ * `{grievanceOfficer}`, `{grievanceDesignation}` or `{grievancePhone}`: those
+ * are runtime config (DEC-112 a), filled in per request by `fillLegalDocument()`.
+ */
 export type LegalBlock =
+  | string
+  | { list: string[] }
+  | { before: string; mailbox: MailboxName; after?: string };
+
+/** A block once the config is filled in: the mailbox is an address. */
+export type FilledLegalBlock =
   | string
   | { list: string[] }
   | { before: string; email: string; after?: string };
@@ -91,7 +102,7 @@ export const PRIVACY: LegalDocument = {
         "You can see and correct your details in your account, delete your account, turn alerts off from any alert email, and withdraw consent to analytics cookies at any time from Cookie settings at the foot of every page.",
         {
           before: "For anything else, including a copy of your data, write to",
-          email: mailbox("privacy"),
+          mailbox: "privacy",
           after:
             ". If you are not satisfied with our answer, you can contact our Grievance Officer.",
         },
@@ -113,7 +124,7 @@ export const TERMS: LegalDocument = {
     "The terms for using Nivas to search for homes, post listings and contact owners and agents.",
   updated: UPDATED,
   draft: true,
-  intro: `These terms apply when you use ${COMPANY.brand}, operated by ${COMPANY.legalName}. By using the site you agree to them.`,
+  intro: `These terms apply when you use ${COMPANY.brand}, operated by {legalName}. By using the site you agree to them.`,
   sections: [
     {
       heading: "What Nivas is",
@@ -231,7 +242,7 @@ export const REFUNDS: LegalDocument = {
         "Refunds go back to the way you paid, normally within 5–7 working days of approval; your bank may take longer to show it.",
         {
           before: "To ask about a payment or refund, write to",
-          email: mailbox("support"),
+          mailbox: "support",
           after: " with your order number.",
         },
       ],
@@ -288,10 +299,11 @@ export const GRIEVANCE: LegalDocument = {
     {
       heading: "Grievance Officer",
       body: [
-        COMPANY.grievanceOfficer,
-        COMPANY.legalName,
-        COMPANY.registeredOffice,
-        { before: "Email:", email: mailbox("grievance") },
+        "{grievanceOfficer}, {grievanceDesignation}",
+        "{legalName}",
+        "{registeredOffice}",
+        "Phone: {grievancePhone}",
+        { before: "Email:", mailbox: "grievance" },
       ],
     },
     {
@@ -328,7 +340,7 @@ export const CONTACT: LegalDocument = {
   sections: [
     {
       heading: "Help with your account or a listing",
-      body: [{ before: "Write to", email: mailbox("support"), after: "." }],
+      body: [{ before: "Write to", mailbox: "support", after: "." }],
     },
     {
       heading: "A problem with a listing",
@@ -339,17 +351,17 @@ export const CONTACT: LegalDocument = {
     {
       heading: "Privacy and complaints",
       body: [
-        { before: "For your data, write to", email: mailbox("privacy"), after: "." },
+        { before: "For your data, write to", mailbox: "privacy", after: "." },
         {
           before: "For a formal complaint, write to our Grievance Officer at",
-          email: mailbox("grievance"),
+          mailbox: "grievance",
           after: ".",
         },
       ],
     },
     {
       heading: "Post",
-      body: [COMPANY.legalName, COMPANY.registeredOffice],
+      body: ["{legalName}", "{registeredOffice}"],
     },
   ],
 };
@@ -396,6 +408,59 @@ export const LEGAL_DOCUMENTS: readonly LegalDocument[] = [
   REFUNDS,
   GRIEVANCE,
 ];
+
+/** A document with its text as a page shows it. */
+export interface FilledLegalDocument extends Omit<LegalDocument, "sections"> {
+  sections: { heading: string; body: FilledLegalBlock[] }[];
+}
+
+const FIELD_TOKEN =
+  /\{(legalName|registeredOffice|grievanceOfficer|grievanceDesignation|grievancePhone)\}/g;
+
+function fillText(text: string, config: LegalConfig): string {
+  return text.replace(FIELD_TOKEN, (_, field: LegalField) => config[field]);
+}
+
+/** True when the document names a company value or a mailbox, so its page reads the config. */
+export function needsLegalConfig(doc: LegalDocument): boolean {
+  const texts = [doc.intro];
+  for (const section of doc.sections) {
+    for (const block of section.body) {
+      if (typeof block === "string") texts.push(block);
+      else if ("list" in block) texts.push(...block.list);
+      else return true;
+    }
+  }
+  return texts.some((text) => new RegExp(FIELD_TOKEN.source).test(text));
+}
+
+/**
+ * Fills the company values and mailboxes into a document, for one request. A
+ * document that needs them can't be shown without the config, so a page can
+ * never publish a token or a stale value.
+ */
+export function fillLegalDocument(doc: LegalDocument, config?: LegalConfig): FilledLegalDocument {
+  if (!config) {
+    if (needsLegalConfig(doc)) throw new Error(`${doc.path} needs the legal config (legalConfig())`);
+    return doc as FilledLegalDocument;
+  }
+  return {
+    ...doc,
+    intro: fillText(doc.intro, config),
+    sections: doc.sections.map((section) => ({
+      heading: section.heading,
+      body: section.body.map((block): FilledLegalBlock => {
+        if (typeof block === "string") return fillText(block, config);
+        if ("list" in block) return { list: block.list.map((item) => fillText(item, config)) };
+        return {
+          before: fillText(block.before, config),
+          email: mailbox(block.mailbox, config),
+          ...(block.after === undefined ? {} : { after: fillText(block.after, config) }),
+        };
+      }),
+    })),
+  };
+}
 
 /** For the release check (DEC-09): the pages still showing the DRAFT notice. */
 export function draftLegalPages(): string[] {

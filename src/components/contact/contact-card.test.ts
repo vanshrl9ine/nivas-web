@@ -160,10 +160,10 @@ describe("ContactCard (FE2-03)", () => {
     expect(markup).toContain('href="/privacy"');
   });
 
-  it("takes a 10-digit number after a fixed +91, with a pattern placeholder", () => {
+  it("takes a 10-digit number after a fixed +91, hinted in words (PM-SEEKER-07)", () => {
     const markup = render();
     expect(markup).toContain(">+91<");
-    expect(markup).toContain('placeholder="98765 43210"');
+    expect(markup).toContain('placeholder="10-digit mobile number"');
     expect(markup).toContain('inputMode="numeric"');
   });
 

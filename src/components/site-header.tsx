@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
 import { activeNavHref } from "@/lib/nav";
 import { cn } from "@/lib/utils";
@@ -155,7 +156,7 @@ export function SiteHeader() {
                   <div className="truncate text-xs text-muted-foreground">
                     {user.email ?? user.phone}
                   </div>
-                  <div className="mt-1 text-xs text-muted-foreground">{user.role}</div>
+                  <div className="mt-1 text-xs text-muted-foreground">{roleLabel(user.role)}</div>
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {isOwner && (
@@ -209,4 +210,16 @@ export function SiteHeader() {
       </div>
     </header>
   );
+}
+
+const ROLE_LABELS: Record<Role, string> = {
+  SEEKER: "Home seeker",
+  OWNER: "Owner",
+  AGENT: "Agent",
+  ADMIN: "Nivas admin",
+};
+
+/** The account menu's role line in words, never the raw enum (PM-SELLER-09). */
+export function roleLabel(role: Role | string): string {
+  return ROLE_LABELS[role as Role] ?? "Account";
 }

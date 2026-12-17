@@ -13,11 +13,25 @@ vi.mock("radix-ui", async (importOriginal) => {
   };
 });
 
+// Signed out unless a test says the viewer owns the listing (PM-SELLER-10).
+const viewer = vi.hoisted(() => ({ own: false }));
+vi.mock("@/components/contact/use-contact-reveal", () => ({ useOwnListing: () => viewer.own }));
+
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 import { ReportListingButton, ReportListingDialog } from "./report-listing-button";
 
 describe("ReportListingButton (FE2-10)", () => {
+  it("is not offered to the listing's own seller (PM-SELLER-10)", () => {
+    viewer.own = true;
+    try {
+      const markup = renderToStaticMarkup(createElement(ReportListingButton, { listingId: "l1" }));
+      expect(markup).toBe("");
+    } finally {
+      viewer.own = false;
+    }
+  });
+
   it("renders a labelled button and no dialog until pressed", () => {
     const markup = renderToStaticMarkup(createElement(ReportListingButton, { listingId: "l1" }));
     expect(markup).toContain("Report this listing");

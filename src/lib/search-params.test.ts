@@ -5,10 +5,13 @@ import {
   canonicalCity,
   countActiveFilters,
   criteriaFromSearchParams,
+  criteriaSummary,
   criteriaToSearchParams,
   describeSearch,
   hasActiveFilters,
+  localityNameFromSlug,
   parseBound,
+  placePhrase,
 } from "@/lib/search-params";
 
 /**
@@ -261,5 +264,46 @@ describe("describeSearch", () => {
 
   it("falls back to Homes", () => {
     expect(describeSearch({}, price)).toBe("Homes");
+  });
+
+  it("names the locality before the city (PM-SEEKER-06)", () => {
+    const criteria: SearchCriteria = {
+      city: "Bengaluru",
+      localitySlugs: ["bengaluru-koramangala"],
+      listingType: "RENT",
+      propertyTypes: ["APARTMENT", "PENTHOUSE", "STUDIO"],
+      bedrooms: [2],
+    };
+    expect(describeSearch(criteria, price)).toBe("2 BHK to rent in Koramangala, Bengaluru");
+    expect(criteriaSummary(criteria, price)).toBe("to rent · 2 BHK · Koramangala, Bengaluru");
+    // The same search, read back from the URL the landing page's sort link builds.
+    const fromUrl = criteriaFromSearchParams(
+      new URLSearchParams(
+        "city=Bengaluru&localitySlugs=bengaluru-koramangala&listingType=RENT&propertyTypes=APARTMENT&propertyTypes=PENTHOUSE&propertyTypes=STUDIO&bedrooms=2&sort=PRICE_ASC",
+      ),
+    );
+    expect(describeSearch(fromUrl, price)).toBe("2 BHK to rent in Koramangala, Bengaluru");
+  });
+
+  it("names two localities, counts more, and reads a slug without its city", () => {
+    expect(localityNameFromSlug("bengaluru-hsr-layout", "Bengaluru")).toBe("Hsr Layout");
+    expect(localityNameFromSlug("navi-mumbai-vashi", "Navi Mumbai")).toBe("Vashi");
+    expect(localityNameFromSlug("koramangala")).toBe("Koramangala");
+    const two = {
+      city: "Bengaluru",
+      localitySlugs: ["bengaluru-koramangala", "bengaluru-indiranagar"],
+    };
+    expect(placePhrase(two)).toBe("Koramangala or Indiranagar, Bengaluru");
+    expect(
+      placePhrase({ ...two, localitySlugs: [...two.localitySlugs, "bengaluru-hsr-layout"] }),
+    ).toBe("Koramangala and 2 more localities, Bengaluru");
+    expect(
+      placePhrase({ city: "Bengaluru", localitySlugs: ["bengaluru-hsr-layout"] }, (slug) =>
+        slug === "bengaluru-hsr-layout" ? "HSR Layout" : undefined,
+      ),
+    ).toBe("HSR Layout, Bengaluru");
+    expect(placePhrase({ city: "pune" })).toBe("Pune");
+    expect(placePhrase({})).toBeUndefined();
+    expect(criteriaSummary({}, price)).toBe("no filters");
   });
 });

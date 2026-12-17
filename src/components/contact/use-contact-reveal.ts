@@ -101,6 +101,22 @@ export function useContactReveal(listingId: string, ctaLocation: CtaLocation): C
   return { state, origin, start, verified, cancel };
 }
 
+// One `GET /viewer` per viewer and listing while it is in flight: the contact
+// card, the mobile bar and the report button all ask on the same render.
+const viewerRequests = new Map<string, Promise<boolean>>();
+
+export function askOwn(key: string, listingId: string): Promise<boolean> {
+  let request = viewerRequests.get(key);
+  if (!request) {
+    request = contactApi
+      .viewer(listingId)
+      .then((answer) => answer.own === true)
+      .finally(() => viewerRequests.delete(key));
+    viewerRequests.set(key, request);
+  }
+  return request;
+}
+
 /** Whether the signed-in viewer is this listing's seller (`GET /viewer`); false when unknown. */
 export function useOwnListing(listingId: string): boolean {
   const { user } = useAuth();
@@ -110,10 +126,10 @@ export function useOwnListing(listingId: string): boolean {
   useEffect(() => {
     if (!userId) return;
     let cancelled = false;
-    contactApi
-      .viewer(listingId)
-      .then((answer) => {
-        if (!cancelled) setOwn({ id: `${userId}:${listingId}`, own: answer.own === true });
+    const key = `${userId}:${listingId}`;
+    askOwn(key, listingId)
+      .then((isOwn) => {
+        if (!cancelled) setOwn({ id: key, own: isOwn });
       })
       .catch(() => {
         // Unknown: show the contact buttons; the reveal answers 409 own_listing anyway.

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -16,17 +16,17 @@ import { ApiError } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
 import type { OtpChannel, OtpRequestedResponse, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
+import { MOBILE_PLACEHOLDER } from "@/lib/contact-reveal";
 import { safeInternalHref } from "@/lib/links";
 import { signInErrorMessage } from "@/lib/sign-in-errors";
 import { track } from "@/lib/analytics";
 import { whatsappEnabled, whatsappFallback } from "@/lib/whatsapp";
 
 export default function LoginPage() {
-  return (
-    <Suspense>
-      <LoginView />
-    </Suspense>
-  );
+  // No Suspense boundary: the layout renders this page per request, so the
+  // query string is known on the server and the whole page is in the first
+  // HTML, not streamed in after the footer (PM-ADMIN-SEO-01).
+  return <LoginView />;
 }
 
 function LoginView() {
@@ -250,7 +250,7 @@ function OtpForm({
             // Matches the backend: 10 to 18 digits and spaces, optional leading +.
             pattern="\+?[0-9 ]{10,18}"
             title="A 10-digit Indian number, or the full number with its country code"
-            placeholder="98765 43210"
+            placeholder={MOBILE_PLACEHOLDER}
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
           />

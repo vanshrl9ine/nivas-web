@@ -1,0 +1,238 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { LegalPage } from "@/components/legal/legal-page";
+
+import {
+  assertLegalConfig,
+  LEGAL_PLACEHOLDERS,
+  LEGAL_VARIABLES,
+  legalConfig,
+  LegalConfigError,
+  legalConfigProblems,
+  mailbox,
+  MAILBOXES,
+} from "./company";
+import {
+  CONTACT,
+  fillLegalDocument,
+  GRIEVANCE,
+  LEGAL_DOCUMENTS,
+  needsLegalConfig,
+  PRIVACY,
+  REFUNDS,
+  TERMS,
+} from "./documents";
+import { refuseToStartWithoutLegalConfig } from "./startup";
+
+const FILLED = {
+  NIVAS_LEGAL_NAME: "Nivas Homes Private Limited",
+  NIVAS_LEGAL_REGISTERED_OFFICE: "12 MG Road, Bengaluru 560001",
+  NIVAS_LEGAL_GRIEVANCE_OFFICER: "A. Officer",
+  NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: "Grievance Officer and Head of Trust",
+  NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: "+91 80 1234 5678",
+  NIVAS_MAIL_DOMAIN: "nivas.in",
+};
+const PRODUCTION = { NIVAS_ENV: "production", ...FILLED };
+
+describe("legal config (PM-SEEKER-02/03, DEC-112 a)", () => {
+  it("names exactly the six variables OPS-9 lists", () => {
+    expect(Object.values(LEGAL_VARIABLES)).toEqual([
+      "NIVAS_LEGAL_NAME",
+      "NIVAS_LEGAL_REGISTERED_OFFICE",
+      "NIVAS_LEGAL_GRIEVANCE_OFFICER",
+      "NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION",
+      "NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE",
+      "NIVAS_MAIL_DOMAIN",
+    ]);
+  });
+
+  it("reads the values from the environment at call time", () => {
+    expect(legalConfig(FILLED)).toEqual({
+      legalName: "Nivas Homes Private Limited",
+      registeredOffice: "12 MG Road, Bengaluru 560001",
+      grievanceOfficer: "A. Officer",
+      grievanceDesignation: "Grievance Officer and Head of Trust",
+      grievancePhone: "+91 80 1234 5678",
+      mailDomain: "nivas.in",
+    });
+    vi.stubEnv("NIVAS_MAIL_DOMAIN", "Example.IN");
+    try {
+      expect(legalConfig().mailDomain).toBe("example.in");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps the placeholders outside production", () => {
+    for (const env of [{}, { NIVAS_ENV: "local" }, { NIVAS_ENV: "staging" }]) {
+      expect(legalConfig(env)).toEqual(LEGAL_PLACEHOLDERS);
+      expect(() => assertLegalConfig(env)).not.toThrow();
+    }
+  });
+
+  it("builds support@, grievance@ and privacy@ at the mail domain, never the site host", () => {
+    expect(MAILBOXES.map((name) => mailbox(name, legalConfig(FILLED)))).toEqual([
+      "support@nivas.in",
+      "grievance@nivas.in",
+      "privacy@nivas.in",
+    ]);
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "http://localhost:3000");
+    try {
+      expect(mailbox("grievance", legalConfig({}))).toBe("grievance@nivas.example");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("rejects a mail domain with a port, a scheme, a path, an @ or www.", () => {
+    for (const bad of [
+      "localhost:3000",
+      "https://nivas.in",
+      "nivas.in/",
+      "a@nivas.in",
+      "www.nivas.in",
+      "localhost",
+    ]) {
+      const problems = legalConfigProblems({ ...FILLED, NIVAS_MAIL_DOMAIN: bad });
+      expect(problems, bad).toHaveLength(1);
+      expect(problems[0]).toMatch(/^NIVAS_MAIL_DOMAIN /);
+      // Outside production a bad domain falls back to the placeholder.
+      expect(legalConfig({ NIVAS_MAIL_DOMAIN: bad }).mailDomain).toBe("nivas.example");
+    }
+  });
+
+  it("refuses production with a missing or bracketed value, naming variables but not values", () => {
+    expect(() => assertLegalConfig(PRODUCTION)).not.toThrow();
+    expect(() => legalConfig({ NIVAS_ENV: "production" })).toThrow(LegalConfigError);
+    try {
+      assertLegalConfig({
+        ...PRODUCTION,
+        NIVAS_LEGAL_NAME: " ",
+        NIVAS_LEGAL_GRIEVANCE_OFFICER: "[Name of the Grievance Officer]",
+      });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(LegalConfigError);
+      expect((error as LegalConfigError).problems).toEqual([
+        "NIVAS_LEGAL_NAME is not set",
+        "NIVAS_LEGAL_GRIEVANCE_OFFICER is still a bracketed placeholder",
+      ]);
+      expect((error as Error).message).not.toContain("Grievance Officer]");
+    }
+    for (const [name, value] of Object.entries(LEGAL_PLACEHOLDERS)) {
+      if (!value.startsWith("[")) continue;
+      expect(
+        legalConfigProblems({
+          ...FILLED,
+          [LEGAL_VARIABLES[name as keyof typeof LEGAL_VARIABLES]]: value,
+        }),
+      ).toHaveLength(1);
+    }
+  });
+});
+
+describe("grievance officer phone", () => {
+  it("takes a phone number and refuses anything else in production", () => {
+    for (const good of ["+91 80 1234 5678", "080-12345678", "1800 123 4567"]) {
+      expect(
+        legalConfigProblems({ ...FILLED, NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: good }),
+        good,
+      ).toEqual([]);
+    }
+    for (const bad of ["call us", "12345", "+91 80 1234 5678 ext 2", "tel:+918012345678"]) {
+      expect(
+        legalConfigProblems({ ...FILLED, NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: bad }),
+        bad,
+      ).toEqual([
+        "NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE must be a phone number such as +91 80 1234 5678 (8 to 15 digits)",
+      ]);
+    }
+  });
+});
+
+describe("start-up check (src/instrumentation.ts)", () => {
+  it("exits with code 1 and one log line in production without the values", () => {
+    const exit = vi.fn() as unknown as (code: number) => never;
+    const log = vi.fn();
+    refuseToStartWithoutLegalConfig(
+      { NIVAS_ENV: "production", NIVAS_LEGAL_NAME: "Nivas Homes" },
+      exit,
+      log,
+    );
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(log).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls[0][0]).toMatch(
+      /^\[startup\] Refusing to start: NIVAS_ENV=production but NIVAS_LEGAL_REGISTERED_OFFICE is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE is not set; NIVAS_MAIL_DOMAIN is not set/,
+    );
+    expect(log.mock.calls[0][0]).not.toContain("Nivas Homes");
+  });
+
+  it("starts in production with every value, and always outside production", () => {
+    const exit = vi.fn() as unknown as (code: number) => never;
+    refuseToStartWithoutLegalConfig(PRODUCTION, exit, vi.fn());
+    refuseToStartWithoutLegalConfig({}, exit, vi.fn());
+    refuseToStartWithoutLegalConfig({ NIVAS_ENV: "staging" }, exit, vi.fn());
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it("is wired into instrumentation for the Node.js server, not the build", () => {
+    const source = readFileSync(join(__dirname, "../../instrumentation.ts"), "utf8");
+    expect(source).toContain("refuseToStartWithoutLegalConfig()");
+    expect(source).toContain('process.env.NEXT_PHASE === "phase-production-build"');
+  });
+});
+
+describe("legal pages fill the config per request", () => {
+  it("knows which pages name the company or a mailbox", () => {
+    const needing = LEGAL_DOCUMENTS.filter(needsLegalConfig)
+      .map((doc) => doc.path)
+      .sort();
+    expect(needing).toEqual(
+      [CONTACT, GRIEVANCE, PRIVACY, REFUNDS, TERMS].map((doc) => doc.path).sort(),
+    );
+  });
+
+  it("reads the config on each request in every page that needs it", () => {
+    for (const doc of LEGAL_DOCUMENTS) {
+      const source = readFileSync(join(__dirname, `../../app/(legal)${doc.path}/page.tsx`), "utf8");
+      const reads = /await connection\(\)/.test(source) && /legal=\{legalConfig\(\)\}/.test(source);
+      expect(reads, doc.path).toBe(needsLegalConfig(doc));
+    }
+    const account = readFileSync(join(__dirname, "../../app/account/page.tsx"), "utf8");
+    expect(account).toMatch(/await connection\(\)/);
+    expect(account).toContain('mailbox("privacy", legalConfig())');
+  });
+
+  it("refuses to render a page that needs the config without it", () => {
+    expect(() => fillLegalDocument(GRIEVANCE)).toThrow(/needs the legal config/);
+  });
+
+  it("shows the real values and mailboxes, with no token, placeholder or site host left", () => {
+    const config = legalConfig(PRODUCTION);
+    for (const doc of [CONTACT, GRIEVANCE, PRIVACY, REFUNDS, TERMS]) {
+      const markup = renderToStaticMarkup(createElement(LegalPage, { doc, legal: config }));
+      expect(markup, doc.path).not.toMatch(/\{(legalName|registeredOffice|grievanceOfficer)\}/);
+      // A bracketed placeholder such as "[Registered company name]" (not the JSON-LD arrays).
+      expect(markup, doc.path).not.toMatch(/\[[A-Za-z][^\]{}"]*\]/);
+      expect(markup, doc.path).not.toMatch(/@(localhost|www\.)/);
+      for (const match of markup.matchAll(/mailto:([^"]+)"/g)) {
+        expect(match[1]).toMatch(/^(support|grievance|privacy)@nivas\.in$/);
+      }
+    }
+    const grievance = renderToStaticMarkup(
+      createElement(LegalPage, { doc: GRIEVANCE, legal: config }),
+    );
+    expect(grievance).toContain("A. Officer, Grievance Officer and Head of Trust");
+    expect(grievance).toContain("Phone: +91 80 1234 5678");
+    expect(grievance).not.toContain("tel:");
+    expect(grievance).toContain("Nivas Homes Private Limited");
+    expect(grievance).toContain("12 MG Road, Bengaluru 560001");
+    expect(grievance).toContain('href="mailto:grievance@nivas.in"');
+    const terms = renderToStaticMarkup(createElement(LegalPage, { doc: TERMS, legal: config }));
+    expect(terms).toContain("operated by Nivas Homes Private Limited.");
+  });
+});

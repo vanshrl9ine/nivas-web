@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ImageOff } from "lucide-react";
 
@@ -28,12 +27,10 @@ import { cn } from "@/lib/utils";
 import { shownCompareRows } from "./rows";
 
 export default function ComparePage() {
-  // useSearchParams needs a Suspense boundary on a prerendered page.
-  return (
-    <Suspense>
-      <CompareView />
-    </Suspense>
-  );
+  // No Suspense boundary: the layout renders this page per request, so the
+  // query string is known on the server and the whole page is in the first
+  // HTML, not streamed in after the footer (PM-ADMIN-SEO-01).
+  return <CompareView />;
 }
 
 /** Compare homes (F-38): 2 to 4 homes side by side, chosen from the shortlist. */

@@ -41,6 +41,9 @@ import type { CheckoutResponse, EntitlementsResponse, PackageResponse } from "@/
 import {
   listingPackNotice,
   onPaidPlan,
+  PLAN_FULL_CTA,
+  planFullMessage,
+  planIsFull,
   slotAvailability,
   type CheckoutNotice,
 } from "@/lib/checkout-notice";
@@ -123,6 +126,11 @@ function PlansView() {
                 value={`${entitlements.data.listingsUsed} of ${entitlements.data.listingsAllowed}`}
               />
               <Figure label="Remaining" value={String(entitlements.data.listingsRemaining)} />
+              {planIsFull(entitlements.data) && (
+                <p role="status" className="basis-full text-sm" data-plan-full>
+                  {planFullMessage(entitlements.data, paid)}
+                </p>
+              )}
             </div>
           )}
         </CardContent>
@@ -135,9 +143,15 @@ function PlansView() {
             <CardDescription>{PAID_PLANS_COMING_SOON_DETAIL}</CardDescription>
           </CardHeader>
           <CardFooter>
-            <Button asChild variant="outline">
-              <Link href="/dashboard/listings/new">List a home for free</Link>
-            </Button>
+            {planIsFull(entitlements.data) ? (
+              <Button asChild>
+                <Link href="/dashboard">{PLAN_FULL_CTA}</Link>
+              </Button>
+            ) : (
+              <Button asChild variant="outline">
+                <Link href="/dashboard/listings/new">List a home for free</Link>
+              </Button>
+            )}
           </CardFooter>
         </Card>
       ) : (

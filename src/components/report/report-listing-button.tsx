@@ -6,6 +6,7 @@ import { CheckCircle2, Flag } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { SafetyLink } from "@/components/safety-link";
+import { useOwnListing } from "@/components/contact/use-contact-reveal";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,11 +37,14 @@ export interface ReportListingButtonProps {
 
 /**
  * "Report this listing" and its dialog (F-24, FE2-10). Works signed out.
+ * Hidden from the listing's own seller (PM-SELLER-10), who manages it instead.
  * The dialog traps focus and is `aria-modal`; Escape closes it and focus goes
  * back to the button, which is the dialog's Radix trigger (UAT-213).
  */
 export function ReportListingButton({ listingId }: ReportListingButtonProps) {
   const [open, setOpen] = useState(false);
+  const own = useOwnListing(listingId);
+  if (own) return null;
   return (
     <ReportListingDialog listingId={listingId} open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

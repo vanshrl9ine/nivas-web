@@ -34,7 +34,7 @@ import {
   locationMethod,
   pincodeProblem,
 } from "@/components/listing-form/location/location";
-import { mediaApi, propertyApi } from "@/lib/api/endpoints";
+import { billingApi, mediaApi, propertyApi } from "@/lib/api/endpoints";
 import type {
   AddressVisibility,
   Amenity,
@@ -87,6 +87,9 @@ import {
 } from "@/lib/media";
 import { PhotoUploader } from "@/components/media/photo-uploader";
 import { publishSteps } from "@/lib/listing-lifecycle";
+import { planFullMessage, planIsFull } from "@/lib/checkout-notice";
+import { paidPlansEnabled } from "@/lib/paid-plans";
+import { useAsync } from "@/lib/use-async";
 import { postListingSource } from "@/lib/post-listing-source";
 
 /** Radix Select cannot hold an empty value, so "not stated" needs a stand-in. */
@@ -132,7 +135,18 @@ const EMPTY: FormState = {
   photos: [],
 };
 
-export function ListingForm({ existing }: { existing?: PropertyDetailResponse }) {
+/**
+ * `readOnly`: a closed (sold, rented or archived) listing, which can't change
+ * any more (PM-SELLER-11). The edit page wraps the form in a disabled
+ * fieldset; the form drops its save buttons and says why.
+ */
+export function ListingForm({
+  existing,
+  readOnly = false,
+}: {
+  existing?: PropertyDetailResponse;
+  readOnly?: boolean;
+}) {
   const router = useRouter();
   const [form, setForm] = useState<FormState>(() =>
     existing ? fromExisting(existing) : EMPTY,
@@ -388,6 +402,14 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
   const status = existing?.status ?? "DRAFT";
   const steps = publishSteps(status);
   const publishLabel = status === "EXPIRED" ? "Save and repost" : "Save and publish";
+  const publishable = steps !== null && steps.length > 0;
+  // PM-SELLER-05: with no live listing left on the plan, say so before the
+  // seller fills the form in, and offer only the draft save.
+  const plan = useAsync(
+    () => (publishable ? billingApi.entitlements() : Promise.resolve(null)),
+    [publishable],
+  );
+  const planFull = publishable && planIsFull(plan.data);
 
   return (
     <form
@@ -395,9 +417,21 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
       className="space-y-6"
       onSubmit={(event) => {
         event.preventDefault();
-        void save(false);
+        if (!readOnly) void save(false);
       }}
     >
+      {planFull && plan.data && (
+        <Alert data-plan-full>
+          <AlertTitle>Your plan is full</AlertTitle>
+          <AlertDescription>
+            {planFullMessage(plan.data, paidPlansEnabled())} You can still save this listing as a
+            draft and publish it later.{" "}
+            <Link className="underline" href="/dashboard">
+              Go to your listings
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="text-base">The basics</CardTitle>
@@ -840,6 +874,7 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
             <Skeleton className="h-24 w-full" />
           ) : mediaConfig.enabled ? (
             <PhotoUploader
+              disabled={readOnly}
               config={mediaConfig}
               photos={form.photos}
               onPhotosChange={updatePhotos}
@@ -997,19 +1032,28 @@ export function ListingForm({ existing }: { existing?: PropertyDetailResponse })
         }}
       />
 
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" variant="outline" disabled={saving}>
-          {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
-        </Button>
-        {steps !== null && steps.length > 0 && (
-          <Button type="button" onClick={() => void save(true)} disabled={saving}>
-            {publishLabel}
+      {readOnly ? (
+        <p className="text-sm text-muted-foreground" data-read-only>
+          This listing is closed, so it can&apos;t be edited.{" "}
+          <Link className="underline" href="/dashboard">
+            Back to your listings
+          </Link>
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit" variant="outline" disabled={saving}>
+            {saving ? "Saving…" : existing || savedDraftId ? "Save changes" : "Save as draft"}
           </Button>
-        )}
-        <Button type="button" variant="ghost" onClick={() => router.back()}>
-          Cancel
-        </Button>
-      </div>
+          {publishable && !planFull && (
+            <Button type="button" onClick={() => void save(true)} disabled={saving}>
+              {publishLabel}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" onClick={() => router.back()}>
+            Cancel
+          </Button>
+        </div>
+      )}
     </form>
   );
 }

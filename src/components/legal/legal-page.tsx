@@ -3,7 +3,13 @@ import Link from "next/link";
 import { FileWarning } from "lucide-react";
 
 import { JsonLd } from "@/components/seo/json-ld";
-import { DRAFT_NOTICE, type LegalBlock, type LegalDocument } from "@/lib/legal/documents";
+import type { LegalConfig } from "@/lib/legal/company";
+import {
+  DRAFT_NOTICE,
+  type FilledLegalBlock,
+  fillLegalDocument,
+  type LegalDocument,
+} from "@/lib/legal/documents";
 import { breadcrumbs, graph } from "@/lib/seo/jsonld";
 import { pageMetadata } from "@/lib/seo/metadata";
 
@@ -18,7 +24,7 @@ function formatUpdated(iso: string): string {
   );
 }
 
-function Block({ block }: { block: LegalBlock }) {
+function Block({ block }: { block: FilledLegalBlock }) {
   if (typeof block === "string") return <p>{block}</p>;
   if ("list" in block) {
     return (
@@ -43,9 +49,20 @@ function Block({ block }: { block: LegalBlock }) {
 /**
  * A static legal or company page (FE2-09): server-rendered, indexable, with
  * its breadcrumb, the date of the last change and, until counsel signs it
- * off, the visible DRAFT notice (DEC-09).
+ * off, the visible DRAFT notice (DEC-09). `legal` is the company's runtime
+ * config (`legalConfig()`, DEC-112 a), read by the page on each request; a
+ * page whose text names the company or a mailbox must pass it.
  */
-export function LegalPage({ doc, children }: { doc: LegalDocument; children?: React.ReactNode }) {
+export function LegalPage({
+  doc: source,
+  legal,
+  children,
+}: {
+  doc: LegalDocument;
+  legal?: LegalConfig;
+  children?: React.ReactNode;
+}) {
+  const doc = fillLegalDocument(source, legal);
   return (
     <article className="mx-auto max-w-3xl px-4 py-10">
       <JsonLd data={graph(breadcrumbs([{ name: "Home", path: "/" }, { name: doc.title }]))} />

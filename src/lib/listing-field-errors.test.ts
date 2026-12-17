@@ -102,6 +102,22 @@ describe("publish checks (F-26, F-30)", () => {
     ).toEqual({ "images.0": "Paste the link without the part after ? or #, or upload the photo." });
   });
 
+  it("words the photo checks on save", () => {
+    expect(
+      groupFieldErrors([
+        { field: "images[0].mediaId", code: "media_not_owned", message: "x" },
+        { field: "images[1].mediaId", code: "media_not_ready", message: "x" },
+        { field: "images[2].url", code: "image_host_not_allowed", message: "x" },
+        { field: "images", code: "too_many_images", message: "x" },
+      ]),
+    ).toEqual({
+      "images.0": "This photo belongs to another listing. Upload it again for this one.",
+      "images.1": "This photo is still being processed. Wait a moment, then save again.",
+      "images.2": "Links from that site aren't accepted. Upload the photo instead.",
+      images: "A listing can have up to 20 photos. Remove some, then save again.",
+    });
+  });
+
   it("keeps the server's message for a bad RERA id (invalid_parameter)", () => {
     expect(
       groupFieldErrors([

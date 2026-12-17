@@ -34,6 +34,11 @@ export const LISTING_ERROR_COPY: Record<string, string> = {
   project_rera_required:
     "Homes under construction in this state need the project's RERA registration number.",
   image_url_has_query: "Paste the link without the part after ? or #, or upload the photo.",
+  // Photo checks on save (be1 media replies).
+  media_not_ready: "This photo is still being processed. Wait a moment, then save again.",
+  media_not_owned: "This photo belongs to another listing. Upload it again for this one.",
+  too_many_images: "A listing can have up to 20 photos. Remove some, then save again.",
+  image_host_not_allowed: "Links from that site aren't accepted. Upload the photo instead.",
 };
 
 /** Where contact details were found, in the seller's words. */

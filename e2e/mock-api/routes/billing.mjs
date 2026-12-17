@@ -35,6 +35,91 @@ function scopeName(scopeKey) {
   return localityBySlug(scopeKey)?.name ?? cityBySlug(scopeKey)?.name ?? scopeKey;
 }
 
+/** GA's client id shape (MeasurementProtocolSender.CLIENT_ID): anything else is dropped, not refused. */
+export const GA_CLIENT_ID = /^[0-9]{1,20}\.[0-9]{1,20}$/;
+export function acceptableClientId(raw) {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  return GA_CLIENT_ID.test(trimmed) ? trimmed : null;
+}
+
+const daysFrom = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / (24 * 3600 * 1000));
+const later = (a, b) => (a > b ? a : b);
+const earlier = (a, b) => (a < b ? a : b);
+/** Booked days from `from` (or the start) to the end, inclusive (Placement.daysLeftFrom). */
+const daysLeftFrom = (pl, from) => Math.max(0, daysFrom(later(from, pl.startsOn), pl.endsOn) + 1);
+/** Booked days in [from, until) (Placement.daysBetween). */
+const daysBetween = (pl, from, until) => Math.max(0, daysFrom(later(from, pl.startsOn), earlier(until, addDays(pl.endsOn, 1))));
+const invoiceNumber = (order) => `NIV/2026-27/${order.id.slice(0, 6).toUpperCase()}`;
+
+/**
+ * A credit note for booked days not delivered (CreditNoteService, BE2-04, DEC-96): only on a paid order,
+ * its share of the amount for the unused days, rounded down to the paisa, GST carved out the invoice's way.
+ * The shape is the backend's `CreditNote` record at 72eb323 (`totalPaise`, no rupee `amount`).
+ */
+function credit(state, pl, unused, reason, heldFrom = null) {
+  const order = state.orders.find((o) => o.key === pl.orderKey);
+  if (!order || order.status !== "PAID" || unused <= 0) return null;
+  const amountPaise = pkgByCode(order.packageCode).pricePaise - order.discountPaise;
+  if (amountPaise <= 0) return null;
+  const booked = daysFrom(pl.startsOn, pl.endsOn) + 1;
+  const shares = state.placements.filter((x) => x.orderKey === order.key).length;
+  const totalPaise = Math.floor((amountPaise * unused) / (booked * shares));
+  if (totalPaise <= 0) return null;
+  state.creditNoteSequence = (state.creditNoteSequence ?? 0) + 1;
+  const taxablePaise = Math.round((totalPaise * 100) / 118);
+  const intra = ((state.billingDetails.get(order.buyerKey)?.stateCode) ?? "29") === "29";
+  const tax = totalPaise - taxablePaise;
+  const note = {
+    id: newId("credit-note"), number: `NIVCN/2026-27/${String(state.creditNoteSequence).padStart(6, "0")}`, placementId: pl.placementId,
+    invoiceNumber: invoiceNumber(order), reason, daysUnused: unused, daysBooked: booked, currency: "INR", totalPaise, taxablePaise,
+    cgstPaise: intra ? Math.floor(tax / 2) : 0, sgstPaise: intra ? tax - Math.floor(tax / 2) : 0, igstPaise: intra ? 0 : tax, issuedAt: isoNow(),
+  };
+  if (heldFrom) note.heldFrom = heldFrom;
+  order.creditNotes.push(note);
+  return note;
+}
+
+/** The day a paused placement is credited from: its first held day, if before today (DEC-96 e). */
+const creditFrom = (pl, today) => (pl.pausedFrom && pl.pausedFrom < today ? pl.pausedFrom : today);
+
+/** Releases one placement early (PlacementReleaseService.releaseCrediting): RELEASED, credited, pause ended. */
+export function releasePlacement(state, pl, reason) {
+  const today = istDay();
+  if (pl.status !== "LIVE" || daysLeftFrom(pl, today) === 0) return null;
+  const from = creditFrom(pl, today);
+  pl.status = "RELEASED";
+  pl.releasedOn = today;
+  pl.releaseReason = reason;
+  pl.pausedFrom = null;
+  return credit(state, pl, daysLeftFrom(pl, from), reason);
+}
+
+/** A listing stopped being ACTIVE for good (SOLD, RENTED, ARCHIVED, EXPIRED, DRAFT): DEC-55 release. */
+export function releasePlacements(state, listing) {
+  for (const pl of state.placements) if (pl.listingRef === listing.ref && pl.status === "LIVE") releasePlacement(state, pl, "LISTING_CLOSED");
+}
+
+/**
+ * DEC-96 (a), DEC-100 (a): a listing held for review pauses its live placements with days left; they keep
+ * status LIVE and their slot, `pausedFrom` = the IST day (or `day`, for a hold the test backdates).
+ */
+export function pausePlacements(state, listing, day = istDay()) {
+  for (const pl of state.placements) {
+    if (pl.listingRef === listing.ref && pl.status === "LIVE" && !pl.pausedFrom && daysLeftFrom(pl, istDay()) > 0) pl.pausedFrom = day;
+  }
+}
+
+/** DEC-96 (d): back live after review; each paused placement is credited [pausedFrom, today) as REVIEW_HOLD. */
+export function resumePlacements(state, listing) {
+  const today = istDay();
+  for (const pl of state.placements) {
+    if (pl.listingRef !== listing.ref || !pl.pausedFrom) continue;
+    credit(state, pl, daysBetween(pl, pl.pausedFrom, today), "REVIEW_HOLD", pl.pausedFrom);
+    pl.pausedFrom = null;
+  }
+}
+
 const freeSlots = (state, surface, scope) =>
   Math.max(0, CAPACITY[surface] - state.placements.filter((p) => p.status === "LIVE" && p.surface === surface && p.scopeKey === scope).length);
 
@@ -122,10 +207,14 @@ function orderView(state, order) {
   return {
     id: order.id, packageCode: p.code, packageName: p.name, status: order.status, amountPaise, amountRupees: amountPaise / 100, amount: amountPaise / 100,
     currency: "INR", propertyId: listing?.id ?? null, listingId: listing?.id ?? null, city: order.city ?? listing?.citySlug ?? null,
-    failureReason: order.failureReason, paidAt: order.paidAt, createdAt: order.createdAt, expiresAt: order.expiresAt,
+    failureReason: order.failureReason, paidAt: order.paidAt, createdAt: order.createdAt, expiresAt: order.expiresAt, retryOf: order.retryOf ?? null,
     listPricePaise: p.pricePaise, discountPaise: order.discountPaise, couponCode: order.couponCode, refundedAt: order.refundedAt,
     placements: state.placements.filter((pl) => pl.orderKey === order.key).map((pl) => ({
-      placementId: pl.placementId, surface: pl.surface, scopeKey: pl.scopeKey, scopeName: scopeName(pl.scopeKey), startsOn: pl.startsOn, endsOn: pl.endsOn, status: pl.status,
+      placementId: pl.placementId, listingId: state.listingByRef(pl.listingRef)?.id ?? null, surface: pl.surface, scopeKey: pl.scopeKey,
+      scopeName: scopeName(pl.scopeKey), startsOn: pl.startsOn, endsOn: pl.endsOn, status: pl.status,
+      ...(pl.releasedOn ? { releasedOn: pl.releasedOn, releaseReason: pl.releaseReason } : {}),
+      // DEC-96: the first held day while the listing is held for review; null otherwise (always sent).
+      pausedFrom: pl.pausedFrom ?? null,
     })),
     creditNotes: order.creditNotes,
     ...bookedScope(p, listing),
@@ -189,11 +278,13 @@ function createOrder(ctx, user, body) {
     id: key, key, buyerKey: user.key, packageCode: p.code, status: "PENDING", listingRef: listing?.ref ?? null, city: listing?.citySlug ?? null,
     failureReason: null, paidAt: null, createdAt: isoNow(), expiresAt: new Date(Date.now() + ctx.options.orderPendingTtlMs).toISOString(),
     refundedAt: null, couponCode: discountPaise ? "WELCOME10" : null, discountPaise, gatewayOrderId: `order_${key.replace(/-/g, "").slice(0, 14)}`, creditNotes: [],
+    // BE2-26: the web sends `analytics.gaClientId` only with analytics consent; one not of GA's shape is dropped.
+    gaClientId: acceptableClientId(body.analytics?.gaClientId), retryOf: body.retryOf ?? null,
   };
   state.orders.push(order);
   const amountPaise = p.pricePaise - discountPaise;
   const gatewayName = state.scenarios.gateway === "mock" ? "mock" : "razorpay";
-  state.record("checkout", { orderId: order.id, packageCode: p.code });
+  state.record("checkout", { orderId: order.id, packageCode: p.code, gaClientId: order.gaClientId, retryOf: order.retryOf });
   return json(201, {
     orderId: order.id, status: "PENDING", amount: amountPaise / 100, currency: "INR", expiresAt: order.expiresAt,
     gateway: { name: gatewayName, keyId: "rzp_test_localonly", gatewayOrderId: order.gatewayOrderId, amountPaise, currency: "INR" },
@@ -352,9 +443,22 @@ export function register(router) {
   router.add("POST", "/api/v1/orders/:id/retry", (ctx) => {
     const { user, order, error } = buyerOrder(ctx);
     if (error) return error;
-    if (!["FAILED", "EXPIRED", "CANCELLED"].includes(order.status)) return problem(409, "order_not_retryable", "This order cannot be retried");
+    if (!["FAILED", "EXPIRED", "CANCELLED"].includes(order.status)) {
+      return problem(409, "order_not_retryable", `Only a failed, expired or cancelled order can be tried again; this one is ${order.status}`);
+    }
+    // One retry per order (B2-W2-1): a second one is refused; pay the newer order.
+    if (ctx.state.orders.some((o) => o.retryOf === order.id)) {
+      return problem(409, "order_not_retryable", "This order has been tried again already; pay the newer order");
+    }
     const listing = order.listingRef ? ctx.state.listingByRef(order.listingRef) : null;
-    return createOrder(ctx, user, { packageCode: order.packageCode, listingId: listing?.id, couponCode: order.couponCode });
+    const result = createOrder(ctx, user, { packageCode: order.packageCode, listingId: listing?.id, couponCode: order.couponCode,
+      analytics: { gaClientId: order.gaClientId }, retryOf: order.id });
+    // A FAILED order is closed in the same transaction: CANCELLED, failureReason "retried" (PaymentOrder.supersede).
+    if (result.status === 201 && order.status === "FAILED") {
+      order.status = "CANCELLED";
+      order.failureReason = "retried";
+    }
+    return result;
   }, { group: "orders" });
 
   router.add("GET", "/api/v1/orders/:id/invoice", (ctx) => {
@@ -421,6 +525,7 @@ export function register(router) {
   router.add("POST", "/api/v1/placements/:id/move", (ctx) => {
     const { user, placement, error } = ownedPlacement(ctx);
     if (error) return error;
+    if (placement.status !== "LIVE") return problem(409, "placement_not_active", "This boost has already been moved or ended");
     const target = ctx.state.listingByIdOrRef(ctx.body?.targetListingId ?? "");
     if (!target || target.ownerKey !== user.key) return problem(404, "listing_not_found", "No such listing");
     if (!isLive(target)) return problem(400, "listing_not_eligible", "Choose a live listing");
@@ -429,6 +534,12 @@ export function register(router) {
       return problem(409, "already_promoted", "That listing already has this boost");
     }
     const from = placement.listingRef;
+    // A move ends a review-hold pause; the held days are credited (DEC-96 e).
+    if (placement.pausedFrom) {
+      const today = istDay();
+      credit(ctx.state, placement, daysBetween(placement, placement.pausedFrom, today), "REVIEW_HOLD", placement.pausedFrom);
+      placement.pausedFrom = null;
+    }
     placement.listingRef = target.ref;
     placement.status = "LIVE";
     ctx.state.record("placement-move", { placementId: placement.placementId, from, to: target.ref });
@@ -438,14 +549,9 @@ export function register(router) {
   router.add("POST", "/api/v1/placements/:id/end", (ctx) => {
     const { placement, error } = ownedPlacement(ctx);
     if (error) return error;
-    if (placement.status !== "LIVE") return problem(409, "placement_not_live", "This boost is not running");
-    placement.status = "ENDED";
-    const order = ctx.state.orders.find((o) => o.key === placement.orderKey);
-    const p = pkgByCode(placement.packageCode);
-    const remaining = Math.max(0, Math.round((Date.parse(placement.endsOn) - Date.now()) / (24 * 3600 * 1000)));
-    const creditNote = { number: `CN-2026-${String(Math.floor(Math.random() * 9000) + 1000)}`, issuedAt: isoNow(), amount: Math.round((p.priceRupees * remaining) / p.durationDays), reason: "ended_early" };
-    order?.creditNotes.push(creditNote);
-    placement.endsOn = istDay();
+    if (placement.status !== "LIVE") return problem(409, "placement_not_active", "This boost has already been moved or ended");
+    // BoostManagementService.end: released from today (OWNER_ENDED), credited from the first held day if paused.
+    const creditNote = releasePlacement(ctx.state, placement, "OWNER_ENDED");
     return ok({ ...deliveryOf(ctx.state, placement), creditNote }, PRIVATE);
   }, { group: "placements" });
 

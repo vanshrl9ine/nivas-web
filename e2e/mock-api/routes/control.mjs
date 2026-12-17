@@ -17,9 +17,9 @@ import { CITIES, LOCALITIES } from "../data/places.mjs";
 import { ALL_SURFACES, DEFAULT_LIVE_SURFACES } from "../data/billing.mjs";
 import { DEMO_PASSWORD, MOCK_OTP_CODE } from "../data/users.mjs";
 import { PUBLIC, json, ok, problem, raw, empty } from "../lib/http.mjs";
-import { checkoutSignature, isoNow, signToken } from "../lib/util.mjs";
+import { checkoutSignature, isoNow, istDay, signToken } from "../lib/util.mjs";
 import { promotedItem } from "./search.mjs";
-import { fulfil } from "./billing.mjs";
+import { fulfil, pausePlacements } from "./billing.mjs";
 
 const asset = (name) => readFileSync(fileURLToPath(new URL(`../assets/${name}`, import.meta.url)));
 const IMAGES = [asset("listing-1.jpg"), asset("listing-2.jpg"), asset("listing-3.jpg")];
@@ -195,6 +195,7 @@ export function register(router, { startedAt }) {
   router.add("PATCH", "/__listings/:ref", ({ state, params, body }) => {
     const listing = state.listingByRef(params.ref);
     if (!listing) return problem(404, "listing_not_found", "No such listing");
+    if (body?.heldSince !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(body.heldSince))) return problem(400, "invalid_parameter", "heldSince is YYYY-MM-DD");
     // Free-text fields take values a backend without the contact-in-text check (BE1-18) keeps: the
     // mock's own POST refuses a number in the title or description (W2-GATE-1…3, 7 runtime checks).
     const allowed = ["status", "title", "description", "reraId", "addressLine", "price", "viewCount", "contactPreference", "conquestOptOut",
@@ -204,9 +205,23 @@ export function register(router, { startedAt }) {
       body.captions.forEach((caption, i) => { if (listing.images[i]) listing.images[i].caption = caption; });
     }
     if (body?.status && ["SOLD", "RENTED", "ARCHIVED", "EXPIRED"].includes(body.status)) listing.closedAt = listing.closedAt ?? isoNow();
+    // A review hold pauses the listing's boosts (DEC-96); `heldSince` (YYYY-MM-DD) backdates the hold so a
+    // test can see the held days credited on restore.
+    if (body?.status === "PENDING_REVIEW") {
+      pausePlacements(state, listing, body.heldSince ?? istDay());
+    }
     listing.updatedAt = isoNow();
     listing.version += 1;
     return ok({ ref: listing.ref, status: listing.status });
+  });
+
+  // A boost bought days ago (its period starts earlier), so a backdated review hold has booked days to credit.
+  router.add("PATCH", "/__placements/:id", ({ state, params, body }) => {
+    const placement = state.placementById(params.id);
+    if (!placement) return problem(404, "placement_not_found", "No such placement");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(body?.startsOn)) || body.startsOn > placement.endsOn) return problem(400, "invalid_parameter", "startsOn is YYYY-MM-DD, not after endsOn");
+    placement.startsOn = body.startsOn;
+    return ok({ placementId: placement.placementId, startsOn: placement.startsOn, endsOn: placement.endsOn });
   });
 
   // A seller's name, agency and RERA number as identity stores them: free text with only a length limit

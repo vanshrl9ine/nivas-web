@@ -6,6 +6,7 @@ import { isSeller, requireUser } from "../lib/auth.mjs";
 import { goneInfo, isGone, isLive, ownerDetail, ownerListing, page, publicDetail, sellerOf, seoDetail, summary } from "../lib/project.mjs";
 import { median } from "../lib/search.mjs";
 import { alertInstantMatches } from "./engagement.mjs";
+import { acceptableClientId, pausePlacements, releasePlacements } from "./billing.mjs";
 import { REF_PATTERN, UUID_PATTERN, httpDate, isoNow, listingSlug, newId, newRef } from "../lib/util.mjs";
 
 export const BOT_PATTERN = /googlebot|bingbot|adsbot-google|facebookexternalhit|whatsapp|slurp|duckduckbot|yandexbot|applebot|lighthouse|bot|crawler|spider|preview/i;
@@ -30,10 +31,42 @@ function resolveBody(listing) {
   return isGone(listing) ? { ...base, status: listing.status, closedAt: listing.closedAt } : base;
 }
 
-/** Releases live placements when a listing closes (BE2-04). */
-export function releasePlacements(state, listing) {
-  for (const p of state.placements) if (p.listingRef === listing.ref && p.status === "LIVE") p.status = "RELEASED";
+// Releases live placements when a listing closes (BE2-04, DEC-55), credited from a review hold's first day (DEC-96 e).
+export { releasePlacements };
+
+export const CONTACT_DETAILS = "contact_details_in_text";
+export const DUPLICATE_OWN = "duplicate_own_listing";
+/** PublishChecks at 72eb323: one message for every field contact details are found in, and the problem's detail. */
+export const CONTACT_MESSAGE = "Contact details can't go in the description. Seekers reach you through Nivas.";
+export const DUPLICATE_MESSAGE = "You already have this home live.";
+const area = (l) => l.carpetAreaSqft ?? l.builtUpAreaSqft ?? null;
+
+/**
+ * The publish checks that refuse (F-26 checks 1 and 2, PublishChecks.requireAllowed at 72eb323, DEC-99 a, c):
+ * contact details in the title, the description or a photo caption (`images[i].caption`, review B1-W3-6),
+ * each on its own field; then the same seller's other ACTIVE listing in the same locality with the same
+ * listing and property type and bedrooms (or, without bedrooms, the same area) at a price within ±5 %, on
+ * field `listing` (form-level). Listings without a locality are not compared. [] when it may go live.
+ */
+export function publishCheckErrors(state, listing) {
+  const errors = [];
+  const contact = (field, text) => {
+    if (CONTACT_IN_TEXT.test(text ?? "")) errors.push({ field, code: CONTACT_DETAILS, message: CONTACT_MESSAGE });
+  };
+  contact("title", listing.title);
+  contact("description", listing.description);
+  (listing.images ?? []).forEach((image, i) => contact(`images[${i}].caption`, image.caption));
+  if (errors.length) return errors;
+  const price = Number(listing.price);
+  const twin = listing.localitySlug && Number.isFinite(price) && state.listings.some((l) => l.ownerKey === listing.ownerKey &&
+    l.id !== listing.id && l.status === "ACTIVE" && l.localitySlug === listing.localitySlug && l.listingType === listing.listingType &&
+    l.propertyType === listing.propertyType && (l.bedrooms ?? null) === (listing.bedrooms ?? null) &&
+    (l.bedrooms != null || (area(l) !== null && area(l) === area(listing))) && l.price >= price * 0.95 && l.price <= price * 1.05);
+  return twin ? [{ field: "listing", code: DUPLICATE_OWN, message: DUPLICATE_MESSAGE }] : [];
 }
+
+/** 400 validation_failed with the checks, its detail the first check's message (ValidationException). */
+export const publishCheckProblem = (errors) => fieldErrors(errors, errors[0].message);
 
 export function register(router) {
   // -- SEO detail and resolver (BE1-04) ---------------------------------------
@@ -179,11 +212,23 @@ export function register(router) {
       listing.closedAt = now;
       listing.closedReason = (ctx.body.reason ?? status).slice(0, 32);
       releasePlacements(ctx.state, listing);
+    } else if (status === "ACTIVE" && listing.status !== "ACTIVE") {
+      // goLive (72eb323): a takedown or a review hold is the moderator's to lift; then the publish checks.
+      if (listing.takedownReason) return problem(409, "conflict", "A moderator removed this listing. You can appeal the decision.");
+      if (listing.status === "PENDING_REVIEW") {
+        return problem(409, "conflict", "Visitors reported this listing, so it is hidden while our team reviews it. We will tell you the outcome.");
+      }
+      const refused = publishCheckErrors(ctx.state, listing);
+      if (refused.length) return publishCheckProblem(refused);
+      listing.publishedAt = listing.publishedAt ?? now;
+      listing.closedAt = null;
+      listing.closedReason = null;
     } else if (status === "ACTIVE") {
       listing.publishedAt = listing.publishedAt ?? now;
       listing.closedAt = null;
       listing.closedReason = null;
     }
+    if (status === "DRAFT" && listing.status === "ACTIVE") releasePlacements(ctx.state, listing);
     const wentLive = status === "ACTIVE" && listing.status !== "ACTIVE";
     listing.status = status;
     listing.updatedAt = now;
@@ -262,6 +307,7 @@ export function register(router) {
     if (verified.size >= 3) {
       listing.status = "PENDING_REVIEW";
       listing.updatedAt = isoNow();
+      pausePlacements(state, listing); // DEC-96: held, not released
     }
     return empty(202);
   }, { group: "reports" });
@@ -301,9 +347,6 @@ function upsert(ctx, existing) {
   if (city && body.pincode && !city.pincodePrefixes.some((p) => String(body.pincode).startsWith(p))) {
     err("pincode", "pincode_city_mismatch", `This pincode is not in ${city.name}`);
   }
-  if (CONTACT_IN_TEXT.test(`${body.title ?? ""} ${body.description ?? ""}`)) {
-    err("description", "contact_details_in_text", "Remove phone numbers and email addresses; buyers contact you through Nivas");
-  }
   const images = Array.isArray(body.images) ? body.images : [];
   if (images.length > ctx.options.maxImages) err("images", "too_many_images", `At most ${ctx.options.maxImages} photos`);
   const storedImages = [];
@@ -329,10 +372,10 @@ function upsert(ctx, existing) {
       ctx.options.reraRequiredStates.includes(stateCode) && !body.reraId) {
     err("reraId", "project_rera_required", "Projects under construction need their RERA registration number");
   }
-  if (!existing && city) {
-    const duplicate = state.listings.find((l) => l.ownerKey === user.key && l.status === "ACTIVE" && l.title === body.title &&
-      l.price === Number(body.price) && l.citySlug === city.slug);
-    if (duplicate) err("title", "duplicate_own_listing", "You already have this listing live");
+  // BE1-20: `analytics.gaClientId` is read on create only, at most 64 characters; one not of GA's shape is dropped.
+  const gaClientId = body.analytics?.gaClientId;
+  if (gaClientId !== undefined && gaClientId !== null && (typeof gaClientId !== "string" || gaClientId.length > 64)) {
+    err("analytics.gaClientId", "invalid", "size must be between 0 and 64");
   }
   if (errors.length) return fieldErrors(errors);
 
@@ -347,7 +390,9 @@ function upsert(ctx, existing) {
   }
 
   const now = isoNow();
-  const listing = existing ?? {
+  // The edit is worked on a copy: a refused publish check leaves the live listing as it was (F-26, "the whole
+  // edit rolls back").
+  const listing = existing ? { ...existing } : {
     id: newId("listing"), ref: newRef(), ownerKey: user.key, status: "ACTIVE", publishedAt: now, createdAt: now,
     closedAt: null, closedReason: null, takedownReason: null, viewCount: 0, version: 0,
   };
@@ -376,11 +421,20 @@ function upsert(ctx, existing) {
     d.setUTCDate(d.getUTCDate() + 90);
     listing.expiresAt = d.toISOString();
   }
-  if (!existing) {
+  // The publish checks run on what goes live: a new listing (the mock lists it at once) and an edit of a live
+  // one. A draft, a held or a taken-down listing may hold them until it is published or restored (DEC-99 a).
+  if (listing.status === "ACTIVE") {
+    const refused = publishCheckErrors(state, listing);
+    if (refused.length) return publishCheckProblem(refused);
+  }
+  if (existing) {
+    Object.assign(existing, listing);
+  } else {
+    listing.gaClientId = acceptableClientId(gaClientId);
     state.listings.push(listing);
-    state.record("listing_created", { ref: listing.ref, id: listing.id, flagged: confirmed && Boolean(m) });
+    state.record("listing_created", { ref: listing.ref, id: listing.id, flagged: confirmed && Boolean(m), gaClientId: listing.gaClientId });
     alertInstantMatches(state, listing); // post-moderation (DEC-08): a new listing is live at once
   }
   if (!cityBySlug(listing.citySlug)) throw new Error("city vanished");
-  return json(existing ? 200 : 201, ownerDetail(state, listing), PRIVATE);
+  return json(existing ? 200 : 201, ownerDetail(state, existing ?? listing), PRIVATE);
 }

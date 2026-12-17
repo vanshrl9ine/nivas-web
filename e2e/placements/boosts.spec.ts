@@ -22,14 +22,16 @@ interface Placement {
   endsOn: string;
 }
 
-async function liveListing(api: Api, token: string, what: string, city: { city: string; state: string; localitySlug: string; lat: number; lng: number }): Promise<{ id: string; ref: string; title: string }> {
+// `price`: two listings of one seller in one locality must be over 5 % apart, or the second is the
+// seller's own duplicate (duplicate_own_listing, DEC-99 c).
+async function liveListing(api: Api, token: string, what: string, city: { city: string; state: string; localitySlug: string; lat: number; lng: number }, price = 30000): Promise<{ id: string; ref: string; title: string }> {
   const title = runTitle(what);
   const created = await api.post<{ id: string }>("/properties", {
     title,
     description: "Two bedrooms and two bathrooms; posted by the e2e run to test boosts.",
     listingType: "RENT",
     propertyType: "APARTMENT",
-    price: 30000,
+    price,
     bedrooms: 2,
     bathrooms: 2,
     carpetAreaSqft: 900,
@@ -84,7 +86,7 @@ test(...check("placement.move-on-close", "UAT-170 closing a boosted listing warn
   test.setTimeout(120_000);
   const owner = await createRunAccount(api, "OWNER", "boost-move");
   const p1 = await liveListing(api, owner.token, "2 BHK boosted then closed", HYDERABAD);
-  const p2 = await liveListing(api, owner.token, "2 BHK that takes the boost", HYDERABAD);
+  const p2 = await liveListing(api, owner.token, "2 BHK that takes the boost", HYDERABAD, 34000);
   const pune = await liveListing(api, owner.token, "2 BHK in another city", PUNE);
   const boost = await buyBoost(api, owner.token, p1.id);
   const problems: string[] = [];

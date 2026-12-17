@@ -7,7 +7,8 @@ import { PRIVATE, empty, fieldErrors, json, ok, problem } from "../lib/http.mjs"
 import { isLive, sellerOf } from "../lib/project.mjs";
 import { isoNow, newId } from "../lib/util.mjs";
 import { deactivate } from "./auth.mjs";
-import { releasePlacements } from "./listings.mjs";
+import { publishCheckErrors, releasePlacements } from "./listings.mjs";
+import { releasePlacement, resumePlacements } from "./billing.mjs";
 
 const TAKEDOWN_REASONS = new Set(["FRAUD", "MISLEADING", "DUPLICATE", "PROHIBITED_CONTENT", "AGENT_AS_OWNER", "LEGAL_REQUEST", "OTHER"]);
 const DAY_MS = 24 * 3600 * 1000;
@@ -117,14 +118,34 @@ export function register(router) {
     return ok({ id: listing.id, ref: listing.ref, status: listing.status, takedownReason: reasonCode, closedAt: listing.closedAt }, PRIVATE);
   }, { group: "moderation" });
 
-  router.add("POST", "/api/v1/admin/listings/:id/restore", (ctx) => {
-    const { user, listing, error } = target(ctx);
-    if (error) return error;
+  // A moderator putting a listing back live (restore, or dismissing the reports that held it) re-runs the
+  // publish checks: its seller may have edited it meanwhile (B1-W3-1, DEC-99 a). A refusal is 409
+  // publish_check_failed with the checks in `errors`, and nothing changes (RestoreBlocked at 72eb323).
+  const restoreBlocked = (state, listing) => {
+    const errors = publishCheckErrors(state, listing);
+    return errors.length
+      ? problem(409, "publish_check_failed", "This listing fails a publish check and stays off the site until its seller fixes it", { errors })
+      : null;
+  };
+  const putBackLive = (state, listing) => {
+    const held = listing.status === "PENDING_REVIEW";
     listing.status = "ACTIVE";
     listing.closedAt = null;
     listing.closedReason = null;
     listing.takedownReason = null;
     listing.updatedAt = isoNow();
+    if (held) resumePlacements(state, listing); // DEC-96 (d): REVIEW_HOLD credit for the held days
+  };
+
+  router.add("POST", "/api/v1/admin/listings/:id/restore", (ctx) => {
+    const { user, listing, error } = target(ctx);
+    if (error) return error;
+    if (!listing.takedownReason && listing.status !== "PENDING_REVIEW") return problem(409, "conflict", "This listing was not taken down or held for review");
+    const blocked = restoreBlocked(ctx.state, listing);
+    if (blocked) return blocked;
+    putBackLive(ctx.state, listing);
+    // Restoring means the reports were not founded: left open, one more report would hide it again.
+    for (const r of ctx.state.reports) if (r.listingId === listing.id && r.status === "OPEN") r.status = "DISMISSED";
     audit(ctx.state, user, listing, "RESTORE");
     return ok({ id: listing.id, ref: listing.ref, status: listing.status }, PRIVATE);
   }, { group: "moderation" });
@@ -132,8 +153,18 @@ export function register(router) {
   router.add("POST", "/api/v1/admin/listings/:id/reports/dismiss", (ctx) => {
     const { user, listing, error } = target(ctx);
     if (error) return error;
+    // A listing the reports held goes back live (review B1-W2-5), so it must pass the checks first.
+    const held = listing.status === "PENDING_REVIEW";
+    if (held) {
+      const blocked = restoreBlocked(ctx.state, listing);
+      if (blocked) return blocked;
+    }
     for (const r of ctx.state.reports) if (r.listingId === listing.id && r.status === "OPEN") r.status = "DISMISSED";
     audit(ctx.state, user, listing, "DISMISS", null, ctx.body?.note ?? null);
+    if (held) {
+      putBackLive(ctx.state, listing);
+      audit(ctx.state, user, listing, "RESTORE");
+    }
     return empty(204);
   }, { group: "moderation" });
 
@@ -173,9 +204,18 @@ export function register(router) {
   router.add("POST", "/api/v1/admin/placements/:id/cancel", (ctx) => {
     const { error } = admin(ctx);
     if (error) return error;
+    // DEC-92 (f), DEC-100 (b): {"reason": "…"} is required, 1 to 500 characters. No body is 400 malformed_body;
+    // {} or a blank reason is 400 validation_failed (bean validation, before the placement is looked up).
+    if (!ctx.body || ctx.body.__invalidJson) return problem(400, "malformed_body", "The request body could not be read");
+    const reason = ctx.body.reason;
+    if (typeof reason !== "string" || reason.trim() === "" || reason.length > 500) {
+      return problem(400, "validation_failed", "Request validation failed",
+        { errors: [{ field: "reason", message: typeof reason === "string" && reason.length > 500 ? "size must be between 0 and 500" : "must not be blank" }] });
+    }
     const placement = ctx.state.placementById(ctx.params.id);
     if (!placement) return problem(404, "placement_not_found", "No such placement");
-    placement.status = "RELEASED";
+    const released = placement.status === "LIVE" ? releasePlacement(ctx.state, placement, "ADMIN_CANCELLED") : null;
+    ctx.state.record("placement-cancel", { placementId: placement.placementId, reason: reason.trim(), creditNote: released?.number ?? null });
     return empty(204);
   }, { group: "placements" });
 

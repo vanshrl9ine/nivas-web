@@ -87,7 +87,8 @@ These follow qa1's fixtures at eca4c08:
 | `POST /__reset` | Fixtures and scenarios back to the start state. |
 | `GET /__recorded?kind=…&since=…` | Recorded events: `request` (edge key as trusted/wrong/absent, never its value), `promotion-event`, `promotion-click`, `view`, `lead`, `reveal`, `otp`, `password-reset` and `email-verify` (with the token), `checkout`, `upload-put`, `unsubscribe`, `saved-search`, `preferences`, `job`, … `kind=counts` gives the per-placement daily counters. `DELETE` clears. |
 | `GET /__tokens?purpose=promo|unsub|smscb` | Signed tokens for tests (`listing`, `surface`, `channel`, `savedSearchId`, `category`, `user` as an account key or id, `expired=1`). |
-| `PATCH /__listings/<ref>` | Change a fixture (status, price, viewCount, contactPreference, …). Also the free text a backend without the contact-in-text check keeps: title, description, reraId, addressLine, and `captions` (one per photo). |
+| `PATCH /__listings/<ref>` | Change a fixture (status, price, viewCount, contactPreference, …). Also the free text a backend without the contact-in-text check keeps: title, description, reraId, addressLine, and `captions` (one per photo). `{"status": "PENDING_REVIEW"}` is a review hold and pauses the listing's boosts (DEC-96); `heldSince` (`YYYY-MM-DD`) backdates the pause. |
+| `PATCH /__placements/<id>` | `{"startsOn": "YYYY-MM-DD"}`: a boost bought days ago, so a backdated hold has booked days to credit. |
 | `PATCH /__users/<key or id>` | Set an account's fullName, sellerType, agencyName, agentReraNumber or agentReraState with no checks (a hostile seller name; W2-GATE-1). 404 when unknown. |
 | `POST /__checkout/sign|fail|capture` | What the stub checkout calls: a valid signature, a declined payment, a captured order. |
 
@@ -134,6 +135,49 @@ secret variables when set (`NIVAS_PROMOTION_TOKEN_SECRET`, …), else the
 nivas-commons development defaults (DEC-21), so tokens from qa1's checks or a
 backend dev stack verify here. `POST /api/v1/analytics/promotion-clicks` is
 edge-only, as at the gateway: 401 without `X-Nivas-Edge-Key`.
+
+## The backend's final API changes (72eb323, DEC-96, DEC-99, DEC-100)
+
+What the mock mirrors from be1/be2 at `72eb323` (fe2-to-qa2 "mock follow-ups"):
+
+- **Publish checks** (`PublishChecks`): contact details are refused per field
+  (`title`, `description`, `images[i].caption`), each with the message "Contact
+  details can't go in the description. Seekers reach you through Nivas.";
+  then `duplicate_own_listing` on field **`listing`** ("You already have this
+  home live."): another ACTIVE listing of the same seller with the same
+  locality, listing and property type, bedrooms (or area, without bedrooms) and
+  a price within ±5 %. They run on what goes live: a create (the mock lists it
+  at once), an edit of a live listing (a refused edit changes nothing) and the
+  status change to ACTIVE, which is 409 `conflict` for a taken-down or held
+  listing. A draft, held or taken-down listing may be edited freely.
+- **Restore and dismiss** re-run the checks: 409 `publish_check_failed` with
+  `errors[]`, and nothing changes (the reports stay open). Restore of a listing
+  that was neither taken down nor held is 409 `conflict`; restore dismisses
+  the open reports; dismissing a held listing's reports puts it back live.
+- **Review holds** (DEC-96, DEC-100 a): a hold (three verified reports, or the
+  control above) pauses live placements with days left: status stays LIVE,
+  `placements[].pausedFrom` is set (always sent, null otherwise). Back live,
+  each is credited `REVIEW_HOLD` for the held days [pausedFrom, today) within
+  its period; a same-day restore credits nothing. A close, takedown, admin
+  cancel or owner end releases (`releasedOn`, `releaseReason` LISTING_CLOSED,
+  ADMIN_CANCELLED, OWNER_ENDED) and credits from the first held day.
+- **Credit notes** have the backend's `CreditNote` shape: `id, number
+  (NIVCN/2026-27/000001), placementId, invoiceNumber, reason, daysUnused,
+  daysBooked, currency, totalPaise, taxablePaise, cgstPaise, sgstPaise,
+  igstPaise, issuedAt`. There is no rupee `amount` (W3-QA2-BE2-1).
+- **Admin placement cancel** needs `{"reason": "…"}` (1–500 characters): no
+  body is 400 `malformed_body`, `{}` or blank is 400 `validation_failed` on
+  `reason`. Recorded as `placement-cancel` with the reason.
+- **Retry**: a FAILED order retried becomes CANCELLED with `failureReason:
+  "retried"`; the new order has `retryOf`; a second retry of the same order is
+  409 `order_not_retryable`. A retry the checkout refuses changes nothing.
+- **GA's client id**: `analytics.gaClientId` on `POST /checkout` and `POST
+  /properties` is kept only when it has GA's shape (`digits.digits`) and is
+  recorded on `checkout` and `listing_created` (null when absent), so a test
+  can check none is sent without consent. Over 64 characters on a listing is
+  400. A retry carries the first order's id.
+- Boost move and end of a placement that is not LIVE are 409
+  `placement_not_active`.
 
 ## Canned responses
 

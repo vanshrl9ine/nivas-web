@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SeoHomeListing, SeoHomeSection } from "@/lib/api/types-seo";
 
-import { firstShownPromoted, numberPromoted, promotedItemOf } from "./home-sections";
+import { firstShownPromoted, numberPromoted, PROMOTED_GRID, promotedItemOf } from "./home-sections";
 
 const listing = (id: string, promoted: boolean): SeoHomeListing =>
   ({
@@ -47,5 +47,13 @@ describe("home sections", () => {
     const source = readFileSync("src/components/city/home-sections.tsx", "utf8");
     expect(source.match(/<AboutPromotedListings\b/g)).toHaveLength(1);
     expect(source).toContain("sectionIndex === firstPromoted && <AboutPromotedListings />");
+  });
+
+  it("lays the takeover out in the same responsive columns as the other promoted sections (PM-SEEKER-08)", () => {
+    expect(PROMOTED_GRID.split(" ")).toEqual(expect.arrayContaining(["grid", "sm:grid-cols-2", "lg:grid-cols-3"]));
+    const source = readFileSync("src/components/city/home-sections.tsx", "utf8");
+    // Every promoted section, takeover or not, uses that grid; no single-column variant is left.
+    expect(source).toContain("<div className={PROMOTED_GRID}>");
+    expect(source).not.toMatch(/takeover \? "grid/);
   });
 });

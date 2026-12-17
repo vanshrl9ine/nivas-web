@@ -28,7 +28,13 @@ const nextConfig: NextConfig = {
   // next/image may optimise (src/lib/seo/images.ts). Host names, not secrets.
   // `remotePatterns` below is read again by `next start`: set the variable to
   // the same value at build and at run time.
-  env: { NIVAS_IMAGE_HOSTS: process.env.NIVAS_IMAGE_HOSTS ?? "" },
+  // NIVAS_BUILD_ENV: the NIVAS_ENV this build was made with, so `next start`
+  // can refuse a production build run without NIVAS_ENV=production (fe2,
+  // src/instrumentation.ts, RC-WEB-PRIVACY-SEO-2). Not a secret.
+  env: {
+    NIVAS_IMAGE_HOSTS: process.env.NIVAS_IMAGE_HOSTS ?? "",
+    NIVAS_BUILD_ENV: process.env.NIVAS_ENV ?? "",
+  },
   images: {
     remotePatterns: remotePatternsFor(process.env),
     formats: ["image/avif", "image/webp"],

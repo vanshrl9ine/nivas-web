@@ -292,7 +292,16 @@ in needs a restart, not a rebuild:
 - With `NIVAS_ENV=production`, `next start` refuses to start (exit code 1, one
   log line naming the variables, never their values) while any of the six is
   unset, still a bracketed placeholder such as `[Registered company name]`, or,
-  for the mail domain and the phone, malformed. `next build` doesn't need them.
+  for the mail domain and the phone, malformed. A reserved mail domain
+  (`.example`, `.test`, `.invalid`, `.localhost`, `.local`, `example.com/.net/.org`,
+  including `nivas.example`) is refused in production too: no mail reaches it.
+  `next build` doesn't need them.
+- **Set `NIVAS_ENV=production` for both `next build` and `next start` (OPS-10).**
+  Indexability (robots.txt, `X-Robots-Tag`) is fixed at build from the build's
+  `NIVAS_ENV`, which is inlined as `NIVAS_BUILD_ENV`; the legal check above reads
+  `NIVAS_ENV` at start. A production build started without
+  `NIVAS_ENV=production` refuses to start (exit code 1), so it can never serve
+  indexable pages with the legal check off.
 - Outside production an unset value shows its bracketed placeholder (the mail
   domain falls back to the reserved `nivas.example`), and the pages keep the
   DRAFT notice until counsel signs each one off (DEC-09).

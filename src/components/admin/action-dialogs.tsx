@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -29,7 +30,12 @@ import {
   type SellerType,
   type TakedownReason,
 } from "@/lib/api/types";
-import { MAX_MODERATION_NOTE, MIN_TAKEDOWN_NOTE, TAKEDOWN_REASON_LABELS } from "@/lib/moderation";
+import {
+  MAX_MODERATION_NOTE,
+  MIN_TAKEDOWN_NOTE,
+  TAKEDOWN_REASON_LABELS,
+  publishCheckProblems,
+} from "@/lib/moderation";
 
 export type ListingAction = "takedown" | "restore" | "dismiss";
 export type SellerAction = "relabel" | "deactivate";
@@ -47,20 +53,45 @@ function failed(caught: unknown, fallback: string) {
 /** Runs one action, says what happened, and tells the list to reload. */
 function useRun(onDone: () => void, close: () => void) {
   const [busy, setBusy] = useState(false);
+  // Failed publish checks stay in the dialog, where the moderator decides.
+  const [problems, setProblems] = useState<string[] | null>(null);
   async function run(action: () => Promise<unknown>, success: string, fallback: string) {
     setBusy(true);
+    setProblems(null);
     try {
       await action();
       toast.success(success);
       close();
       onDone();
     } catch (caught) {
-      failed(caught, fallback);
+      const checks = publishCheckProblems(caught);
+      if (checks) setProblems(checks);
+      else failed(caught, fallback);
     } finally {
       setBusy(false);
     }
   }
-  return { busy, run };
+  return { busy, run, problems };
+}
+
+/** `409 publish_check_failed` on restore or dismiss: what stops the listing going live. */
+export function PublishCheckProblems({ problems }: { problems: readonly string[] | null }) {
+  if (!problems) return null;
+  return (
+    <Alert variant="destructive" data-publish-check-failed>
+      <AlertTitle>The listing fails the publish checks, so it can&apos;t go live</AlertTitle>
+      <AlertDescription>
+        <ul className="list-disc pl-4">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+        <p className="mt-1">
+          The seller has to fix these first; take it down or leave it as it is.
+        </p>
+      </AlertDescription>
+    </Alert>
+  );
 }
 
 /** Take down, restore or dismiss reports, each behind a confirmation. */
@@ -176,7 +207,7 @@ function RestoreForm({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { busy, run } = useRun(onDone, onClose);
+  const { busy, run, problems } = useRun(onDone, onClose);
   return (
     <DialogContent>
       <DialogHeader>
@@ -185,6 +216,7 @@ function RestoreForm({
           The listing goes live again at its old address and shows in search within a minute.
         </DialogDescription>
       </DialogHeader>
+      <PublishCheckProblems problems={problems} />
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Cancel
@@ -216,7 +248,7 @@ function DismissForm({
   onDone: () => void;
 }) {
   const [note, setNote] = useState("");
-  const { busy, run } = useRun(onDone, onClose);
+  const { busy, run, problems } = useRun(onDone, onClose);
   return (
     <DialogContent>
       <DialogHeader>
@@ -235,6 +267,7 @@ function DismissForm({
           onChange={(event) => setNote(event.target.value)}
         />
       </div>
+      <PublishCheckProblems problems={problems} />
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
           Cancel

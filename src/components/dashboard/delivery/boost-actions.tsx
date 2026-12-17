@@ -25,7 +25,7 @@ import { ApiError } from "@/lib/api/client";
 import { placementApi, propertyApi } from "@/lib/api/endpoints";
 import type { PlacementDelivery } from "@/lib/api/types";
 import { track } from "@/lib/analytics";
-import { boostSummary, moveErrorMessage, moveTargets } from "@/lib/boosts";
+import { boostSummary, endErrorMessage, moveErrorMessage, moveTargets } from "@/lib/boosts";
 import { formatDate, formatRupees } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 
@@ -168,7 +168,11 @@ function EndForm({
       onDone();
     } catch (caught) {
       if (!(caught instanceof ApiError && caught.isSessionExpired)) {
-        toast.error(caught instanceof ApiError ? caught.userMessage : "Could not end the boost");
+        toast.error(
+          caught instanceof ApiError
+            ? endErrorMessage(caught.code, caught.userMessage)
+            : "Could not end the boost",
+        );
       }
     } finally {
       setSaving(false);

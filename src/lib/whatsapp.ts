@@ -7,6 +7,7 @@
  *
  * Written out in full so Next inlines it at build time.
  */
+import { ApiError } from "@/lib/api/client";
 import { isFlagOn } from "@/lib/flags";
 
 export function whatsappEnabled(
@@ -17,3 +18,14 @@ export function whatsappEnabled(
 
 export const WHATSAPP_UNAVAILABLE =
   "WhatsApp codes aren't available right now. We can send the code by SMS instead.";
+
+/**
+ * BE3-20: a WhatsApp code request while WhatsApp is off on the backend answers
+ * `400 channel_unavailable`. The sign-in form then stops offering WhatsApp and
+ * goes back to SMS with this message. Null for any other error.
+ */
+export function whatsappFallback(caught: unknown): { channel: "SMS"; message: string } | null {
+  return caught instanceof ApiError && caught.code === "channel_unavailable"
+    ? { channel: "SMS", message: WHATSAPP_UNAVAILABLE }
+    : null;
+}

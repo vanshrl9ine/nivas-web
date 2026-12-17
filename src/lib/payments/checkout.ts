@@ -198,6 +198,16 @@ export function orderStateView(
         actions: retry,
       };
     case "CANCELLED":
+      // Retrying a failed order cancels it in favour of the new one (DEC-92):
+      // that newer order is the one to pay, and this one cannot be retried again.
+      if (order.failureReason === "retried") {
+        return {
+          title: "Replaced by a newer order",
+          body: "You tried again, so this order was closed and a new one opened. Pay the newer order in your orders. Nothing was charged on this one.",
+          tone: "info",
+          actions: [],
+        };
+      }
       return {
         title: "Order cancelled",
         body: "You cancelled this order. Nothing was charged.",

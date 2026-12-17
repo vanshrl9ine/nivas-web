@@ -48,3 +48,9 @@ describe("/search", () => {
     expect(page.metadata.robots).toEqual(ROBOTS_NOINDEX_FOLLOW);
   });
 });
+
+describe("/reset-password (B3-W1-7)", () => {
+  it("sends no referrer, since the reset token is in its URL", () => {
+    expect(layouts["./reset-password/layout.tsx"].metadata?.referrer).toBe("no-referrer");
+  });
+});

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   adminApi,
+  authApi,
   billingApi,
   contactApi,
   leadApi,
@@ -56,6 +57,29 @@ describe("contract endpoints", () => {
       );
     }
   });
+  it("asks for a sign-in code on WhatsApp only when chosen (BE3-20)", async () => {
+    await authApi.requestOtp("9876543210", "WHATSAPP");
+    expect(path()).toBe("/api/v1/auth/otp/request");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({
+      phone: "9876543210",
+      channel: "WHATSAPP",
+    });
+    calls = [];
+    await authApi.requestOtp("9876543210");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ phone: "9876543210" });
+  });
+
+  it("cancels a placement only with a reason (be2 wave 3)", async () => {
+    await adminApi.cancelPlacement("p-1", "  Seller asked for a refund  ");
+    expect(path()).toBe("/api/v1/admin/placements/p-1/cancel");
+    expect(calls[0].init.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init.body))).toEqual({ reason: "Seller asked for a refund" });
+    calls = [];
+    await expect(adminApi.cancelPlacement("p-1", "   ")).rejects.toThrow(/reason/);
+    await expect(adminApi.cancelPlacement("p-1", "x".repeat(501))).rejects.toThrow(/reason/);
+    expect(calls).toEqual([]);
+  });
+
   const auth = () => new Headers(calls[0].init.headers).get("Authorization");
 
   it("asks for promoted cards with the surfaces comma-separated and no token", async () => {

@@ -69,6 +69,63 @@ describe("publish checks (F-26, F-30)", () => {
     ).toEqual({ [FORM_LEVEL]: "You already have this home live." });
   });
 
+  it('puts duplicate_own_listing, sent on field "listing", above the buttons', () => {
+    expect(
+      groupFieldErrors([
+        {
+          field: "listing",
+          code: "duplicate_own_listing",
+          message: "You already have this home live.",
+        },
+      ]),
+    ).toEqual({ [FORM_LEVEL]: "You already have this home live." });
+  });
+
+  it("says where the contact details are: title, description or a photo caption", () => {
+    expect(
+      groupFieldErrors([
+        { field: "title", code: "contact_details_in_text", message: "x" },
+        { field: "description", code: "contact_details_in_text", message: "x" },
+        { field: "images[2].caption", code: "contact_details_in_text", message: "x" },
+      ]),
+    ).toEqual({
+      title: "Contact details can't go in the title. Seekers reach you through Nivas.",
+      description: "Contact details can't go in the description. Seekers reach you through Nivas.",
+      "images.2":
+        "This photo's caption has contact details. Remove the caption: seekers reach you through Nivas.",
+    });
+  });
+
+  it("explains a pasted link with a query or fragment", () => {
+    expect(
+      groupFieldErrors([{ field: "images[0].url", code: "image_url_has_query", message: "bad" }]),
+    ).toEqual({ "images.0": "Paste the link without the part after ? or #, or upload the photo." });
+  });
+
+  it("words the photo checks on save", () => {
+    expect(
+      groupFieldErrors([
+        { field: "images[0].mediaId", code: "media_not_owned", message: "x" },
+        { field: "images[1].mediaId", code: "media_not_ready", message: "x" },
+        { field: "images[2].url", code: "image_host_not_allowed", message: "x" },
+        { field: "images", code: "too_many_images", message: "x" },
+      ]),
+    ).toEqual({
+      "images.0": "This photo belongs to another listing. Upload it again for this one.",
+      "images.1": "This photo is still being processed. Wait a moment, then save again.",
+      "images.2": "Links from that site aren't accepted. Upload the photo instead.",
+      images: "A listing can have up to 20 photos. Remove some, then save again.",
+    });
+  });
+
+  it("keeps the server's message for a bad RERA id (invalid_parameter)", () => {
+    expect(
+      groupFieldErrors([
+        { field: "reraId", code: "invalid_parameter", message: "That is not a RERA number" },
+      ]),
+    ).toEqual({ reraId: "That is not a RERA number" });
+  });
+
   it("names each blocking check once for analytics", () => {
     expect(
       blockedChecks([

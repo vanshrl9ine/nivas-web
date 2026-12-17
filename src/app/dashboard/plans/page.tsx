@@ -53,6 +53,7 @@ import {
 import { INELIGIBLE_COPY, boostChoices } from "@/lib/boosts";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
+import { analyticsAttribution } from "@/lib/analytics/client-id";
 import { opensPaymentWindow, pendingCheckouts, storedCheckout } from "@/lib/payments/checkout";
 import { orderPath, usePayOrder } from "@/lib/payments/use-pay-order";
 
@@ -328,6 +329,8 @@ function CheckoutForm({
           propertyId: needsListing ? propertyId : null,
           listingId: needsListing ? propertyId : null,
           couponCode: couponCode.trim() || null,
+          // GA's client id, only with analytics consent (BE2-26, DEC-89).
+          ...analyticsAttribution(),
         },
         attemptKey,
       );

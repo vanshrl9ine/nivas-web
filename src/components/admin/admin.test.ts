@@ -62,7 +62,12 @@ describe("QueueItem (FE2-11)", () => {
           item: {
             ...item,
             listing: { ...item.listing, status: "ARCHIVED" },
-            seller: { userId: "u1", displayName: "Ravi", sellerType: "OWNER" },
+            seller: {
+              userId: "u1",
+              displayName: "Ravi",
+              sellerType: "OWNER",
+              firstListedAt: new Date(NOW - 5 * 3_600_000).toISOString(),
+            },
           },
           now: NOW,
           onChanged: () => {},
@@ -74,5 +79,7 @@ describe("QueueItem (FE2-11)", () => {
     expect(shown).toContain("Change seller type");
     expect(shown).toContain("Deactivate seller");
     expect(shown).toContain("Ravi (Owner)");
+    // be1: "new seller" is read from when the first listing went live.
+    expect(shown).toContain("first listed 5 hours ago");
   });
 });

@@ -19,6 +19,7 @@ import { billingApi } from "@/lib/api/endpoints";
 import type { CreditNote, InvoiceResponse, OrderResponse } from "@/lib/api/types";
 import { gstStateName } from "@/lib/account";
 import { filenameFromContentDisposition, invoicePdfFilename, saveBlob } from "@/lib/download";
+import { creditReasonLabel } from "@/lib/delivery";
 import { formatDateTime, formatPaise, formatRupees, humanise } from "@/lib/format";
 import { useAsync } from "@/lib/use-async";
 import { pendingOrders, planItem, track } from "@/lib/analytics";
@@ -151,7 +152,17 @@ function OrderView({ id }: { id: string }) {
         onChanged={reload}
       />
 
-      {(order.placements?.length ?? 0) > 0 && <DeliveryPanel orderId={order.id} />}
+      {(order.placements?.length ?? 0) > 0 && (
+        <DeliveryPanel
+          orderId={order.id}
+          pausedFrom={Object.fromEntries(
+            (order.placements ?? []).map((placement) => [
+              placement.placementId,
+              placement.pausedFrom ?? null,
+            ]),
+          )}
+        />
+      )}
 
       {(order.creditNotes?.length ?? 0) > 0 && <CreditNotes notes={order.creditNotes ?? []} />}
 
@@ -160,11 +171,6 @@ function OrderView({ id }: { id: string }) {
     </div>
   );
 }
-
-const CREDIT_REASONS: Record<string, string> = {
-  ended_early: "Boost ended early",
-  refund: "Refund",
-};
 
 /** Credit notes for boosts ended early (F-09): the unused days, credited. */
 function CreditNotes({ notes }: { notes: CreditNote[] }) {
@@ -181,7 +187,7 @@ function CreditNotes({ notes }: { notes: CreditNote[] }) {
                 <span className="font-medium">{note.number}</span>
                 <span className="block text-xs text-muted-foreground">
                   {formatDateTime(note.issuedAt)}
-                  {note.reason ? ` · ${CREDIT_REASONS[note.reason] ?? humanise(note.reason)}` : ""}
+                  {note.reason ? ` · ${creditReasonLabel(note.reason)}` : ""}
                 </span>
               </span>
               <span className="font-semibold tabular-nums">{formatRupees(note.amount)}</span>
@@ -330,6 +336,12 @@ function OrderActions({
         router.push(orderPath(created.orderId));
       }
     } catch (caught) {
+      if (caught instanceof ApiError && caught.code === "order_not_retryable") {
+        // Already retried (DEC-92), or no longer retryable: the page shows why.
+        toast.error("This order can't be retried. Pay the newer order in your orders.");
+        onChanged();
+        return;
+      }
       refused(caught, "Could not start a new order");
     } finally {
       setBusy(null);

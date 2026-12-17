@@ -234,5 +234,7 @@ describe("legal pages fill the config per request", () => {
     expect(grievance).toContain('href="mailto:grievance@nivas.in"');
     const terms = renderToStaticMarkup(createElement(LegalPage, { doc: TERMS, legal: config }));
     expect(terms).toContain("operated by Nivas Homes Private Limited.");
+    // DEC-112 a: /terms links support@ at the mail domain, like /contact and /refunds.
+    expect(terms).toContain('href="mailto:support@nivas.in"');
   });
 });

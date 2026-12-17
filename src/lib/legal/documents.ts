@@ -164,6 +164,10 @@ export const TERMS: LegalDocument = {
         "We may update these terms and will show the date of the latest change on this page. These terms are governed by the laws of India.",
       ],
     },
+    {
+      heading: "Questions about these terms",
+      body: [{ before: "Write to", mailbox: "support", after: "." }],
+    },
   ],
 };
 

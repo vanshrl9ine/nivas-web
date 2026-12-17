@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
@@ -5,6 +8,7 @@ import { ApiError } from "@/lib/api/client";
 import {
   indianMobileE164,
   markPendingReveal,
+  MOBILE_PLACEHOLDER,
   phoneHiddenMessage,
   phoneHiddenReason,
   REVEAL_MESSAGES,
@@ -159,5 +163,39 @@ describe("signInHref", () => {
     expect(signInHref("/properties/2-bhk-k7m2x9qa")).toBe(
       "/login?next=%2Fproperties%2F2-bhk-k7m2x9qa",
     );
+  });
+});
+
+describe("mobile number fields (PM-SEEKER-07, UAT-015)", () => {
+  it("hint in words, never a number that could be someone's", () => {
+    expect(MOBILE_PLACEHOLDER).toBe("10-digit mobile number");
+    const root = join(__dirname, "..");
+    const fields = [
+      "components/contact/lead-form.tsx",
+      "components/contact/verify-phone.tsx",
+      "app/login/page.tsx",
+      "app/register/page.tsx",
+      "app/forgot-password/page.tsx",
+    ];
+    for (const file of fields) {
+      expect(readFileSync(join(root, file), "utf8"), file).toContain(
+        "placeholder={MOBILE_PLACEHOLDER}",
+      );
+    }
+    const offenders: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const path = join(dir, name);
+        if (statSync(path).isDirectory()) walk(path);
+        else if (/\.tsx$/.test(name) && !/\.test\./.test(name)) {
+          // A placeholder with five or more digits in a row (spaces allowed) reads as a number.
+          if (/placeholder=["'{`][^"'`}]*\d(\s?\d){4}/.test(readFileSync(path, "utf8"))) {
+            offenders.push(relative(root, path));
+          }
+        }
+      }
+    };
+    walk(root);
+    expect(offenders).toEqual([]);
   });
 });

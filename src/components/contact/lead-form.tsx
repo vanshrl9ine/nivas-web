@@ -14,7 +14,7 @@ import type { CtaLocation } from "@/lib/analytics/events";
 import { ApiError } from "@/lib/api/client";
 import { leadApi } from "@/lib/api/endpoints";
 import { useAuth } from "@/lib/auth-context";
-import { indianMobileE164 } from "@/lib/contact-reveal";
+import { indianMobileE164, MOBILE_PLACEHOLDER } from "@/lib/contact-reveal";
 import { leadCodeMessage, leadVerification } from "@/lib/lead-verification";
 import { takePromotionToken } from "@/lib/placements/attribution";
 
@@ -248,7 +248,7 @@ export function LeadForm({
             inputMode="numeric"
             autoComplete="tel-national"
             // A pattern, not a real number: it belongs to nobody.
-            placeholder="98765 43210"
+            placeholder={MOBILE_PLACEHOLDER}
             className="rounded-l-none"
             value={phone}
             onChange={(event) => setDraft({ ...draft, phone: event.target.value })}

@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label";
 import { ApiError } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
-import { indianMobileE164 } from "@/lib/contact-reveal";
+import { indianMobileE164, MOBILE_PLACEHOLDER } from "@/lib/contact-reveal";
 import { safeInternalHref } from "@/lib/links";
 import { PASSWORD_MAX_BYTES, PASSWORD_MIN_LENGTH, passwordProblem } from "@/lib/validation";
 
@@ -159,7 +159,7 @@ function RegisterView() {
                   id="phone"
                   inputMode="numeric"
                   autoComplete="tel-national"
-                  placeholder="98765 43210"
+                  placeholder={MOBILE_PLACEHOLDER}
                   className="rounded-l-none"
                   value={form.phone}
                   onChange={(event) => setForm({ ...form, phone: event.target.value })}

@@ -16,6 +16,7 @@ import { ApiError } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
 import type { OtpChannel, OtpRequestedResponse, Role } from "@/lib/api/types";
 import { useAuth } from "@/lib/auth-context";
+import { MOBILE_PLACEHOLDER } from "@/lib/contact-reveal";
 import { safeInternalHref } from "@/lib/links";
 import { signInErrorMessage } from "@/lib/sign-in-errors";
 import { track } from "@/lib/analytics";
@@ -250,7 +251,7 @@ function OtpForm({
             // Matches the backend: 10 to 18 digits and spaces, optional leading +.
             pattern="\+?[0-9 ]{10,18}"
             title="A 10-digit Indian number, or the full number with its country code"
-            placeholder="98765 43210"
+            placeholder={MOBILE_PLACEHOLDER}
             value={phone}
             onChange={(event) => setPhone(event.target.value)}
           />

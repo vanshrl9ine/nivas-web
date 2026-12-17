@@ -106,6 +106,12 @@ export function verifyPhoneMessage(error: unknown): string {
 }
 
 /**
+ * The hint in every mobile number field (PM-SEEKER-07, UAT-015): words, never
+ * a number that looks real and could belong to someone.
+ */
+export const MOBILE_PLACEHOLDER = "10-digit mobile number";
+
+/**
  * An Indian mobile typed into a field with a fixed "+91" prefix, as E.164
  * (`+919876543210`), or null. Spaces, dashes, a leading 0 and a typed +91 or
  * 91 are tolerated.

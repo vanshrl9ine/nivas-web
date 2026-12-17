@@ -94,7 +94,7 @@ describe("source", () => {
   const SRC = join(__dirname, "../..");
   // Fixed company mailboxes (privacy@, grievance@) are not personal data.
   const COMPANY_MAILTO = new Set([
-    "app/account/page.tsx",
+    "app/account/account-view.tsx",
     "components/legal/legal-page.tsx",
   ]);
   // The share button's WhatsApp link is `wa.me/?text=` (headline + page URL) and never names a number;

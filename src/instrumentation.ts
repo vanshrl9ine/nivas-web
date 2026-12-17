@@ -1,0 +1,17 @@
+/**
+ * Runs once when a Next.js server starts (`next start`, `next dev`), before it
+ * serves a request.
+ *
+ * Production refuses to start while the legal entity details or the mail
+ * domain are missing or still a bracketed placeholder (DEC-112 a, OPS-9): the
+ * grievance, contact and terms pages must never publish "[Registered company
+ * name]" or a mailbox at the wrong domain. The error names the variables,
+ * never their values. `next build` is not checked: those pages read the values
+ * per request, so a build needs none of them.
+ */
+export async function register(): Promise<void> {
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.NEXT_PHASE === "phase-production-build") return;
+  const { refuseToStartWithoutLegalConfig } = await import("@/lib/legal/startup");
+  refuseToStartWithoutLegalConfig();
+}

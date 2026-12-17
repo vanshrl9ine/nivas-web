@@ -271,6 +271,31 @@ curl -fsS -X POST "$SITE/api/internal/revalidate" \
 - The pages render on their next request, so request `/` once afterwards and
   check it no longer serves the shell (the deploy verify does this).
 
+## Legal entity and mailboxes (DEC-112 a, OPS-9)
+
+The grievance, contact, terms, privacy and refunds pages, and the account
+page's data request line, name the company that runs Nivas and its mailboxes.
+They are runtime config, read by the server on each request, so filling them
+in needs a restart, not a rebuild:
+
+| Variable | What it is | Example |
+| --- | --- | --- |
+| `NIVAS_LEGAL_NAME` | Registered company name | `Nivas Homes Private Limited` |
+| `NIVAS_LEGAL_REGISTERED_OFFICE` | Registered office address, city, PIN code | `12 MG Road, Bengaluru 560001` |
+| `NIVAS_LEGAL_GRIEVANCE_OFFICER` | Name of the Grievance Officer (IT Rules 2021) | `A. Name` |
+| `NIVAS_MAIL_DOMAIN` | Domain of `support@`, `grievance@` and `privacy@` | `nivas.in` |
+
+- `NIVAS_MAIL_DOMAIN` is a bare domain: no scheme, port, path, `@` or `www.`.
+  The mailboxes are never built from the site URL.
+- With `NIVAS_ENV=production`, `next start` refuses to start (exit code 1, one
+  log line naming the variables, never their values) while any of the four is
+  unset, still a bracketed placeholder such as `[Registered company name]`, or,
+  for the mail domain, not a bare domain. `next build` doesn't need them.
+- Outside production an unset value shows its bracketed placeholder (the mail
+  domain falls back to the reserved `nivas.example`), and the pages keep the
+  DRAFT notice until counsel signs each one off (DEC-09).
+- Set them for `next start`, not as `NEXT_PUBLIC_*`: the browser never reads them.
+
 ## Checks
 
 ```bash

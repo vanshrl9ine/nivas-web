@@ -5,12 +5,14 @@ import { describe, expect, it } from "vitest";
 import { roleFromQuery } from "@/components/auth/consent-line";
 import { ConsentLine } from "@/components/auth/consent-line";
 import { footerCityLinks, SiteFooter } from "@/components/site-footer";
-import { mailbox } from "@/lib/legal/company";
+import { LEGAL_PLACEHOLDERS, legalConfig, mailbox } from "@/lib/legal/company";
 import { DRAFT_NOTICE, draftLegalPages, GRIEVANCE, LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { resetErrorMessage, sentMessage } from "@/lib/password-reset";
 import { ApiError } from "@/lib/api/client";
 
 import { LegalPage, legalMetadata } from "./legal-page";
+
+const DRAFT_CONFIG = legalConfig({});
 
 const LEGAL_PATHS = [
   "/privacy",
@@ -39,12 +41,12 @@ describe("legal and company pages (FE2-09)", () => {
 
   it("shows one h1, the breadcrumb and the DRAFT notice while the page is a draft", () => {
     for (const doc of LEGAL_DOCUMENTS) {
-      const markup = renderToStaticMarkup(createElement(LegalPage, { doc }));
+      const markup = renderToStaticMarkup(createElement(LegalPage, { doc, legal: DRAFT_CONFIG }));
       expect(markup.match(/<h1/g)).toHaveLength(1);
       expect(markup).toContain('"@type":"BreadcrumbList"');
       expect(markup.includes(DRAFT_NOTICE)).toBe(doc.draft);
       const signedOff = renderToStaticMarkup(
-        createElement(LegalPage, { doc: { ...doc, draft: false } }),
+        createElement(LegalPage, { doc: { ...doc, draft: false }, legal: DRAFT_CONFIG }),
       );
       expect(signedOff).not.toContain(DRAFT_NOTICE);
     }
@@ -59,8 +61,11 @@ describe("legal and company pages (FE2-09)", () => {
   });
 
   it("gives the grievance officer, a mailto and the 24 h / 15 day timelines", () => {
-    const markup = renderToStaticMarkup(createElement(LegalPage, { doc: GRIEVANCE }));
-    expect(markup).toContain(`href="mailto:${mailbox("grievance")}"`);
+    const markup = renderToStaticMarkup(
+      createElement(LegalPage, { doc: GRIEVANCE, legal: DRAFT_CONFIG }),
+    );
+    expect(markup).toContain(`href="mailto:${mailbox("grievance", DRAFT_CONFIG)}"`);
+    expect(markup).toContain(LEGAL_PLACEHOLDERS.grievanceOfficer);
     expect(markup).toContain("Grievance Officer");
     expect(markup).toContain("within 24 hours");
     expect(markup).toContain("within 15 days");

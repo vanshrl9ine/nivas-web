@@ -34,6 +34,8 @@ another run on the same mock. `npm run e2e` runs everything at once, which suits
 | `E2E_NIVAS_ENV` | `production` | the `NIVAS_ENV` the website runs with. `production`: indexable pages and the production robots.txt are expected. Anything else: `Disallow: /` and `X-Robots-Tag: noindex` everywhere |
 | `E2E_STRICT` | unset | `1` (release candidate): pending checks fail like any other |
 | `E2E_PAID_PLANS` | unset | `true` when the build has `NEXT_PUBLIC_PAID_PLANS` on |
+| `E2E_REVALIDATE_KEY` | unset | the website's runtime `NIVAS_REVALIDATE_KEY` (DEC-111). Set: the global setup calls `POST /api/internal/revalidate` so `/` leaves the build shell within seconds, and `seo.revalidate.closed` also checks the right key (200 by POST, 404 by every other method). Unset: the long home wait below, and only the 404s are checked |
+| `E2E_HOME_WARMUP_SECONDS` | `330` | how long the global setup waits for `/` to leave the build shell (DEC-46 i) when the warm-up is not used or not taken; `0` skips the wait |
 | `E2E_WORKERS` | `2` | parallel workers (the shared stack rate-limits per IP) |
 | `E2E_SEO_MIN_LISTINGS` | `3` | the build's `NIVAS_SEO_MIN_LISTINGS` (DEC-09): below it a locality or landing page is `noindex` |
 | `E2E_GONE_REFS` | from the mock | comma list of closed listing refs (expect 410) when the API is not the mock |
@@ -66,7 +68,7 @@ it a required check. A manual run (`workflow_dispatch`) can set `strict` to fail
 | `fixtures/run.ts` | run id, run-tagged emails and titles, the cleanup registry the global teardown replays |
 | `pii.mjs` | the one phone/email rule for every privacy check (anchored so ids never match) |
 | `pending.json` | checks waiting on an open ticket, finding or filed defect, with owner and priority (DEC-75; rules in `scripts/pending-rules.mjs`) |
-| `seo/*.spec.ts` | the SEO suite (QA2-C): raw HTML with JavaScript off, status codes, redirects, sitemaps, JSON-LD; `api-live.spec.ts` checks the home ETag/304 and search field codes against whatever API `E2E_API_URL` names (the real stack after the RC redeploy) |
+| `seo/*.spec.ts` | the SEO suite (QA2-C): raw HTML with JavaScript off, status codes, redirects, sitemaps, JSON-LD; `api-live.spec.ts` checks the home ETag/304 and search field codes against whatever API `E2E_API_URL` names (the real stack after the RC redeploy); `revalidate.spec.ts` checks the DEC-111 warm-up route answers 404 to anyone without its key |
 | `seo/lib/crawler.ts` | fetches without following redirects and parses each page once in a JavaScript-off Chromium |
 | `seo/lib/manifest.ts` | the URLs to crawl, built from the API (cities, localities, landings, one listing of each kind, gone refs) |
 | `seo/lib/rules.ts` | the shared expectations: canonical form, robots, JSON-LD schemas, price spellings, personal data |

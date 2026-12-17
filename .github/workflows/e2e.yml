@@ -11,8 +11,10 @@ name: E2E
 # is deleted. A regression is never pending. Release candidates run with `strict` (E2E_STRICT=1).
 #
 # The integration gate (DEC-75 a): no integration is pushed or announced until this is green on it. The home page is a build-time
-# shell that fills in on its first revalidation (DEC-46 i), so the global setup waits up to 5.5 minutes
-# for it (E2E_HOME_WARMUP_SECONDS); the rest takes about 4 minutes.
+# shell that fills in on its first revalidation (DEC-46 i). The global setup calls the DEC-111 warm-up
+# (POST /api/internal/revalidate with the test key below), as a deploy does, so it fills in within seconds;
+# if the warm-up doesn't answer 200, the setup falls back to waiting up to 5.5 minutes for it
+# (E2E_HOME_WARMUP_SECONDS). The rest takes about 4 minutes.
 
 on:
   push:
@@ -53,6 +55,10 @@ jobs:
       NIVAS_ENV: production
       NIVAS_INTERNAL_API_BASE_URL: http://localhost:9110
       NIVAS_INTERNAL_API_KEY: e2e-edge-key
+      # DEC-111 warm-up key of the site under test (runtime) and the same value for the e2e run. A test value
+      # for this job only, not a secret; a deploy sets its own from `openssl rand -hex 32`.
+      NIVAS_REVALIDATE_KEY: e2e-revalidate-key-test-only-not-a-secret
+      E2E_REVALIDATE_KEY: e2e-revalidate-key-test-only-not-a-secret
       # Same value at build and at run time (fe1, FE1-09): the mock serves the listing photos.
       NIVAS_IMAGE_HOSTS: http://localhost:9110,images.unsplash.com
       NEXT_TELEMETRY_DISABLED: "1"

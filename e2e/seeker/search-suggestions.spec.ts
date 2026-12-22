@@ -117,7 +117,7 @@ test(...check("seeker.suggest.late-answer", "An answer that comes once a row is 
   await box.fill("kor");
   await expect(rows).toHaveText(before);
   answer = await holdAnswer(page, "koram", [KOTHRUD]);
-  await box.pressSequentially("am");
+  await box.fill("koram");
   await box.press("ArrowDown");
   await answer();
   await page.waitForTimeout(200);
@@ -127,8 +127,8 @@ test(...check("seeker.suggest.late-answer", "An answer that comes once a row is 
 
   await box.fill("kor");
   await expect(rows).toHaveText(before);
-  answer = await holdAnswer(page, "kor a", [KOTHRUD]);
-  await box.pressSequentially(" a");
+  answer = await holdAnswer(page, "koraman", [KOTHRUD]);
+  await box.fill("koraman");
   await box.press("ArrowDown");
   await answer();
   await box.press("Enter");
@@ -153,17 +153,56 @@ test(...check("seeker.suggest.late-answer-touch", "An answer that comes while a 
   expect(query(page)).toEqual(KORAMANGALA);
 }, { tag: "@mobile-only" }));
 
-test(...check("seeker.suggest.stale", "While a new text waits for its answer, places that don't match it go", async ({ page }) => {
+test(...check("seeker.suggest.stale", "Places that don't match a new text go at once, so the arrow keys can't choose one while its answer is on the way", async ({ page }) => {
   await open(page, "/");
-  await searchBox(page).fill("kor");
+  const box = searchBox(page);
+  await box.fill("kor");
   await expect(options(page).first()).toBeVisible();
   const answer = await holdAnswer(page, "kot", [KOTHRUD]);
-  await searchBox(page).fill("kot");
-  // Well before the request is given up, which would empty the list too.
-  await expect(options(page)).toHaveCount(0, { timeout: 2_000 });
+  await box.fill("kot");
+  expect(await options(page).count()).toBe(0);
+  await box.press("ArrowDown");
+  await box.press("ArrowDown");
+  expect(await options(page).count()).toBe(0);
   await answer();
   await expect(options(page)).toHaveText([/^Kothrud, Pune/]);
+  await box.press("ArrowDown");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/localitySlugs=pune-kothrud/);
+
+  // Back in the box, the arrow keys don't bring up the list of another text either.
+  await page.goBack();
+  await box.fill("villa");
+  await box.press("Escape");
+  await box.fill("kor");
+  await expect(options(page).first()).toBeVisible();
+  await box.press("Escape");
+  await box.fill("");
+  await box.fill("villa");
+  await box.press("ArrowDown");
+  await expect(options(page).filter({ hasText: "Koramangala" })).toHaveCount(0);
 }));
+
+test(...check("seeker.suggest.scrolled", "A finger that moves on from a row chooses nothing, and Enter still searches the typed text", async ({ page }) => {
+  await open(page, "/");
+  const box = searchBox(page);
+  await box.tap();
+  await box.pressSequentially("kor");
+  const row = options(page).first();
+  await expect(row).toBeVisible();
+  const area = (await row.boundingBox())!;
+  const at = (moved: number) => [{ x: area.x + 40, y: area.y + 30 - moved }];
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  await expect(row).toHaveAttribute("aria-selected", "true");
+  for (const moved of [10, 30, 60, 90]) {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(moved) });
+  }
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(row).toHaveAttribute("aria-selected", "false");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/search\?q=kor$/);
+}, { tag: "@mobile-only" }));
 
 test(...check("seeker.suggest.search-city", "On /search the chosen city's places come first; another city's can still be chosen", async ({ page }) => {
   await open(page, "/search?city=Pune");

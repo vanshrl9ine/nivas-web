@@ -1,6 +1,6 @@
 import type { SearchCriteria } from "@/lib/api/types";
 import { formatNumber, formatPrice, humanise } from "@/lib/format";
-import { describeSearch, hasActiveFilters } from "@/lib/search-params";
+import { describeSearch, hasActiveFilters, localityNameFromSlug } from "@/lib/search-params";
 import { searchPathFor } from "@/lib/seo/urls";
 
 /**
@@ -52,7 +52,7 @@ export function rememberSearch(criteria: SearchCriteria): void {
     return;
   }
   const href = searchPathFor(kept);
-  const others = readRecentSearches().filter((recent) => recent.href !== href);
+  const others = readRecentSearches().filter((recent) => sameKey(recent.href) !== sameKey(href));
   try {
     window.localStorage.setItem(
       KEY,
@@ -63,12 +63,24 @@ export function rememberSearch(criteria: SearchCriteria): void {
   }
 }
 
+/** The same for searches that differ only in capitals or in the order their filters were ticked. */
+function sameKey(href: string): string {
+  return [...new URLSearchParams(href.split("?")[1].toLowerCase())]
+    .map(([name, value]) => `${name}=${value.split(",").sort()}`)
+    .sort()
+    .join("&");
+}
+
 /** The search in words, with the filters its page heading leaves out: they are applied again too. */
 function labelFor(criteria: SearchCriteria): string {
-  const { propertyTypes, minAreaSqft, maxAreaSqft, furnishing, sellerType, amenities } = criteria;
+  const { city, localitySlugs, propertyTypes, minAreaSqft, maxAreaSqft, furnishing, sellerType, amenities } = criteria;
   const area = [minAreaSqft, maxAreaSqft].map((sqft) => sqft !== undefined && formatNumber(sqft));
   return [
     describeSearch(criteria, formatPrice),
+    // The heading names the first and counts the others.
+    localitySlugs &&
+      localitySlugs.length > 2 &&
+      localitySlugs.slice(1).map((slug) => localityNameFromSlug(slug, city)).join(", "),
     propertyTypes && propertyTypes.length > 1 && propertyTypes.map(humanise).join(" or "),
     area[0] && area[1]
       ? `${area[0]} to ${area[1]} sq.ft`

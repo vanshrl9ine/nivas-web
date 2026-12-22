@@ -67,6 +67,24 @@ describe("recent searches", () => {
     ]);
   });
 
+  it("keeps a search once, however its filters were ordered or its text capitalised", () => {
+    rememberSearch({ city: "Pune", amenities: ["LIFT", "GYM"], bedrooms: [2, 3] });
+    rememberSearch({ city: "pune", amenities: ["GYM", "LIFT"], bedrooms: [3, 2] });
+    expect(readRecentSearches()).toHaveLength(1);
+    rememberSearch({ city: "Pune", amenities: ["GYM"], bedrooms: [2, 3] });
+    expect(readRecentSearches()).toHaveLength(2);
+  });
+
+  it("names every locality of a search in more than two", () => {
+    for (const rest of [["hebbal", "indiranagar"], ["whitefield", "hsr-layout"]]) {
+      rememberSearch({ city: "Bengaluru", localitySlugs: ["koramangala", ...rest].map((slug) => `bengaluru-${slug}`) });
+    }
+    expect(readRecentSearches().map((recent) => recent.label)).toEqual([
+      "Homes in Koramangala and 2 more localities, Bengaluru · Whitefield, Hsr Layout",
+      "Homes in Koramangala and 2 more localities, Bengaluru · Hebbal, Indiranagar",
+    ]);
+  });
+
   it("keeps no empty search, phone number or email address", () => {
     rememberSearch({});
     rememberSearch({ lat: 12.9, lon: 77.6 });

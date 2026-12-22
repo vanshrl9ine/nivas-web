@@ -123,9 +123,9 @@ export function SearchCombobox({
     setActive(-1);
     setCleared(false);
     if (text) {
-      loader.load(text, { city, cityOnly }, setOptions, () =>
-        setOptions((last) => last.filter((option) => stillMatches(option, text))),
-      );
+      // What the last list still answers stays until the next one is here.
+      setOptions((last) => last.filter((option) => stillMatches(option, text)));
+      loader.load(text, { city, cityOnly }, setOptions);
       return;
     }
     loader.cancel();
@@ -205,11 +205,8 @@ export function SearchCombobox({
           className={cn("h-11 pointer-coarse:text-base", className)}
           value={value}
           onChange={(event) => {
-            const text = event.target.value;
-            // Recent searches don't answer what is being typed; the last suggestions stay until the next.
-            if (!value) setOptions([]);
-            onValueChange(text);
-            show(text);
+            onValueChange(event.target.value);
+            show(event.target.value);
           }}
           onFocus={showRecent}
           onClick={showRecent}

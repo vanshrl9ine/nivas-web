@@ -16,8 +16,6 @@ export const MIN_QUERY = 2;
 const MAX_QUERY = 80;
 const MAX_HOMES = 4;
 const DEBOUNCE_MS = 150;
-/** How long the last list may stay for a new text, counted from the typing. */
-const GRACE_MS = 500;
 const TIMEOUT_MS = 3000;
 
 /**
@@ -157,8 +155,6 @@ export function suggestionLoader(request: typeof searchApi.suggest = searchApi.s
     text: string,
     { city, cityOnly }: { city?: string; cityOnly?: boolean },
     onAnswer: (options: SearchOption[]) => void,
-    /** The answer is taking long: the last list should not pass for it. */
-    onSlow: () => void,
   ) {
     cancel();
     const q = tidy(text);
@@ -184,11 +180,7 @@ export function suggestionLoader(request: typeof searchApi.suggest = searchApi.s
       stop();
       deliver(() => onAnswer([]));
     };
-    timers = [
-      setTimeout(ask, DEBOUNCE_MS),
-      setTimeout(() => deliver(onSlow), GRACE_MS),
-      setTimeout(giveUp, TIMEOUT_MS),
-    ];
+    timers = [setTimeout(ask, DEBOUNCE_MS), setTimeout(giveUp, TIMEOUT_MS)];
   }
 
   return { load, cancel, hold };

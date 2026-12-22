@@ -154,23 +154,18 @@ describe("suggestionLoader", () => {
   const answer: SearchSuggestions = { places: [koramangala], suggestions: [] };
   const options: SearchOption[] = [{ kind: "locality", place: koramangala }];
 
-  const onSlow = vi.fn();
-
-  beforeEach(() => {
-    onSlow.mockClear();
-    vi.useFakeTimers();
-  });
+  beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());
 
   it("asks once typing pauses, from two characters, and never twice for an answered text", async () => {
     const request = vi.fn(async () => answer);
     const onAnswer = vi.fn();
     const { load } = suggestionLoader(request);
-    load("k", {}, onAnswer, onSlow);
+    load("k", {}, onAnswer);
     expect(onAnswer).toHaveBeenLastCalledWith([]);
-    load("ko", {}, onAnswer, onSlow);
+    load("ko", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(100);
-    load("kor ", {}, onAnswer, onSlow);
+    load("kor ", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(149);
     expect(request).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
@@ -178,10 +173,10 @@ describe("suggestionLoader", () => {
     expect(onAnswer).toHaveBeenLastCalledWith(options);
 
     onAnswer.mockClear();
-    load("KOR", {}, onAnswer, onSlow);
+    load("KOR", {}, onAnswer);
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(options);
-    load("kor", { city: "Pune" }, onAnswer, onSlow);
-    load("x".repeat(81), {}, onAnswer, onSlow);
+    load("kor", { city: "Pune" }, onAnswer);
+    load("x".repeat(81), {}, onAnswer);
     await vi.advanceTimersByTimeAsync(1000);
     expect(request, "the scoped text was replaced before it was asked").toHaveBeenCalledTimes(1);
   });
@@ -194,9 +189,9 @@ describe("suggestionLoader", () => {
       return new Promise((resolve) => answers.push(resolve));
     });
     const onAnswer = vi.fn();
-    load("ko", {}, onAnswer, onSlow);
+    load("ko", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
-    load("kor", {}, onAnswer, onSlow);
+    load("kor", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
     answers[1](answer);
@@ -204,7 +199,7 @@ describe("suggestionLoader", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(options);
 
-    load("pune", {}, onAnswer, onSlow);
+    load("pune", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     cancel();
     answers[2](answer);
@@ -216,10 +211,10 @@ describe("suggestionLoader", () => {
     const request = vi.fn(async () => answer).mockRejectedValueOnce(new Error("429"));
     const onAnswer = vi.fn();
     const { load } = suggestionLoader(request);
-    load("kor", {}, onAnswer, onSlow);
+    load("kor", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     expect(onAnswer).toHaveBeenLastCalledWith([]);
-    load("kor", {}, onAnswer, onSlow);
+    load("kor", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     expect(onAnswer).toHaveBeenLastCalledWith(options);
   });
@@ -228,11 +223,11 @@ describe("suggestionLoader", () => {
     const request = vi.fn(async () => ({ places: [pune, koramangala], suggestions: [] }));
     const onAnswer = vi.fn();
     const { load } = suggestionLoader(request);
-    load("ko", { city: "Bengaluru" }, onAnswer, onSlow);
+    load("ko", { city: "Bengaluru" }, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     expect(request).toHaveBeenLastCalledWith("ko", "Bengaluru", expect.any(AbortSignal));
     expect(onAnswer).toHaveBeenLastCalledWith([...options, { kind: "city", place: pune }]);
-    load("ko", { city: "Bengaluru", cityOnly: true }, onAnswer, onSlow);
+    load("ko", { city: "Bengaluru", cityOnly: true }, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     expect(onAnswer).toHaveBeenLastCalledWith(options);
   });
@@ -240,11 +235,10 @@ describe("suggestionLoader", () => {
   it("changes nothing while the list is held; the late answer comes on release", async () => {
     const onAnswer = vi.fn();
     const { load, hold } = suggestionLoader(async () => answer);
-    load("kor", {}, onAnswer, onSlow);
+    load("kor", {}, onAnswer);
     hold(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(onAnswer).not.toHaveBeenCalled();
-    expect(onSlow).not.toHaveBeenCalled();
     hold(true);
     expect(onAnswer).not.toHaveBeenCalled();
     hold(false);
@@ -258,14 +252,14 @@ describe("suggestionLoader", () => {
     const { load, hold, cancel } = suggestionLoader(async (q) =>
       q === "pune" ? { places: [pune], suggestions: [] } : answer,
     );
-    load("kor", {}, onAnswer, onSlow);
+    load("kor", {}, onAnswer);
     hold(true);
     await vi.advanceTimersByTimeAsync(150);
-    load("pune", {}, onAnswer, onSlow);
+    load("pune", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(150);
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith([{ kind: "city", place: pune }]);
 
-    load("ban", {}, onAnswer, onSlow);
+    load("ban", {}, onAnswer);
     hold(true);
     await vi.advanceTimersByTimeAsync(150);
     cancel();
@@ -273,32 +267,27 @@ describe("suggestionLoader", () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
-  it("says when an answer is slow, and gives up on it in the end", async () => {
+  it("gives up on an answer after three seconds", async () => {
     let signal: AbortSignal | undefined;
     const onAnswer = vi.fn();
     const { load } = suggestionLoader((_q, _city, given) => {
       signal = given;
       return new Promise(() => {});
     });
-    load("baner", {}, onAnswer, onSlow);
-    await vi.advanceTimersByTimeAsync(499);
-    expect(onSlow).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    expect(onSlow).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(2499);
+    load("baner", {}, onAnswer);
+    await vi.advanceTimersByTimeAsync(2999);
     expect(onAnswer).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith([]);
     expect(signal!.aborted).toBe(true);
   });
 
-  it("is not slow once answered", async () => {
+  it("answers once, not again when the time is up", async () => {
     const { load } = suggestionLoader(async () => answer);
     const onAnswer = vi.fn();
-    load("kor", {}, onAnswer, onSlow);
+    load("kor", {}, onAnswer);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(onSlow).not.toHaveBeenCalled();
-    expect(onAnswer).toHaveBeenCalledTimes(1);
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith(options);
   });
 });
 
@@ -309,5 +298,6 @@ describe("stillMatches", () => {
     expect([place, home].map((option) => stillMatches(option, "kora"))).toEqual([true, true]);
     expect([place, home].map((option) => stillMatches(option, "baner"))).toEqual([false, false]);
     expect(stillMatches({ kind: "clear-recent" }, "clear")).toBe(false);
+    expect(stillMatches({ kind: "recent", recent: { label: "villa", href: "/search?q=villa" } }, "villa")).toBe(false);
   });
 });

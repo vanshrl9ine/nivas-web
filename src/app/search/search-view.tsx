@@ -347,8 +347,8 @@ export function SearchView() {
           {/* Results */}
           {view === "map" ? (
             // fe1's map (FE1-21) draws pins or clusters for these criteria;
-            // selecting one opens its card there.
-            <div className="h-[70vh] min-h-96 overflow-hidden rounded-lg border" data-search-map>
+            // selecting one opens its card there. Isolated, or its layers cover the suggestions.
+            <div className="isolate h-[70vh] min-h-96 overflow-hidden rounded-lg border" data-search-map>
               <SearchMap params={criteria} />
             </div>
           ) : loading && !data ? (

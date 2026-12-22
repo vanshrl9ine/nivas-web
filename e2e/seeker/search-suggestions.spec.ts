@@ -105,6 +105,8 @@ test(...check("seeker.suggest.late-answer", "An answer that comes once a row is 
 
   let answer = await holdAnswer(page, "kora", [KOTHRUD]);
   await box.press("a");
+  // A pointer's first event reports no movement, and a real one sends many on its way to a row.
+  await page.mouse.move(5, 5);
   await rows.first().hover();
   await expect(rows.first()).toHaveAttribute("aria-selected", "true");
   await answer();
@@ -380,6 +382,22 @@ test(...check("seeker.suggest.recent", "Recent searches show on an empty box, re
   await expect(options(page)).toHaveCount(0);
   expect(await page.evaluate((key) => localStorage.getItem(key), RECENT_KEY)).toBeNull();
 }, { tag: "@mobile" }));
+
+test(...check("seeker.suggest.expired", "A session that expires removes the recent searches too", async ({ page }) => {
+  await open(page, "/search");
+  await searchBox(page).fill("villa");
+  await searchBox(page).press("Enter");
+  await expect(page).toHaveURL(/q=villa/);
+  const recent = () => page.evaluate((key) => localStorage.getItem(key), RECENT_KEY);
+  expect(await recent()).toContain("villa");
+  await page.evaluate(() => {
+    localStorage.setItem("nivas.accessToken", "mock-access.not-a-user");
+    localStorage.setItem("nivas.refreshToken", "mock-refresh.not-a-user");
+  });
+  await page.goto("/dashboard");
+  await expect(page).toHaveURL(/\/login/);
+  expect(await recent()).toBeNull();
+}));
 
 test(...check("seeker.suggest.sign-out", "Signing out removes the recent searches", async ({ page }) => {
   const seeker = ACCOUNTS.seeker;

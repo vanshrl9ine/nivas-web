@@ -265,7 +265,7 @@ export const COOKIES: LegalDocument = {
             "Your sign-in session, so you stay signed in.",
             "Your cookie choice, so we don't ask again on every page.",
             "Short-lived items that let a flow continue, such as returning to a listing after you sign in.",
-            "Your last five searches, kept only in this browser so you can repeat them. You can clear them from the search box, and they are removed when you sign out.",
+            "Your last five searches, kept only in this browser so you can repeat them. You can clear them from the search box, and they are removed when you sign out or your session expires.",
           ],
         },
       ],

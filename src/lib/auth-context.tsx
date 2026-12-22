@@ -91,6 +91,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       resetIdentity();
       tokenStore.clear();
+      // The next person at this computer may be someone else.
+      clearRecentSearches();
       // One toast however many requests found the session dead.
       toast.error(SESSION_EXPIRED_MESSAGE, { id: SESSION_EXPIRED });
     });

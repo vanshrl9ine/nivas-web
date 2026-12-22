@@ -11,6 +11,7 @@ import {
   searchForOption,
   type SearchOption,
   splitMatch,
+  stillMatches,
   suggestionLoader,
 } from "@/lib/search-suggestions";
 import { cn } from "@/lib/utils";
@@ -39,7 +40,8 @@ export function SearchCombobox({
   onValueChange,
   criteria,
   onSearch,
-  scope,
+  city,
+  cityOnly,
   placeholder = "Try: 2 bhk koramangala with parking",
   className,
   children,
@@ -50,8 +52,9 @@ export function SearchCombobox({
   criteria: SearchCriteria;
   /** Called with the whole search an option leads to. */
   onSearch: (next: SearchCriteria) => void;
-  /** Suggest only from this city. */
-  scope?: string;
+  /** Suggest this city's places first; with `cityOnly`, no others. */
+  city?: string;
+  cityOnly?: boolean;
   placeholder?: string;
   className?: string;
   /** Drawn inside the box, such as an icon. */
@@ -70,6 +73,14 @@ export function SearchCombobox({
   const optionId = (index: number) => `${id}-option-${index}`;
 
   useEffect(() => loader.cancel, [loader]);
+
+  // Text typed before the page's scripts ran is in the box only: React heard no change.
+  useEffect(() => {
+    const typed = inputRef.current!.value;
+    if (typed !== value) onValueChange(typed);
+    // Once, as the box comes alive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Keeps the end of the list above the on-screen keyboard.
   useEffect(() => {
@@ -112,10 +123,9 @@ export function SearchCombobox({
     setActive(-1);
     setCleared(false);
     if (text) {
-      loader.load(text, scope, (next) => {
-        setOptions(next);
-        setActive(-1);
-      });
+      loader.load(text, { city, cityOnly }, setOptions, () =>
+        setOptions((last) => last.filter((option) => stillMatches(option, text))),
+      );
       return;
     }
     loader.cancel();
@@ -135,8 +145,14 @@ export function SearchCombobox({
     onSearch(searchForOption(option, criteria));
   }
 
-  function moveTo(index: number) {
+  /** Highlights a row, or none (-1). The rows stay as they are for as long as one is highlighted. */
+  function highlight(index: number) {
     setActive(index);
+    loader.hold(index >= 0);
+  }
+
+  function moveTo(index: number) {
+    highlight(index);
     document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
   }
 
@@ -156,8 +172,8 @@ export function SearchCombobox({
         event.preventDefault();
         choose(options[active]);
       } else close();
-    } else if (event.key === "Escape" && showList) {
-      // A search field would also clear its text.
+    } else if (event.key === "Escape") {
+      // A search field would clear its text.
       event.preventDefault();
       close();
     } else if (event.key === "Tab") close();
@@ -210,7 +226,9 @@ export function SearchCombobox({
           className="absolute inset-x-0 top-full z-40 mt-1 max-h-96 overflow-y-auto overscroll-contain rounded-lg border bg-popover p-1 text-left text-sm text-popover-foreground shadow-md sm:max-w-xl"
           // Keeps focus in the text box, so its blur does not close the list first.
           onMouseDown={(event) => event.preventDefault()}
-          onMouseLeave={() => setActive(-1)}
+          onMouseLeave={() => highlight(-1)}
+          // A finger that scrolls the list instead of choosing from it.
+          onPointerCancel={() => highlight(-1)}
         >
           {groupsOf(options).map(({ kind, items }) => {
             const { heading, icon: Icon } = GROUPS[kind];
@@ -227,8 +245,10 @@ export function SearchCombobox({
                 )}
                 // Not a list opening under a pointer at rest: Enter would then choose that row.
                 onMouseMove={(event) => {
-                  if (event.movementX || event.movementY) setActive(index);
+                  if (event.movementX || event.movementY) highlight(index);
                 }}
+                // A finger gives no earlier sign: the row under it must still be there when it lifts.
+                onPointerDown={() => highlight(index)}
                 onClick={(event) => {
                   // Puts the on-screen keyboard away, so the results are in view.
                   if ((event.nativeEvent as PointerEvent).pointerType === "touch") {

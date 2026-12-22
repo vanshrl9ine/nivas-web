@@ -198,21 +198,22 @@ export function SearchView() {
         role="search"
       >
         <SearchCombobox
-          className="pl-9 md:h-8"
+          className="pl-9 md:h-8 pointer-coarse:h-11"
           value={queryDraft ?? criteria.q ?? ""}
           onValueChange={setQueryDraft}
           criteria={criteria}
+          city={criteria.city}
           onSearch={search}
         >
           <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
         </SearchCombobox>
-        <Button type="submit" className="h-11 md:h-8">
+        <Button type="submit" className="h-11 md:h-8 pointer-coarse:h-11">
           Search
         </Button>
         <Button
           type="button"
           variant="outline"
-          className="h-11 min-w-11 md:h-8 md:min-w-0"
+          className="h-11 min-w-11 md:h-8 md:min-w-0 pointer-coarse:h-11"
           onClick={() => void searchNearby()}
           title="Search near me"
         >

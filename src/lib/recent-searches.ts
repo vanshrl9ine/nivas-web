@@ -1,5 +1,5 @@
 import type { SearchCriteria } from "@/lib/api/types";
-import { formatPrice } from "@/lib/format";
+import { formatNumber, formatPrice, humanise } from "@/lib/format";
 import { describeSearch, hasActiveFilters } from "@/lib/search-params";
 import { searchPathFor } from "@/lib/seo/urls";
 
@@ -16,8 +16,8 @@ export interface RecentSearch {
 const KEY = "nivas.recentSearches";
 const MAX_RECENT = 5;
 
-/** Ten or more digits however they are spaced, or a + and a country code. */
-const PHONE_LIKE = /(?:\p{Nd}[\s().-]*){10}|\+\s*\p{Nd}{2}/u;
+/** Ten or more digits with no letter between them, or a + and a country code. */
+const PHONE_LIKE = /(?:\p{Nd}[^\p{L}\p{Nd}]*){10}|\+\s*\p{Nd}{2}/u;
 const EMAIL_LIKE = /\S@\S|\S\s*@\s*\S+\.\S/;
 
 /** True when a text may be somebody's phone number or email address. */
@@ -51,16 +51,36 @@ export function rememberSearch(criteria: SearchCriteria): void {
   if ([kept.q, kept.city, ...(kept.localitySlugs ?? [])].some((text) => text && looksPersonal(text))) {
     return;
   }
-  const label = describeSearch(kept, formatPrice);
-  const others = readRecentSearches().filter((recent) => recent.label !== label);
+  const href = searchPathFor(kept);
+  const others = readRecentSearches().filter((recent) => recent.href !== href);
   try {
     window.localStorage.setItem(
       KEY,
-      JSON.stringify([{ label, href: searchPathFor(kept) }, ...others].slice(0, MAX_RECENT)),
+      JSON.stringify([{ label: labelFor(kept), href }, ...others].slice(0, MAX_RECENT)),
     );
   } catch {
     // Storage blocked or full: the search itself still runs.
   }
+}
+
+/** The search in words, with the filters its page heading leaves out: they are applied again too. */
+function labelFor(criteria: SearchCriteria): string {
+  const { propertyTypes, minAreaSqft, maxAreaSqft, furnishing, sellerType, amenities } = criteria;
+  const area = [minAreaSqft, maxAreaSqft].map((sqft) => sqft !== undefined && formatNumber(sqft));
+  return [
+    describeSearch(criteria, formatPrice),
+    propertyTypes && propertyTypes.length > 1 && propertyTypes.map(humanise).join(" or "),
+    area[0] && area[1]
+      ? `${area[0]} to ${area[1]} sq.ft`
+      : area[0]
+        ? `from ${area[0]} sq.ft`
+        : area[1] && `up to ${area[1]} sq.ft`,
+    furnishing?.map(humanise).join(" or "),
+    sellerType && `${humanise(sellerType)} only`,
+    amenities?.map(humanise).join(", "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function clearRecentSearches(): void {

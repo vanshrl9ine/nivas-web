@@ -65,6 +65,7 @@ describe("search box suggestions", () => {
     });
     const texts = r.json.suggestions.map((s) => s.text);
     assert.ok(texts.includes("2 BHK in Koramangala"));
+    assert.ok(texts.includes("Koramangala"), "a bare place name is a text too");
     assert.equal(new Set(texts).size, texts.length);
     assert.deepEqual(Object.keys(r.json.suggestions[0]).sort(), ["city", "propertyId", "text"]);
   });
@@ -76,12 +77,21 @@ describe("search box suggestions", () => {
     assert.deepEqual((await suggest("q=kochi")).json, { suggestions: [], places: [] });
   });
 
-  it("stays in the given city (slug, name or alias), with at most six places", async () => {
+  it("puts the given city (slug, name or alias) first and fills up with others, at most six places", async () => {
+    const all = (await suggest("q=b")).json.places;
+    assert.notEqual(all[0].city, "Bengaluru", "without a city another one leads");
     for (const city of ["bengaluru", "Bengaluru", "bangalore"]) {
       const { places, suggestions } = (await suggest(`q=b&city=${city}`)).json;
-      assert.ok([...places, ...suggestions].every((s) => s.city === "Bengaluru"), city);
+      assert.equal(places[0].city, "Bengaluru", city);
+      assert.deepEqual(new Set(places.map((p) => p.name)), new Set(all.map((p) => p.name)), city);
+      const own = places.filter((p) => p.city === "Bengaluru").length;
+      assert.ok(places.slice(own).every((p) => p.city !== "Bengaluru"), city);
+      assert.ok(suggestions.length > 0 && suggestions.every((s) => s.city === "Bengaluru"), city);
     }
-    assert.deepEqual((await suggest("q=kor&city=pune")).json, { suggestions: [], places: [] });
+    const elsewhere = (await suggest("q=kor&city=pune")).json;
+    assert.deepEqual(elsewhere.places, (await suggest("q=kor")).json.places, "a count is the place's own");
+    assert.deepEqual(elsewhere.suggestions, []);
+
     assert.ok((await suggest("q=a")).json.places.length <= 6);
   });
 

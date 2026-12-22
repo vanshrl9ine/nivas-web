@@ -28,6 +28,24 @@ async function open(page: Page, path: string): Promise<void> {
 
 const query = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 
+/** Holds back the answer to one text until the returned function is called, then gives `places` as the answer. */
+async function holdAnswer(page: Page, text: string, places: object[]): Promise<() => Promise<void>> {
+  const isAsked = (url: URL) => url.pathname.endsWith("/search/suggest") && url.searchParams.get("q") === text;
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route(isAsked, async (route) => {
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response, json: { suggestions: [], places } });
+  });
+  return async () => {
+    const answered = page.waitForResponse((response) => isAsked(new URL(response.url())));
+    release();
+    await (await answered).finished();
+  };
+}
+
+const KOTHRUD = { type: "LOCALITY", name: "Kothrud", city: "Pune", citySlug: "pune", localitySlug: "pune-kothrud", localityUrlSlug: "kothrud", listings: 2 };
 const KORAMANGALA = { city: "Bengaluru", localitySlugs: "bengaluru-koramangala" };
 
 test(...check("seeker.suggest.keyboard", "Typing \"kor\" and choosing Koramangala with the arrow keys and Enter searches that locality", async ({ page }) => {
@@ -36,6 +54,7 @@ test(...check("seeker.suggest.keyboard", "Typing \"kor\" and choosing Koramangal
   await box.pressSequentially("kor");
   await expect(group(page, "Localities").getByRole("option")).toHaveText([/^Koramangala, Bengaluru\s*\d+ homes?$/]);
   await expect(group(page, "Matching homes").getByRole("option").first()).toBeVisible();
+  await expect(group(page, "Matching homes").getByRole("option", { name: "Koramangala", exact: true }), "the place is offered once").toHaveCount(0);
   await expect(box).toHaveAttribute("aria-expanded", "true");
   await expect(box, "nothing is highlighted before the arrow keys").not.toHaveAttribute("aria-activedescendant");
   await expect(page.getByText(/^\d+ suggestions available$/)).toBeAttached();
@@ -67,7 +86,94 @@ test(...check("seeker.suggest.tap", "At 390 px, tapping Koramangala searches tha
   await expect(page).toHaveURL(/\/search\?/);
   expect(query(page)).toEqual(KORAMANGALA);
   await expect(options(page)).toHaveCount(0);
+
+  // A tablet, or a phone on its side, is wide and still a touch screen.
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const bar = page.getByRole("search");
+  for (const control of [searchBox(page), bar.getByRole("button", { name: "Search", exact: true }), bar.getByRole("button", { name: /near me/i })]) {
+    expect((await control.boundingBox())!.height, String(control)).toBeGreaterThanOrEqual(44);
+  }
 }, { tag: "@mobile-only" }));
+
+test(...check("seeker.suggest.late-answer", "An answer that comes once a row is highlighted leaves the rows alone, by keyboard and by pointer, until the row is left or typing goes on", async ({ page }) => {
+  await open(page, "/");
+  const box = searchBox(page);
+  const rows = options(page);
+  await box.pressSequentially("kor");
+  await expect(rows.first()).toBeVisible();
+  const before = await rows.allTextContents();
+
+  let answer = await holdAnswer(page, "kora", [KOTHRUD]);
+  await box.press("a");
+  await rows.first().hover();
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+  await answer();
+  await page.waitForTimeout(200); // Nothing should change, so there is nothing to wait for.
+  await expect(rows).toHaveText(before);
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+  await page.mouse.move(5, 5);
+  await expect(rows, "off the rows, the answer shows").toHaveText([/^Kothrud, Pune/]);
+
+  await box.fill("kor");
+  await expect(rows).toHaveText(before);
+  answer = await holdAnswer(page, "koram", [KOTHRUD]);
+  await box.pressSequentially("am");
+  await box.press("ArrowDown");
+  await answer();
+  await page.waitForTimeout(200);
+  await expect(rows.first()).toHaveAttribute("aria-selected", "true");
+  await box.press("a");
+  await expect(rows.first(), "typing again releases the row").toHaveAttribute("aria-selected", "false");
+
+  await box.fill("kor");
+  await expect(rows).toHaveText(before);
+  answer = await holdAnswer(page, "kor a", [KOTHRUD]);
+  await box.pressSequentially(" a");
+  await box.press("ArrowDown");
+  await answer();
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/search\?/);
+  expect(query(page)).toEqual(KORAMANGALA);
+}));
+
+test(...check("seeker.suggest.late-answer-touch", "An answer that comes while a finger is on a row does not put another row under it", async ({ page }) => {
+  await open(page, "/");
+  await searchBox(page).tap();
+  await searchBox(page).pressSequentially("kor");
+  const row = options(page).first();
+  await expect(row).toBeVisible();
+  const answer = await holdAnswer(page, "kora", [KOTHRUD]);
+  await searchBox(page).press("a");
+  const area = (await row.boundingBox())!;
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: area.x + 40, y: area.y + 20 }] });
+  await answer();
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect(page).toHaveURL(/\/search\?/);
+  expect(query(page)).toEqual(KORAMANGALA);
+}, { tag: "@mobile-only" }));
+
+test(...check("seeker.suggest.stale", "While a new text waits for its answer, places that don't match it go", async ({ page }) => {
+  await open(page, "/");
+  await searchBox(page).fill("kor");
+  await expect(options(page).first()).toBeVisible();
+  const answer = await holdAnswer(page, "kot", [KOTHRUD]);
+  await searchBox(page).fill("kot");
+  // Well before the request is given up, which would empty the list too.
+  await expect(options(page)).toHaveCount(0, { timeout: 2_000 });
+  await answer();
+  await expect(options(page)).toHaveText([/^Kothrud, Pune/]);
+}));
+
+test(...check("seeker.suggest.search-city", "On /search the chosen city's places come first; another city's can still be chosen", async ({ page }) => {
+  await open(page, "/search?city=Pune");
+  await searchBox(page).fill("ko");
+  const localities = group(page, "Localities").getByRole("option");
+  await expect(localities).toHaveText([/^Kothrud, Pune/, /^Koramangala, Bengaluru/, /^Kondapur, Hyderabad/]);
+  await localities.nth(1).click();
+  await expect(page).toHaveURL(/city=Bengaluru/);
+  expect(query(page)).toEqual(KORAMANGALA);
+}));
 
 test(...check("seeker.suggest.keeps-filters", "On /search a chosen city replaces the locality, text and map area; rent, budget and bedrooms stay", async ({ page }) => {
   await open(page, "/search?q=lift&city=Bengaluru&localitySlugs=bengaluru-hebbal&listingType=RENT&maxPrice=90000&bedrooms=2&lat=12.9&lon=77.6&radiusKm=5&sort=DISTANCE&page=1");
@@ -87,6 +193,8 @@ test(...check("seeker.suggest.text", "Enter without a choice searches the typed 
   await box.press("Escape");
   await expect(options(page)).toHaveCount(0);
   await expect(box).toHaveValue("koramangala");
+  await box.press("Escape");
+  await expect(box, "with no list showing, too").toHaveValue("koramangala");
   await box.press("ArrowDown");
   await expect(options(page).first()).toBeVisible();
   await box.press("Enter");
@@ -135,6 +243,30 @@ test(...check("seeker.suggest.before-hydration", "Before the page's scripts run,
   await context.close();
 }));
 
+test(...check("seeker.suggest.during-hydration", "Text typed before the page's scripts run is suggested for and searched once they have", async ({ page }) => {
+  for (const [path, expected] of [["/", { q: "kor" }], ["/city/bengaluru", { q: "kor", city: "Bengaluru" }], ["/search?city=Bengaluru", { q: "kor", city: "Bengaluru" }]] as const) {
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/_next/static/**/*.js", async (route) => {
+      await released;
+      await route.continue();
+    });
+    await page.goto(path, { waitUntil: "commit" });
+    await searchBox(page).fill("kor");
+    release();
+    await page.waitForLoadState("networkidle");
+    await expect(searchBox(page)).toHaveValue("kor");
+    // Also shows that the scripts run: a plain form would search the text by itself.
+    await searchBox(page).press("ArrowDown");
+    await expect(options(page).first(), path).toHaveText(/^Koramangala, Bengaluru/);
+    await searchBox(page).press("Escape");
+    await searchBox(page).press("Enter");
+    await expect(page).toHaveURL(/\/search\?.*q=kor/);
+    expect(query(page), path).toEqual(expected);
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  }
+}));
+
 test(...check("seeker.suggest.failure", "Failing, rate-limited or slow suggestions show nothing and never hold up a search", async ({ page, scenario, pageErrors }) => {
   await open(page, "/");
   const box = searchBox(page);
@@ -162,6 +294,11 @@ test(...check("seeker.suggest.city", "A city page, with or without a takeover, s
   await recordLayoutShifts(page);
   for (const [slug, name] of [["mumbai", "Mumbai"], ["bengaluru", "Bengaluru"]]) {
     await open(page, `/city/${slug}`);
+    if (slug === "bengaluru") {
+      // The API fills up with Kothrud in Pune and Kondapur in Hyderabad.
+      await searchBox(page).fill("ko");
+      await expect(group(page, "Localities").getByRole("option")).toHaveText([/^Koramangala, Bengaluru/]);
+    }
     await searchBox(page).fill("a");
     await searchBox(page).pressSequentially("nd");
     if (slug === "mumbai") await expect(group(page, "Localities").getByRole("option")).toHaveText([/^Andheri West, Mumbai/]);

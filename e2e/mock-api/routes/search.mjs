@@ -124,8 +124,9 @@ export function register(router) {
     if (mode === "rate-limited") return problem(429, "rate_limited", "Too many suggestions", {}, { "Retry-After": "60" });
     const q = (query.get("q") ?? "").trim().toLowerCase();
     if (q.length < 1 || q.length > 80) return problem(400, "invalid_parameter", "q must be 1 to 80 characters");
+    // A city's texts are its own; its places come first, and other cities' fill the room left.
     const scope = query.get("city") ? (findCity(query.get("city"))?.city.slug ?? "") : null;
-    const cities = CITIES.filter((c) => c.active && (scope === null || c.slug === scope));
+    const cities = CITIES.filter((c) => c.active);
     const live = state.listings.filter((l) => isLive(l) && cities.some((c) => c.slug === l.citySlug));
     // Any word of a name may start with the text: "layout" finds HSR Layout.
     const starts = (name) => ` ${name.toLowerCase()}`.includes(` ${q}`);
@@ -142,12 +143,14 @@ export function register(router) {
     const places = [
       ...cities.flatMap((c) => localitiesIn(c.slug).filter((l) => starts(l.name)).map((l) => place("LOCALITY", c, l))),
       ...cities.filter((c) => known(c).some(starts)).map((c) => place("CITY", c, null)),
-    ].slice(0, 6);
+    ].sort((a, b) => (b.citySlug === scope) - (a.citySlug === scope)).slice(0, 6);
     const phrases = new Map();
-    for (const l of live) {
+    for (const l of live.filter((l) => scope === null || l.citySlug === scope)) {
       const where = localityBySlug(l.localitySlug)?.name ?? cityBySlug(l.citySlug).name;
-      const text = l.bedrooms ? `${l.bedrooms} BHK in ${where}` : `${TYPE_LABELS[l.propertyType]} in ${where}`;
-      if (starts(text) && !phrases.has(text)) phrases.set(text, { text, propertyId: l.id, city: cityBySlug(l.citySlug).name });
+      // The bare place name is one of the API's texts too.
+      for (const text of [where, l.bedrooms ? `${l.bedrooms} BHK in ${where}` : `${TYPE_LABELS[l.propertyType]} in ${where}`]) {
+        if (starts(text) && !phrases.has(text)) phrases.set(text, { text, propertyId: l.id, city: cityBySlug(l.citySlug).name });
+      }
     }
     return ok({ suggestions: [...phrases.values()].slice(0, 8), places }, PUBLIC(60));
   }, { group: "suggest" });

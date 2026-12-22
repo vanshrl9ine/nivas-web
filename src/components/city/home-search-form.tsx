@@ -49,7 +49,8 @@ export function HomeSearchForm({
         onValueChange={setQuery}
         criteria={criteria}
         onSearch={search}
-        scope={city}
+        city={city}
+        cityOnly
         placeholder={placeholder}
       />
       <Button type="submit" size="lg" className="h-11">

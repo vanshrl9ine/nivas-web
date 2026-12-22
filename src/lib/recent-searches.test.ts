@@ -52,6 +52,21 @@ describe("recent searches", () => {
     ]);
   });
 
+  it("keeps searches apart that differ only in filters, and names those filters", () => {
+    rememberSearch({ q: "villa", furnishing: ["FULLY_FURNISHED"] });
+    rememberSearch({ q: "villa", amenities: ["LIFT", "GYM"], sellerType: "OWNER" });
+    rememberSearch({ q: "villa", propertyTypes: ["VILLA", "PLOT"], minAreaSqft: 600, maxAreaSqft: 1200 });
+    rememberSearch({ q: "villa", minAreaSqft: 600 });
+    rememberSearch({ q: "villa", maxAreaSqft: 1200 });
+    expect(readRecentSearches().map((recent) => recent.label)).toEqual([
+      'Homes matching "villa" · up to 1,200 sq.ft',
+      'Homes matching "villa" · from 600 sq.ft',
+      'Homes matching "villa" · Villa or Plot · 600 to 1,200 sq.ft',
+      'Homes matching "villa" · Owner only · Lift, Gym',
+      'Homes matching "villa" · Fully furnished',
+    ]);
+  });
+
   it("keeps no empty search, phone number or email address", () => {
     rememberSearch({});
     rememberSearch({ lat: 12.9, lon: 77.6 });
@@ -63,6 +78,7 @@ describe("recent searches", () => {
   it("tells a phone number or email address from a search", () => {
     for (const text of [
       "9876543210", "98765-43210", "(080) 2345 6789", "+91 98765", "0091.98765.43210", "९८७६५४३२१०",
+      "98765\u201343210", "98765,43210", "98765_43210", "98765*43210", "my no 98765|43210", "98765 / 43210",
       "priya@example.com", "priya @ example.com",
     ]) {
       expect(looksPersonal(text), text).toBe(true);

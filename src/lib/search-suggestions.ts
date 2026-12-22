@@ -16,22 +16,36 @@ export const MIN_QUERY = 2;
 const MAX_QUERY = 80;
 const MAX_HOMES = 4;
 const DEBOUNCE_MS = 150;
+/** How long the last list may stay for a new text, counted from the typing. */
+const GRACE_MS = 500;
+const TIMEOUT_MS = 3000;
 
-/** The answer as options in the order they are shown: localities, cities, matching homes. */
-export function suggestionOptions(answer: SearchSuggestions): SearchOption[] {
+/**
+ * The answer as options in the order they are shown: localities, cities,
+ * matching homes. With `onlyCity` (a name or slug), what is elsewhere is left
+ * out: the API puts a city's places first and fills up with others'.
+ */
+export function suggestionOptions(answer: SearchSuggestions, onlyCity?: string): SearchOption[] {
+  const only = onlyCity?.toLowerCase();
   // An API from before places were added answers without them.
-  const places = answer.places ?? [];
-  const seen = new Set<string>();
+  const places = (answer.places ?? []).filter(
+    (place) =>
+      (place.type === "CITY" || place.localitySlug) &&
+      (!only || place.citySlug === only || place.city.toLowerCase() === only),
+  );
+  // The API's texts include bare place names, which the places already offer.
+  const seen = new Set(places.map((place) => place.name.toLowerCase()));
   const homes: SearchOption[] = [];
   for (const { text, city } of answer.suggestions) {
     const key = text.trim().toLowerCase();
     if (!key || seen.has(key) || homes.length === MAX_HOMES) continue;
+    if (only && city && city.toLowerCase() !== only) continue;
     seen.add(key);
     homes.push({ kind: "home", text: text.trim(), city });
   }
   return [
     ...places
-      .filter((place) => place.type === "LOCALITY" && place.localitySlug)
+      .filter((place) => place.type === "LOCALITY")
       .map((place): SearchOption => ({ kind: "locality", place })),
     ...places
       .filter((place) => place.type === "CITY")
@@ -40,7 +54,11 @@ export function suggestionOptions(answer: SearchSuggestions): SearchOption[] {
   ];
 }
 
-const NO_AREA = { lat: undefined, lon: undefined, radiusKm: undefined, polygon: undefined };
+/** Whether an option for an earlier text still has the new one in its name. */
+export function stillMatches(option: SearchOption, typed: string): boolean {
+  if ("place" in option) return splitMatch(option.place.name, typed) !== null;
+  return option.kind === "home" && splitMatch(option.text, typed) !== null;
+}
 
 /** The search an option leads to, starting from the current one. Always its first page. */
 export function searchForOption(
@@ -50,29 +68,29 @@ export function searchForOption(
   if (option.kind === "recent") {
     return criteriaFromSearchParams(new URLSearchParams(option.recent.href.split("?")[1]));
   }
-  const next = { ...current, localitySlugs: undefined, page: undefined };
+  // Every option names its own place, so a locality, map area or point chosen before would hide it.
+  const next: SearchCriteria = {
+    ...current,
+    localitySlugs: undefined,
+    lat: undefined,
+    lon: undefined,
+    radiusKm: undefined,
+    polygon: undefined,
+    // Nothing to measure a distance from any more.
+    sort: current.sort === "DISTANCE" ? undefined : current.sort,
+    page: undefined,
+  };
   if (option.kind === "home") {
-    // The text names its own place, so filters for another one would hide it.
     const elsewhere =
       option.city && current.city && option.city.toLowerCase() !== current.city.toLowerCase();
-    return { ...next, ...(elsewhere ? inCity(current, option.city!) : {}), q: option.text };
+    return { ...next, city: elsewhere ? option.city! : current.city, q: option.text };
   }
   const { place } = option;
   return {
     ...next,
-    ...inCity(current, place.city),
+    city: place.city,
     q: undefined,
     localitySlugs: option.kind === "locality" ? [place.localitySlug!] : undefined,
-  };
-}
-
-/** A new city, without the map area or point that belonged to the old place. */
-function inCity(current: SearchCriteria, city: string): Partial<SearchCriteria> {
-  return {
-    ...NO_AREA,
-    city,
-    // Nothing to measure a distance from any more.
-    sort: current.sort === "DISTANCE" ? undefined : current.sort,
   };
 }
 
@@ -99,43 +117,79 @@ function tidy(text: string): string {
 
 /**
  * Asks for suggestions once typing pauses. Only the latest text is answered:
- * asking again, or cancelling, drops whatever was under way. A failed request
- * answers with nothing; an answered text is never asked for twice.
+ * asking again, or cancelling, drops whatever was under way. A failed or
+ * overdue request answers with nothing; an answered text is never asked for
+ * twice. While the list is held, nothing about it changes: what came in
+ * meanwhile is delivered on release.
  */
 export function suggestionLoader(request: typeof searchApi.suggest = searchApi.suggest) {
   const answered = new Map<string, SearchOption[]>();
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timers: ReturnType<typeof setTimeout>[] = [];
   let underWay: AbortController | undefined;
+  let held = false;
+  let waiting: (() => void) | undefined;
+
+  function stop() {
+    timers.forEach(clearTimeout);
+    underWay?.abort();
+  }
 
   function cancel() {
-    clearTimeout(timer);
-    underWay?.abort();
+    stop();
+    held = false;
+    waiting = undefined;
+  }
+
+  function hold(on: boolean) {
+    held = on;
+    if (held) return;
+    const change = waiting;
+    waiting = undefined;
+    change?.();
+  }
+
+  function deliver(change: () => void) {
+    if (held) waiting = change;
+    else change();
   }
 
   function load(
     text: string,
-    city: string | undefined,
+    { city, cityOnly }: { city?: string; cityOnly?: boolean },
     onAnswer: (options: SearchOption[]) => void,
+    /** The answer is taking long: the last list should not pass for it. */
+    onSlow: () => void,
   ) {
     cancel();
     const q = tidy(text);
     if (q.length < MIN_QUERY || q.length > MAX_QUERY) return onAnswer([]);
-    const key = JSON.stringify([q.toLowerCase(), city]);
+    const key = JSON.stringify([q.toLowerCase(), city, cityOnly]);
     const known = answered.get(key);
     if (known) return onAnswer(known);
 
     const { signal } = (underWay = new AbortController());
-    timer = setTimeout(async () => {
+    const ask = async () => {
       let options: SearchOption[] = [];
       try {
-        options = suggestionOptions(await request(q, city, signal));
+        options = suggestionOptions(await request(q, city, signal), cityOnly ? city : undefined);
         answered.set(key, options);
       } catch {
         // Suggestions are a help: without them the search box works as before.
       }
-      if (!signal.aborted) onAnswer(options);
-    }, DEBOUNCE_MS);
+      if (signal.aborted) return;
+      stop();
+      deliver(() => onAnswer(options));
+    };
+    const giveUp = () => {
+      stop();
+      deliver(() => onAnswer([]));
+    };
+    timers = [
+      setTimeout(ask, DEBOUNCE_MS),
+      setTimeout(() => deliver(onSlow), GRACE_MS),
+      setTimeout(giveUp, TIMEOUT_MS),
+    ];
   }
 
-  return { load, cancel };
+  return { load, cancel, hold };
 }

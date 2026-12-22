@@ -159,7 +159,9 @@ What the mock mirrors from be1/be2 at `72eb323` (fe2-to-qa2 "mock follow-ups"):
   status change to ACTIVE, which is 409 `conflict` for a taken-down or held
   listing. A draft, held or taken-down listing may be edited freely.
 - **Restore and dismiss** re-run the checks: 409 `publish_check_failed` with
-  `errors[]`, and nothing changes (the reports stay open). Restore of a listing
+  `errors[]`, and nothing changes (the reports stay open). A restore answers
+  `{id, ref, status}` with the status the listing had before the takedown (a
+  sold home comes back as SOLD, without the checks). Restore of a listing
   that was neither taken down nor held is 409 `conflict`; restore dismisses
   the open reports; dismissing a held listing's reports puts it back live.
 - **Review holds** (DEC-96, DEC-100 a): a hold (three verified reports, or the

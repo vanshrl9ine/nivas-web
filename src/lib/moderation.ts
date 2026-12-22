@@ -120,10 +120,11 @@ export const MIN_TAKEDOWN_NOTE = 10;
 export const MAX_MODERATION_NOTE = 1000;
 
 /**
- * Restoring a listing, or dismissing its reports, puts it live again, so the
- * API re-runs the publish checks and may answer `409 publish_check_failed`
- * with the failed checks in `errors` (BE1). Their words for the moderator, or
- * null for any other error.
+ * Restoring a listing, or dismissing its reports, can put it live again. The
+ * API then re-runs the publish checks and may answer `409 publish_check_failed`
+ * with the failed checks in `errors` (BE1). A full plan or a closed seller
+ * account is listed there too (`plan_limit_reached`, `seller_disabled`), in the
+ * API's own words, since ours speak to the seller. Null for any other error.
  */
 export function publishCheckProblems(caught: unknown): string[] | null {
   if (!(caught instanceof ApiError) || caught.code !== "publish_check_failed") return null;

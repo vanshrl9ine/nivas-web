@@ -106,11 +106,16 @@ export function register(router) {
     if (error) return error;
     const { reasonCode, note } = ctx.body ?? {};
     if (!TAKEDOWN_REASONS.has(reasonCode)) return fieldErrors([{ field: "reasonCode", code: "invalid", message: "Choose a reason" }]);
+    if (!listing.takedownReason) {
+      // What a restore goes back to (B1-W2-9): a held listing was live before its reports.
+      listing.takenDownFrom = listing.status === "PENDING_REVIEW" ? "ACTIVE" : listing.status;
+      listing.takenDownClosedReason = listing.closedReason;
+    }
     listing.status = "ARCHIVED";
     listing.takedownReason = reasonCode;
-    listing.closedAt = isoNow();
+    listing.updatedAt = isoNow();
+    listing.closedAt = listing.closedAt ?? listing.updatedAt;
     listing.closedReason = "TAKEDOWN";
-    listing.updatedAt = listing.closedAt;
     listing.publishedAt = listing.publishedAt ?? listing.closedAt;
     releasePlacements(ctx.state, listing);
     for (const r of ctx.state.reports) if (r.listingId === listing.id && r.status === "OPEN") r.status = "ACTIONED";
@@ -118,20 +123,25 @@ export function register(router) {
     return ok({ id: listing.id, ref: listing.ref, status: listing.status, takedownReason: reasonCode, closedAt: listing.closedAt }, PRIVATE);
   }, { group: "moderation" });
 
+  /** What the listing was before its takedown (a sold home comes back as sold), or live after a hold. */
+  const statusOnRestore = (listing) => (listing.takedownReason && listing.takenDownFrom) || "ACTIVE";
+
   // A moderator putting a listing back live (restore, or dismissing the reports that held it) re-runs the
   // publish checks: its seller may have edited it meanwhile (B1-W3-1, DEC-99 a). A refusal is 409
   // publish_check_failed with the checks in `errors`, and nothing changes (RestoreBlocked at 72eb323).
   const restoreBlocked = (state, listing) => {
+    if (statusOnRestore(listing) !== "ACTIVE") return null;
     const errors = publishCheckErrors(state, listing);
     return errors.length
       ? problem(409, "publish_check_failed", "This listing fails a publish check and stays off the site until its seller fixes it", { errors })
       : null;
   };
-  const putBackLive = (state, listing) => {
+  const putBack = (state, listing) => {
     const held = listing.status === "PENDING_REVIEW";
-    listing.status = "ACTIVE";
-    listing.closedAt = null;
-    listing.closedReason = null;
+    listing.status = statusOnRestore(listing);
+    const closed = ["SOLD", "RENTED", "EXPIRED", "ARCHIVED"].includes(listing.status);
+    listing.closedAt = closed ? listing.closedAt : null;
+    listing.closedReason = closed ? listing.takenDownClosedReason : null;
     listing.takedownReason = null;
     listing.updatedAt = isoNow();
     if (held) resumePlacements(state, listing); // DEC-96 (d): REVIEW_HOLD credit for the held days
@@ -143,7 +153,7 @@ export function register(router) {
     if (!listing.takedownReason && listing.status !== "PENDING_REVIEW") return problem(409, "conflict", "This listing was not taken down or held for review");
     const blocked = restoreBlocked(ctx.state, listing);
     if (blocked) return blocked;
-    putBackLive(ctx.state, listing);
+    putBack(ctx.state, listing);
     // Restoring means the reports were not founded: left open, one more report would hide it again.
     for (const r of ctx.state.reports) if (r.listingId === listing.id && r.status === "OPEN") r.status = "DISMISSED";
     audit(ctx.state, user, listing, "RESTORE");
@@ -162,7 +172,7 @@ export function register(router) {
     for (const r of ctx.state.reports) if (r.listingId === listing.id && r.status === "OPEN") r.status = "DISMISSED";
     audit(ctx.state, user, listing, "DISMISS", null, ctx.body?.note ?? null);
     if (held) {
-      putBackLive(ctx.state, listing);
+      putBack(ctx.state, listing);
       audit(ctx.state, user, listing, "RESTORE");
     }
     return empty(204);

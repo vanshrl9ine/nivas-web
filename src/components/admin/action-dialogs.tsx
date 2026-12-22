@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { PROPERTY_STATUS_LABELS } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +28,7 @@ import { adminApi } from "@/lib/api/endpoints";
 import {
   TAKEDOWN_REASONS,
   type ModerationSeller,
+  type PropertyStatus,
   type SellerType,
   type TakedownReason,
 } from "@/lib/api/types";
@@ -55,12 +57,16 @@ function useRun(onDone: () => void, close: () => void) {
   const [busy, setBusy] = useState(false);
   // Failed publish checks stay in the dialog, where the moderator decides.
   const [problems, setProblems] = useState<string[] | null>(null);
-  async function run(action: () => Promise<unknown>, success: string, fallback: string) {
+  async function run<T>(
+    action: () => Promise<T>,
+    success: string | ((result: T) => string),
+    fallback: string,
+  ) {
     setBusy(true);
     setProblems(null);
     try {
-      await action();
-      toast.success(success);
+      const result = await action();
+      toast.success(typeof success === "string" ? success : success(result));
       close();
       onDone();
     } catch (caught) {
@@ -74,21 +80,24 @@ function useRun(onDone: () => void, close: () => void) {
   return { busy, run, problems };
 }
 
+/** A restore returns a listing to what it was, which need not be live (B1-W2-9). */
+export function restoredMessage(status: PropertyStatus): string {
+  return `Listing restored. Its status is now ${PROPERTY_STATUS_LABELS[status]}.`;
+}
+
 /** `409 publish_check_failed` on restore or dismiss: what stops the listing going live. */
 export function PublishCheckProblems({ problems }: { problems: readonly string[] | null }) {
   if (!problems) return null;
   return (
     <Alert variant="destructive" data-publish-check-failed>
-      <AlertTitle>The listing fails the publish checks, so it can&apos;t go live</AlertTitle>
+      <AlertTitle>The listing can&apos;t go live</AlertTitle>
       <AlertDescription>
         <ul className="list-disc pl-4">
           {problems.map((problem) => (
             <li key={problem}>{problem}</li>
           ))}
         </ul>
-        <p className="mt-1">
-          The seller has to fix these first; take it down or leave it as it is.
-        </p>
+        <p className="mt-1">Nothing has changed. It stays off the site until this is put right.</p>
       </AlertDescription>
     </Alert>
   );
@@ -213,7 +222,9 @@ function RestoreForm({
       <DialogHeader>
         <DialogTitle>Restore “{listing.title}”?</DialogTitle>
         <DialogDescription>
-          The listing goes live again at its old address and shows in search within a minute.
+          The listing goes back to what it was before the takedown or the reports. If that was live,
+          it is at its old address and in search within a minute. One its seller has sold, rented
+          out or withdrawn stays that way.
         </DialogDescription>
       </DialogHeader>
       <PublishCheckProblems problems={problems} />
@@ -226,7 +237,7 @@ function RestoreForm({
           onClick={() =>
             void run(
               () => adminApi.restore(listing.id),
-              "Listing restored",
+              ({ status }) => restoredMessage(status),
               "Could not restore the listing",
             )
           }
@@ -254,7 +265,8 @@ function DismissForm({
       <DialogHeader>
         <DialogTitle>Dismiss the reports on “{listing.title}”?</DialogTitle>
         <DialogDescription>
-          The listing stays live. Signed-in reporters hear that no action was taken.
+          A live listing stays live. One these reports have hidden goes live again, unless its
+          seller has closed or withdrawn it. Signed-in reporters hear that no action was taken.
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-2">

@@ -117,11 +117,34 @@ test(...check("trust.admin.restore", "UAT-215 an admin restores a taken-down lis
   await expect(page.getByText(/not on the public site/i)).toBeVisible();
   await page.getByRole("button", { name: "Restore" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByText("Listing restored")).toBeVisible();
+  await expect(page.getByText("Listing restored. Its status is now Live.")).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: "Restored" }).first()).toBeVisible();
 
   const res = await request.get(`${BASE_URL}${listing.path}`, { maxRedirects: 0 });
   expect(res.status(), `${listing.path} after the restore`).toBe(200);
+}));
+
+test(...check("trust.admin.restore-sold", "UAT-215 B1-W2-9: the restore and dismiss dialogs do not promise a listing goes live, and a sold home taken down comes back as sold, still off the site", async ({ page, api }) => {
+  const owner = await createRunAccount(api, "OWNER", "restored-sold");
+  const listing = await createRunListing(api, owner.token, "sold flat to restore");
+  await api.json("PATCH", `/properties/${listing.id}/status`, { bearer: owner.token, data: { status: "SOLD" } });
+  await api.post(`/admin/listings/${listing.id}/takedown`, { reasonCode: "MISLEADING", note: "e2e: a sold home taken down" }, { as: "admin" });
+
+  const admin = ACCOUNTS.admin;
+  await signInWithEmail(page, admin.email!, admin.password, `/admin/listings/${listing.id}`);
+  await dismissConsent(page);
+  const dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: "Dismiss reports" }).click();
+  await expect(dialog).toContainText("unless its seller has closed or withdrawn it");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(dialog).toContainText("goes back to what it was");
+  await expect(dialog).toContainText("sold, rented out or withdrawn stays that way");
+  await dialog.getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Listing restored. Its status is now Sold.")).toBeVisible();
+  const after = await api.get<{ status: string }>(`/properties/${listing.id}/manage`, { bearer: owner.token });
+  expect(after.status).toBe("SOLD");
 }));
 
 test(...check("trust.admin.restore-blocked", "UAT-215 web: restoring a taken-down listing, or dismissing the reports that hid one, after its seller added contact details is refused: the dialog lists the failed checks and the listing stays off the site", async ({ page, api, mock }) => {
@@ -157,7 +180,7 @@ test(...check("trust.admin.restore-blocked", "UAT-215 web: restoring a taken-dow
       return;
     }
     const text = (await list.textContent()) ?? "";
-    if (!/fails the publish checks/i.test(text)) problems.push(`${what}: the list reads "${text.slice(0, 80)}"`);
+    if (!/listing can't go live/i.test(text)) problems.push(`${what}: the list reads "${text.slice(0, 80)}"`);
     if (!text.includes(expected)) problems.push(`${what}: "${expected}" is not listed ("${text.slice(0, 160)}")`);
     if (!(await dialog.isVisible())) problems.push(`${what}: the dialog closed`);
   };

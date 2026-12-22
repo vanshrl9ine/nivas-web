@@ -62,6 +62,7 @@ import type {
   SentEnquiry,
   SearchCriteria,
   SearchResponse,
+  SearchSuggestions,
   SellerTypeChangeRequest,
   StatusChangeRequest,
   TakedownRequest,
@@ -189,6 +190,13 @@ export const searchApi = {
       // Search is public. Sending a token anyway would mean a stale one triggers
       // a pointless refresh on a page that never needed authentication.
       anonymous: true,
+    }),
+
+  /** Type-ahead for the search box: phrases and places for a partly typed search. */
+  suggest: (q: string, city?: string, signal?: AbortSignal) =>
+    apiFetch<SearchSuggestions>(`/api/v1/search/suggest?${toQueryString({ q, city })}`, {
+      anonymous: true,
+      signal,
     }),
 
   /**

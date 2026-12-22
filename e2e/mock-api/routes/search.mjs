@@ -1,6 +1,6 @@
 // §3.4 search, home and trending; §3.10 promoted serving; §3.12 discovery
-// (relaxations, stats, nearby localities, map).
-import { cityBySlug, findCity, localitiesIn, localityBySlug } from "../data/places.mjs";
+// (relaxations, stats, nearby localities, map); the search box's suggestions.
+import { CITIES, CITY_ALIASES, cityBySlug, findCity, localitiesIn, localityBySlug } from "../data/places.mjs";
 import { PRIVATE, PUBLIC, ok, problem } from "../lib/http.mjs";
 import { isLive, page, sellerOf, summary } from "../lib/project.mjs";
 import { facetsAndStats, matches, median, parseCriteria, runSearch } from "../lib/search.mjs";
@@ -119,6 +119,41 @@ export function register(router) {
     return ok({ results: page(content, criteria.page, criteria.size, results.length), ...facetsAndStats(state, results), tookMillis: 3 },
       user ? PRIVATE : PUBLIC(30));
   }, { group: "search" });
+
+  router.add("GET", "/api/v1/search/suggest", ({ query, state, mode }) => {
+    if (mode === "rate-limited") return problem(429, "rate_limited", "Too many suggestions", {}, { "Retry-After": "60" });
+    const q = (query.get("q") ?? "").trim().toLowerCase();
+    if (q.length < 1 || q.length > 80) return problem(400, "invalid_parameter", "q must be 1 to 80 characters");
+    // A city's texts are its own; its places come first, and other cities' fill the room left.
+    const scope = query.get("city") ? (findCity(query.get("city"))?.city.slug ?? "") : null;
+    const cities = CITIES.filter((c) => c.active);
+    const live = state.listings.filter((l) => isLive(l) && cities.some((c) => c.slug === l.citySlug));
+    // Any word of a name may start with the text: "layout" finds HSR Layout.
+    const starts = (name) => ` ${name.toLowerCase()}`.includes(` ${q}`);
+    const place = (type, city, locality) => ({
+      type,
+      name: locality?.name ?? city.name,
+      city: city.name,
+      citySlug: city.slug,
+      localitySlug: locality?.slug ?? null,
+      localityUrlSlug: locality?.urlSlug ?? null,
+      listings: live.filter((l) => (locality ? l.localitySlug === locality.slug : l.citySlug === city.slug)).length,
+    });
+    const known = (city) => [city.name, ...Object.keys(CITY_ALIASES).filter((alias) => CITY_ALIASES[alias] === city.slug)];
+    const places = [
+      ...cities.flatMap((c) => localitiesIn(c.slug).filter((l) => starts(l.name)).map((l) => place("LOCALITY", c, l))),
+      ...cities.filter((c) => known(c).some(starts)).map((c) => place("CITY", c, null)),
+    ].sort((a, b) => (b.citySlug === scope) - (a.citySlug === scope)).slice(0, 6);
+    const phrases = new Map();
+    for (const l of live.filter((l) => scope === null || l.citySlug === scope)) {
+      const where = localityBySlug(l.localitySlug)?.name ?? cityBySlug(l.citySlug).name;
+      // The bare place name is one of the API's texts too.
+      for (const text of [where, l.bedrooms ? `${l.bedrooms} BHK in ${where}` : `${TYPE_LABELS[l.propertyType]} in ${where}`]) {
+        if (starts(text) && !phrases.has(text)) phrases.set(text, { text, propertyId: l.id, city: cityBySlug(l.citySlug).name });
+      }
+    }
+    return ok({ suggestions: [...phrases.values()].slice(0, 8), places }, PUBLIC(60));
+  }, { group: "suggest" });
 
   router.add("GET", "/api/v1/search/trending", ({ query, state, options }) => {
     const limit = Math.min(20, Number(query.get("limit") ?? 6) || 6);

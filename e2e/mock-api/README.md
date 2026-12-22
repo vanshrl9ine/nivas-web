@@ -104,7 +104,7 @@ with `@`: `{"seo": "500@b1r2k0a1"}`. Special values:
 
 - `promoted`: `empty`, `failopen` (empty, `max-age=10`); `shuffle`: `off`
 - `sms`: `unavailable`; `whatsapp`: `on`; `leadOtp`: `required`
-- `reveal`: `unavailable`, `rate-limited`; `reports`, `views`, `auth`: `rate-limited`
+- `reveal`: `unavailable`, `rate-limited`; `reports`, `views`, `auth`, `suggest`: `rate-limited`
 - `media`: `disabled`, `quota`, `reject`, `slow-processing`
 - `paidPlans`: `off`; `gateway`: `mock`; `surfacesLive`: comma list, `all` or `default`
 - `sitemap`: `small-shards`; `buckets`: `paged`

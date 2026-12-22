@@ -253,7 +253,7 @@ export const COOKIES: LegalDocument = {
   title: "Cookie policy",
   description:
     "The cookies and storage Nivas uses, which are needed for the site to work, and how to allow or refuse analytics.",
-  updated: UPDATED,
+  updated: "2026-12-22",
   intro:
     "Nivas uses a small number of cookies and browser storage items. Analytics cookies are set only if you allow them.",
   sections: [
@@ -265,6 +265,7 @@ export const COOKIES: LegalDocument = {
             "Your sign-in session, so you stay signed in.",
             "Your cookie choice, so we don't ask again on every page.",
             "Short-lived items that let a flow continue, such as returning to a listing after you sign in.",
+            "Your last five searches, kept only in this browser so you can repeat them. You can clear them from the search box, and they are removed when you sign out or your session expires.",
           ],
         },
       ],

@@ -30,7 +30,7 @@ export const SCENARIO_KEYS = {
   generic: "Any route group accepts: slow, slow:<ms>, timeout (10 s), 500, 503, slow-then-500, down (connection reset). Scope with value@text.",
   groups: [
     "places", "resolvePlace", "resolve", "seo", "detail", "views", "viewer", "similar", "properties", "reports", "sitemap", "buckets", "search",
-    "trending", "home", "promoted", "relaxations", "stats", "nearby", "map", "beacon", "clicks", "analytics", "reveal", "leadOtp", "leads",
+    "suggest", "trending", "home", "promoted", "relaxations", "stats", "nearby", "map", "beacon", "clicks", "analytics", "reveal", "leadOtp", "leads",
     "enquiries", "crm", "auth", "otp", "account", "media", "moderation", "adminUsers", "placements", "packages", "entitlements", "checkout",
     "orders", "delivery", "billingDetails", "savedSearches", "unsubscribe", "shortlist", "compare", "notifications", "preferences",
     "webhook",
@@ -43,6 +43,7 @@ export const SCENARIO_KEYS = {
     leadOtp: "required (F-28: anonymous enquiries need an OTP)",
     reveal: "unavailable | rate-limited",
     reports: "rate-limited",
+    suggest: "rate-limited",
     seo: "leak-address (the SEO detail carries a private listing's addressLine and exact coordinates, as a regressed API would)",
     views: "rate-limited",
     auth: "rate-limited (POST /auth/register answers 429)",

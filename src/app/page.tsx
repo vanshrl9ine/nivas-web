@@ -69,7 +69,7 @@ export default async function HomePage() {
             Flats, houses and villas to rent or buy, from owners and agents. Save a search and we will tell you when
             something new matches.
           </p>
-          <HomeSearchForm />
+          <HomeSearchForm className="mx-auto mt-8" />
           <ul className="mt-4 flex flex-wrap justify-center gap-2">
             {QUICK_LINKS.map((item) => (
               <li key={item.label}>

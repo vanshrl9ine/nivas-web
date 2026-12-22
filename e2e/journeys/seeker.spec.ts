@@ -29,7 +29,8 @@ test(...check("journey.seeker.home", "UAT-001 home: search box, a tile for every
   }
   await expect.poll(async () => (await organicListingLinks(page)).length, { message: "listing cards on /" }).toBeGreaterThan(0);
   const post = page.locator("header").getByRole("link", { name: /post property.*free/i });
-  if (!(await post.first().isVisible().catch(() => false))) problems.push('no "Post property — free" in the header');
+  // The header leaves it out until the session check has answered.
+  await expect(post.first()).toBeVisible();
   expect(problems).toEqual([]);
 }));
 

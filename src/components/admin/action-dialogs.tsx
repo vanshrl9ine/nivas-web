@@ -97,7 +97,8 @@ export function PublishCheckProblems({ problems }: { problems: readonly string[]
             <li key={problem}>{problem}</li>
           ))}
         </ul>
-        <p className="mt-1">Nothing has changed. It stays off the site until this is put right.</p>
+        <p className="mt-1">Nothing has changed: the listing stays off the site. Only its seller can change its details
+          or plan.</p>
       </AlertDescription>
     </Alert>
   );

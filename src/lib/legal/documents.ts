@@ -28,18 +28,16 @@ export interface LegalDocument {
   title: string;
   /** Meta description, ≤ 155 characters. */
   description: string;
-  /** ISO date the text last changed. */
-  updated: string;
   /**
-   * The visible "DRAFT – pending legal review" notice (DEC-09). One switch
-   * per page: set it to false when counsel signs that page off. The release
-   * check fails while any page is still a draft (`draftLegalPages()`).
+   * ISO date the text last changed. Move it with every change of the text: the
+   * page is a draft again until counsel's approval is as recent (`approval.ts`).
    */
-  draft: boolean;
+  updated: string;
   intro: string;
   sections: LegalSection[];
 }
 
+/** The visible notice on a page counsel has not approved (DEC-09, `approval.ts`). */
 export const DRAFT_NOTICE = "DRAFT – pending legal review";
 
 const UPDATED = "2026-12-16";
@@ -50,7 +48,6 @@ export const PRIVACY: LegalDocument = {
   description:
     "What Nivas collects when you search, list or contact a seller, why, who sees it, how long we keep it and how to see, correct or delete it.",
   updated: UPDATED,
-  draft: true,
   intro: `${COMPANY.brand} helps people find homes to rent or buy and helps owners and agents list them. This policy explains what personal data we handle to do that, under the Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.`,
   sections: [
     {
@@ -123,7 +120,6 @@ export const TERMS: LegalDocument = {
   description:
     "The terms for using Nivas to search for homes, post listings and contact owners and agents.",
   updated: UPDATED,
-  draft: true,
   intro: `These terms apply when you use ${COMPANY.brand}, operated by {legalName}. By using the site you agree to them.`,
   sections: [
     {
@@ -177,7 +173,6 @@ export const LISTING_POLICY: LegalDocument = {
   description:
     "What may be listed on Nivas, what is not allowed, how listings are checked and what happens when one is reported.",
   updated: UPDATED,
-  draft: true,
   intro:
     "Listings on Nivas are published straight away and checked automatically and after reports. This policy says what every listing must meet.",
   sections: [
@@ -223,7 +218,6 @@ export const REFUNDS: LegalDocument = {
   description:
     "When a paid plan or promotion on Nivas can be cancelled, and how and when refunds are made.",
   updated: UPDATED,
-  draft: true,
   intro:
     "Listing a home on Nivas is free. This page applies to paid plans and promotions, when they are offered.",
   sections: [
@@ -260,7 +254,6 @@ export const COOKIES: LegalDocument = {
   description:
     "The cookies and storage Nivas uses, which are needed for the site to work, and how to allow or refuse analytics.",
   updated: UPDATED,
-  draft: true,
   intro:
     "Nivas uses a small number of cookies and browser storage items. Analytics cookies are set only if you allow them.",
   sections: [
@@ -296,7 +289,6 @@ export const GRIEVANCE: LegalDocument = {
   description:
     "How to raise a complaint about Nivas or a listing, who our Grievance Officer is, and how quickly we respond.",
   updated: UPDATED,
-  draft: true,
   intro:
     "If you have a complaint about content on Nivas, a listing, or how we handle your data, our Grievance Officer will deal with it under the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021.",
   sections: [
@@ -339,7 +331,6 @@ export const CONTACT: LegalDocument = {
   description:
     "How to reach Nivas for help with your account, a listing, a payment or a complaint.",
   updated: UPDATED,
-  draft: true,
   intro: "We read every message. The quickest way to reach the right person is below.",
   sections: [
     {
@@ -376,7 +367,6 @@ export const ABOUT: LegalDocument = {
   description:
     "Nivas is a free place to find homes to rent or buy across India and to list a home, directly from owners and agents.",
   updated: UPDATED,
-  draft: true,
   intro:
     "Nivas helps people find a home to rent or buy, and helps owners and agents reach them, without anyone having to pay to list.",
   sections: [
@@ -464,9 +454,4 @@ export function fillLegalDocument(doc: LegalDocument, config?: LegalConfig): Fil
       }),
     })),
   };
-}
-
-/** For the release check (DEC-09): the pages still showing the DRAFT notice. */
-export function draftLegalPages(): string[] {
-  return LEGAL_DOCUMENTS.filter((doc) => doc.draft).map((doc) => doc.path);
 }

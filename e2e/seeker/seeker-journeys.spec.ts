@@ -306,8 +306,11 @@ test(...check("seeker.share-native", "UAT-206 at 390 px Share opens the Web Shar
   await page.goto(`/properties/${named.liveRentOwnerPrivate.id}`);
   await dismissConsent(page);
   const canonical = (await page.locator("link[rel='canonical']").getAttribute("href")) ?? "";
-  await page.getByRole("button", { name: /^share$/i }).filter({ visible: true }).first().click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __e2eShared: unknown[] }).__e2eShared.length)).toBeGreaterThan(0);
+  // The button is in the server's HTML: a tap before React attaches does nothing, so tap until one shares.
+  await expect(async () => {
+    await page.getByRole("button", { name: /^share$/i }).filter({ visible: true }).first().click();
+    expect(await page.evaluate(() => (window as unknown as { __e2eShared: unknown[] }).__e2eShared.length)).toBeGreaterThan(0);
+  }).toPass();
   const data = (await page.evaluate(() => (window as unknown as { __e2eShared: Array<{ url?: string }> }).__e2eShared[0])) ?? {};
   const u = new URL(canonical);
   u.searchParams.set("utm_source", "share");

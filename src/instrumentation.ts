@@ -3,10 +3,11 @@
  * serves a request.
  *
  * Production refuses to start while the legal entity details or the mail
- * domain are missing or still a bracketed placeholder (DEC-112 a, OPS-9): the
- * grievance, contact and terms pages must never publish "[Registered company
- * name]" or a mailbox at the wrong domain. The error names the variables,
- * never their values. `next build` is not checked: those pages read the values
+ * domain are missing or still a bracketed placeholder (DEC-112 a, OPS-9), or
+ * counsel's approval does not cover the newest legal text (DEC-09): the
+ * legal pages must never publish "[Registered company name]", a mailbox at the
+ * wrong domain or an unapproved draft. The error names the variables, never
+ * their values. `next build` is not checked: those pages read the values
  * per request, so a build needs none of them.
  *
  * First, a production build (NIVAS_ENV=production at `next build`, inlined as

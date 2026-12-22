@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import SafetyPage, { metadata } from "@/app/safety/page";
 import { SafetyLink } from "@/components/safety-link";
+import { DRAFT_NOTICE, LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { ROBOTS_INDEX } from "@/lib/seo/metadata";
 import { canonicalUrl } from "@/lib/seo/urls";
 
@@ -26,8 +27,10 @@ describe("/safety (F-29)", () => {
     expect(markup).not.toMatch(/DRAFT/);
   });
 
-  it("is never marked as a draft legal page", () => {
-    expect(SAFETY.draft).toBe(false);
+  it("is advice, not a legal page, so counsel's approval never makes it a draft", () => {
+    expect(LEGAL_DOCUMENTS.map((doc) => doc.path)).not.toContain(SAFETY.path);
+    expect(process.env.NIVAS_LEGAL_APPROVED_ON).toBeUndefined();
+    expect(renderToStaticMarkup(createElement(SafetyPage))).not.toContain(DRAFT_NOTICE);
   });
 
   it("links every safety line to /safety", () => {

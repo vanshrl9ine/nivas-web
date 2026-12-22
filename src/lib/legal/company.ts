@@ -4,8 +4,8 @@
  * The registered company, its office, the Grievance Officer (name,
  * designation, phone) and the mail domain are server-read runtime config, not code: the launch team fills them
  * in on the server (OPS-9) without a rebuild. Outside production an unset
- * value shows its bracketed placeholder, and every page that shows one keeps
- * the DRAFT notice (DEC-09). In production (`NIVAS_ENV=production`) the server
+ * value shows its bracketed placeholder. The DRAFT notice (DEC-09) is
+ * counsel's approval, a separate variable (`approval.ts`). In production (`NIVAS_ENV=production`) the server
  * refuses to start while any value is missing or still a placeholder
  * (`src/instrumentation.ts`), and a page that reads them fails rather than
  * publish a placeholder.

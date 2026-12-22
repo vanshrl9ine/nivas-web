@@ -44,15 +44,13 @@ import { normalisePromoted } from "@/lib/placements/normalise";
 import { layoutSearchPromoted, searchPromotedParams } from "@/lib/placements/search-layout";
 import { useAsync } from "@/lib/use-async";
 import { mapTilesConfigured } from "@/lib/map-tiles";
+import { currentPoint, NO_LOCATION } from "@/lib/near-me";
 import { searchViewMode, withSearchView, type SearchViewMode } from "@/lib/search-view-mode";
 
 const VIEW_OPTIONS = [
   { value: "list", label: "List" },
   { value: "map", label: "Map" },
 ] as const;
-
-/** Bengaluru, used as the origin for the "near me" demo when geolocation is denied. */
-const FALLBACK_POINT = { lat: 12.9352, lon: 77.6245 };
 
 export function SearchView() {
   const router = useRouter();
@@ -120,23 +118,11 @@ export function SearchView() {
     setQueryDraft(null);
   };
 
-  const searchNearby = () => {
-    const apply = (lat: number, lon: number) =>
-      patch({ lat, lon, radiusKm: criteria.radiusKm ?? 5, sort: "DISTANCE" });
-
-    if (!navigator.geolocation) {
-      apply(FALLBACK_POINT.lat, FALLBACK_POINT.lon);
-      toast.info("Location unavailable — searching around Koramangala instead.");
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => apply(position.coords.latitude, position.coords.longitude),
-      () => {
-        apply(FALLBACK_POINT.lat, FALLBACK_POINT.lon);
-        toast.info("Location denied — searching around Koramangala instead.");
-      },
-      { timeout: 5000 },
-    );
+  const searchNearby = async () => {
+    const point = await currentPoint(navigator.geolocation);
+    // One id: pressing it again repeats the message rather than stacking it.
+    if (!point) toast.info(NO_LOCATION, { id: "near-me" });
+    else patch({ ...point, radiusKm: criteria.radiusKm ?? 5, sort: "DISTANCE" });
   };
 
   // Few or no homes (F-18): ask which filter to drop, which localities nearby
@@ -211,7 +197,12 @@ export function SearchView() {
           />
         </div>
         <Button type="submit">Search</Button>
-        <Button type="button" variant="outline" onClick={searchNearby} title="Search near me">
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void searchNearby()}
+          title="Search near me"
+        >
           <Navigation className="size-4" />
           <span className="hidden sm:inline">Near me</span>
         </Button>

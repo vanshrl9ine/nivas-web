@@ -1,26 +1,28 @@
-import { assertLegalConfig, LegalConfigError } from "./company";
+import { legalApprovalProblem } from "./approval";
+import { LegalConfigError, legalConfigProblems } from "./company";
 
 type Env = Readonly<Record<string, string | undefined>>;
 
 /**
  * The start-up check (`src/instrumentation.ts`): in production, logs one line
- * naming every missing or placeholder legal variable and stops the process
- * with exit code 1, so a deploy fails instead of serving placeholders.
+ * naming every missing or placeholder legal variable, and counsel's approval
+ * while it does not cover every page, and stops the process with exit code 1,
+ * so a deploy fails instead of serving placeholders or the DRAFT notice.
  */
 export function refuseToStartWithoutLegalConfig(
   env: Env = process.env,
   exit: (code: number) => never = (code) => process.exit(code),
   log: (line: string) => void = (line) => console.error(line),
 ): void {
-  try {
-    assertLegalConfig(env);
-  } catch (error) {
-    if (!(error instanceof LegalConfigError)) throw error;
-    log(
-      `[startup] Refusing to start: ${error.message}. Set them on the server (README, "Legal entity and mailboxes").`,
-    );
-    exit(1);
-  }
+  if (!isProduction(env.NIVAS_ENV)) return;
+  const problems = legalConfigProblems(env);
+  const approval = legalApprovalProblem(env);
+  if (approval) problems.push(approval);
+  if (!problems.length) return;
+  log(
+    `[startup] Refusing to start: ${new LegalConfigError(problems).message}. Set them on the server (README, "Legal entity and mailboxes").`,
+  );
+  exit(1);
 }
 
 function isProduction(value: string | undefined): boolean {

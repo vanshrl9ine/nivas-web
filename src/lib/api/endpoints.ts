@@ -609,7 +609,10 @@ export const adminApi = {
     apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/takedown`, { method: "POST", body }),
 
   restore: (listingId: string) =>
-    apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/restore`, { method: "POST" }),
+    apiFetch<{ id: string; status: PropertyStatus }>(
+      `/api/v1/admin/listings/${seg(listingId)}/restore`,
+      { method: "POST" },
+    ),
 
   dismissReports: (listingId: string, note: string) =>
     apiFetch<void>(`/api/v1/admin/listings/${seg(listingId)}/reports/dismiss`, {

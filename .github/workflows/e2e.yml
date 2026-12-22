@@ -56,8 +56,9 @@ jobs:
       NIVAS_ENV: production
       NIVAS_INTERNAL_API_BASE_URL: http://localhost:9110
       NIVAS_INTERNAL_API_KEY: e2e-edge-key
-      # DEC-112 a: with NIVAS_ENV=production `next start` exits 1 unless all six are set. Test values for this
-      # job only (fe2-to-qa2 DEC-112 #1), not a real company or officer; the e2e run reads the same ones.
+      # DEC-112 a: with NIVAS_ENV=production `next start` exits 1 unless all seven are set (the seventh,
+      # NIVAS_LEGAL_APPROVED_ON, is today: see the first step). Test values for this job only (fe2-to-qa2
+      # DEC-112 #1), not a real company or officer; the e2e run reads the same ones.
       NIVAS_LEGAL_NAME: Nivas Test Homes Private Limited
       NIVAS_LEGAL_REGISTERED_OFFICE: 1 Test Road, Bengaluru 560001
       NIVAS_LEGAL_GRIEVANCE_OFFICER: Test Officer
@@ -74,6 +75,9 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
 
     steps:
+      - name: Counsel's approval date for the site under test (DEC-09)
+        run: echo "NIVAS_LEGAL_APPROVED_ON=$(date -u +%F)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4

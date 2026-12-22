@@ -41,9 +41,11 @@ const FILLED = {
   NIVAS_MAIL_DOMAIN: "nivas.in",
 };
 const PRODUCTION = { NIVAS_ENV: "production", ...FILLED };
+/** Counsel's approval, today: it covers every text. */
+const APPROVED = { NIVAS_LEGAL_APPROVED_ON: new Date().toISOString().slice(0, 10) };
 
 describe("legal config (PM-SEEKER-02/03, DEC-112 a)", () => {
-  it("names exactly the six variables OPS-9 lists", () => {
+  it("names exactly the six company variables OPS-9 lists", () => {
     expect(Object.values(LEGAL_VARIABLES)).toEqual([
       "NIVAS_LEGAL_NAME",
       "NIVAS_LEGAL_REGISTERED_OFFICE",
@@ -248,14 +250,14 @@ describe("start-up check (src/instrumentation.ts)", () => {
     expect(exit).toHaveBeenCalledWith(1);
     expect(log).toHaveBeenCalledTimes(1);
     expect(log.mock.calls[0][0]).toMatch(
-      /^\[startup\] Refusing to start: NIVAS_ENV=production but NIVAS_LEGAL_REGISTERED_OFFICE is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE is not set; NIVAS_MAIL_DOMAIN is not set/,
+      /^\[startup\] Refusing to start: NIVAS_ENV=production but NIVAS_LEGAL_REGISTERED_OFFICE is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION is not set; NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE is not set; NIVAS_MAIL_DOMAIN is not set; NIVAS_LEGAL_APPROVED_ON is not set/,
     );
     expect(log.mock.calls[0][0]).not.toContain("Nivas Homes");
   });
 
   it("starts in production with every value, and always outside production", () => {
     const exit = vi.fn() as unknown as (code: number) => never;
-    refuseToStartWithoutLegalConfig(PRODUCTION, exit, vi.fn());
+    refuseToStartWithoutLegalConfig({ ...PRODUCTION, ...APPROVED }, exit, vi.fn());
     refuseToStartWithoutLegalConfig({}, exit, vi.fn());
     refuseToStartWithoutLegalConfig({ NIVAS_ENV: "staging" }, exit, vi.fn());
     expect(exit).not.toHaveBeenCalled();
@@ -278,11 +280,13 @@ describe("legal pages fill the config per request", () => {
     );
   });
 
-  it("reads the config on each request in every page that needs it", () => {
+  it("reads the approval, and the config where it is needed, on each request", () => {
     for (const doc of LEGAL_DOCUMENTS) {
       const source = readFileSync(join(__dirname, `../../app/(legal)${doc.path}/page.tsx`), "utf8");
-      const reads = /await connection\(\)/.test(source) && /legal=\{legalConfig\(\)\}/.test(source);
-      expect(reads, doc.path).toBe(needsLegalConfig(doc));
+      // Counsel's approval, like the company details, is read per request: never prerendered.
+      expect(source, doc.path).toMatch(/await connection\(\)/);
+      expect(source, doc.path).toMatch(/doc=\{([A-Z_]+)\} draft=\{awaitsApproval\(\1\)\}/);
+      expect(/legal=\{legalConfig\(\)\}/.test(source), doc.path).toBe(needsLegalConfig(doc));
     }
     const account = readFileSync(join(__dirname, "../../app/account/page.tsx"), "utf8");
     expect(account).toMatch(/await connection\(\)/);
@@ -296,7 +300,9 @@ describe("legal pages fill the config per request", () => {
   it("shows the real values and mailboxes, with no token, placeholder or site host left", () => {
     const config = legalConfig(PRODUCTION);
     for (const doc of [CONTACT, GRIEVANCE, PRIVACY, REFUNDS, TERMS]) {
-      const markup = renderToStaticMarkup(createElement(LegalPage, { doc, legal: config }));
+      const markup = renderToStaticMarkup(
+        createElement(LegalPage, { doc, draft: false, legal: config }),
+      );
       expect(markup, doc.path).not.toMatch(/\{(legalName|registeredOffice|grievanceOfficer)\}/);
       // A bracketed placeholder such as "[Registered company name]" (not the JSON-LD arrays).
       expect(markup, doc.path).not.toMatch(/\[[A-Za-z][^\]{}"]*\]/);
@@ -306,7 +312,7 @@ describe("legal pages fill the config per request", () => {
       }
     }
     const grievance = renderToStaticMarkup(
-      createElement(LegalPage, { doc: GRIEVANCE, legal: config }),
+      createElement(LegalPage, { doc: GRIEVANCE, draft: false, legal: config }),
     );
     expect(grievance).toContain("A. Officer, Grievance Officer and Head of Trust");
     expect(grievance).toContain("Phone: +91 80 1234 5678");
@@ -314,7 +320,9 @@ describe("legal pages fill the config per request", () => {
     expect(grievance).toContain("Nivas Homes Private Limited");
     expect(grievance).toContain("12 MG Road, Bengaluru 560001");
     expect(grievance).toContain('href="mailto:grievance@nivas.in"');
-    const terms = renderToStaticMarkup(createElement(LegalPage, { doc: TERMS, legal: config }));
+    const terms = renderToStaticMarkup(
+      createElement(LegalPage, { doc: TERMS, draft: false, legal: config }),
+    );
     expect(terms).toContain("operated by Nivas Homes Private Limited.");
     // DEC-112 a: /terms links support@ at the mail domain, like /contact and /refunds.
     expect(terms).toContain('href="mailto:support@nivas.in"');

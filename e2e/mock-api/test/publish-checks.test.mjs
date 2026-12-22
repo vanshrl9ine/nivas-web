@@ -72,6 +72,21 @@ describe("publish checks (PublishChecks at 72eb323, DEC-99 a, c)", () => {
     assert.equal((await mock.api(`/api/v1/seo/listings/${ref}`)).status, 200);
   });
 
+  it("restore returns a sold home as sold, without the checks: it does not come back to the site", async () => {
+    const { id, ref } = (await post(home)).json;
+    assert.equal((await mock.api(`/api/v1/properties/${id}/status`, { method: "PATCH", as: "owner2", body: { status: "SOLD", reason: "SOLD_HERE" } })).status, 200);
+    const sold = await manage(id);
+    await admin(`/listings/${id}/takedown`, { reasonCode: "MISLEADING", note: "mock test" });
+    await admin(`/listings/${id}/takedown`, { reasonCode: "FRAUD", note: "a second takedown keeps what the first one found" });
+    await put(id, { ...home, description: "WhatsApp 98765 43210" });
+    const restored = await admin(`/listings/${id}/restore`);
+    assert.equal(restored.status, 200);
+    assert.equal(restored.json.status, "SOLD");
+    const after = await manage(id);
+    assert.deepEqual([after.status, after.closedAt, after.closedReason], ["SOLD", sold.closedAt, "SOLD_HERE"]);
+    assert.equal((await mock.api(`/api/v1/seo/listings/${ref}`)).status, 410);
+  });
+
   it("dismissing the reports of a held listing puts it back live, so the checks run first", async () => {
     const { id, ref } = (await post(home)).json;
     await mock.api(`/api/v1/properties/${id}/reports`, { method: "POST", body: { reason: "WRONG_PRICE" } });

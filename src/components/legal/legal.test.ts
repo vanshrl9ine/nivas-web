@@ -6,7 +6,7 @@ import { roleFromQuery } from "@/components/auth/consent-line";
 import { ConsentLine } from "@/components/auth/consent-line";
 import { footerCityLinks, SiteFooter } from "@/components/site-footer";
 import { LEGAL_PLACEHOLDERS, legalConfig, mailbox } from "@/lib/legal/company";
-import { DRAFT_NOTICE, draftLegalPages, GRIEVANCE, LEGAL_DOCUMENTS } from "@/lib/legal/documents";
+import { DRAFT_NOTICE, GRIEVANCE, LEGAL_DOCUMENTS } from "@/lib/legal/documents";
 import { resetErrorMessage, sentMessage } from "@/lib/password-reset";
 import { ApiError } from "@/lib/api/client";
 
@@ -41,28 +41,22 @@ describe("legal and company pages (FE2-09)", () => {
 
   it("shows one h1, the breadcrumb and the DRAFT notice while the page is a draft", () => {
     for (const doc of LEGAL_DOCUMENTS) {
-      const markup = renderToStaticMarkup(createElement(LegalPage, { doc, legal: DRAFT_CONFIG }));
+      const markup = renderToStaticMarkup(
+        createElement(LegalPage, { doc, draft: true, legal: DRAFT_CONFIG }),
+      );
       expect(markup.match(/<h1/g)).toHaveLength(1);
       expect(markup).toContain('"@type":"BreadcrumbList"');
-      expect(markup.includes(DRAFT_NOTICE)).toBe(doc.draft);
+      expect(markup).toContain(DRAFT_NOTICE);
       const signedOff = renderToStaticMarkup(
-        createElement(LegalPage, { doc: { ...doc, draft: false }, legal: DRAFT_CONFIG }),
+        createElement(LegalPage, { doc, draft: false, legal: DRAFT_CONFIG }),
       );
       expect(signedOff).not.toContain(DRAFT_NOTICE);
     }
   });
 
-  it("lists every draft for the release check (DEC-09)", () => {
-    expect(draftLegalPages().sort()).toEqual(
-      LEGAL_DOCUMENTS.filter((doc) => doc.draft)
-        .map((doc) => doc.path)
-        .sort(),
-    );
-  });
-
   it("gives the grievance officer, a mailto and the 24 h / 15 day timelines", () => {
     const markup = renderToStaticMarkup(
-      createElement(LegalPage, { doc: GRIEVANCE, legal: DRAFT_CONFIG }),
+      createElement(LegalPage, { doc: GRIEVANCE, draft: true, legal: DRAFT_CONFIG }),
     );
     expect(markup).toContain(`href="mailto:${mailbox("grievance", DRAFT_CONFIG)}"`);
     expect(markup).toContain(LEGAL_PLACEHOLDERS.grievanceOfficer);

@@ -63,6 +63,7 @@ function webServers() {
         NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION: LEGAL.grievanceDesignation,
         NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE: LEGAL.grievancePhone,
         NIVAS_MAIL_DOMAIN: LEGAL.mailDomain,
+        NIVAS_LEGAL_APPROVED_ON: LEGAL.approvedOn,
       },
     },
   ];

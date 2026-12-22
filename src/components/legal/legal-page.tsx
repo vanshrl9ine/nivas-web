@@ -48,17 +48,19 @@ function Block({ block }: { block: FilledLegalBlock }) {
 
 /**
  * A static legal or company page (FE2-09): server-rendered, indexable, with
- * its breadcrumb, the date of the last change and, until counsel signs it
- * off, the visible DRAFT notice (DEC-09). `legal` is the company's runtime
- * config (`legalConfig()`, DEC-112 a), read by the page on each request; a
- * page whose text names the company or a mailbox must pass it.
+ * its breadcrumb, the date of the last change and, while `draft`, the visible
+ * DRAFT notice (DEC-09). A legal page passes `awaitsApproval(doc)`, read on
+ * each request like `legal`, the company's runtime config (`legalConfig()`,
+ * DEC-112 a), which a page whose text names the company or a mailbox must pass.
  */
 export function LegalPage({
   doc: source,
+  draft,
   legal,
   children,
 }: {
   doc: LegalDocument;
+  draft: boolean;
   legal?: LegalConfig;
   children?: React.ReactNode;
 }) {
@@ -73,7 +75,7 @@ export function LegalPage({
         › <span aria-current="page">{doc.title}</span>
       </nav>
 
-      {doc.draft && (
+      {draft && (
         <div
           role="note"
           className="mb-6 flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-950"

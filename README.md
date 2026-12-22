@@ -275,7 +275,8 @@ curl -fsS -X POST "$SITE/api/internal/revalidate" \
 
 The grievance, contact, terms, privacy and refunds pages, and the account
 page's data request line, name the company that runs Nivas and its mailboxes.
-They are runtime config, read by the server on each request, so filling them
+Every legal page also shows a DRAFT notice until counsel has approved its text.
+All of it is runtime config, read by the server on each request, so filling it
 in needs a restart, not a rebuild:
 
 | Variable | What it is | Example |
@@ -286,15 +287,18 @@ in needs a restart, not a rebuild:
 | `NIVAS_LEGAL_GRIEVANCE_OFFICER_DESIGNATION` | The Grievance Officer's designation | `Grievance Officer` |
 | `NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE` | The Grievance Officer's phone, 8 to 15 digits | `+91 80 1234 5678` |
 | `NIVAS_MAIL_DOMAIN` | Domain of `support@`, `grievance@` and `privacy@` | `nivas.in` |
+| `NIVAS_LEGAL_APPROVED_ON` | Date counsel approved the legal texts, `YYYY-MM-DD` | `2026-12-31` |
 
 - `NIVAS_MAIL_DOMAIN` is a bare domain: no scheme, port, path, `@` or `www.`.
   The mailboxes are never built from the site URL.
 - With `NIVAS_ENV=production`, `next start` refuses to start (exit code 1, one
-  log line naming the variables, never their values) while any of the six is
+  log line naming the variables, never their values) while any of the seven is
   unset, still a bracketed placeholder such as `[Registered company name]`, or,
   for the mail domain and the phone, malformed. A reserved mail domain
   (`.example`, `.test`, `.invalid`, `.localhost`, `.local`, `example.com/.net/.org`,
   including `nivas.example`) is refused in production too: no mail reaches it.
+  So is an approval date that is not a real date, is in the future (India time)
+  or is older than the newest legal text.
   `next build` doesn't need them.
 - **Set `NIVAS_ENV=production` for both `next build` and `next start` (OPS-10).**
   Indexability (robots.txt, `X-Robots-Tag`) is fixed at build from the build's
@@ -303,8 +307,12 @@ in needs a restart, not a rebuild:
   `NIVAS_ENV=production` refuses to start (exit code 1), so it can never serve
   indexable pages with the legal check off.
 - Outside production an unset value shows its bracketed placeholder (the mail
-  domain falls back to the reserved `nivas.example`), and the pages keep the
-  DRAFT notice until counsel signs each one off (DEC-09).
+  domain falls back to the reserved `nivas.example`).
+- **Changing a legal text**: move its `updated` date in
+  `src/lib/legal/documents.ts` too. A page shows the DRAFT notice unless the
+  approval date is on or after its `updated` date (DEC-09), and production won't
+  start with that build until counsel approves the new text and
+  `NIVAS_LEGAL_APPROVED_ON` is moved.
 - Set them for `next start`, not as `NEXT_PUBLIC_*`: the browser never reads them.
 
 ## Checks

@@ -1,6 +1,6 @@
 /**
- * The safety page (F-29). Plain advice, not a legal document, so it is
- * never marked as a draft; it shares the legal pages' layout.
+ * The safety page (F-29). Plain advice, not a legal document, so it needs no
+ * approval and is never marked as a draft; it shares the legal pages' layout.
  */
 import type { LegalDocument } from "@/lib/legal/documents";
 
@@ -10,7 +10,6 @@ export const SAFETY: LegalDocument = {
   description:
     "How to avoid token-advance scams, what to check before you pay, and how owners can let safely. Practical safety advice from Nivas.",
   updated: "2026-12-16",
-  draft: false,
   intro:
     "Most people you meet through Nivas are genuine. A few are not, and the commonest trick is asking for money before you have seen the home. These checks take minutes and protect you from almost every scam we hear about.",
   sections: [

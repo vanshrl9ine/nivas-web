@@ -7,7 +7,7 @@ export const metadata = legalMetadata(SAFETY);
 
 export default function SafetyPage() {
   return (
-    <LegalPage doc={SAFETY}>
+    <LegalPage doc={SAFETY} draft={false}>
       <p className="mt-10 text-sm text-muted-foreground">
         See also our{" "}
         <Link href="/listing-policy" className="underline underline-offset-4">

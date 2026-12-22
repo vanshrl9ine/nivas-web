@@ -16,8 +16,8 @@ export interface StaticPage {
 /**
  * The home page, `/post-property` (FE1-19), every page of fe2's legal and
  * company registry and `/safety` (wave-1 review W1-FE1-3): derived from the
- * registries, so a document added there is listed when it ships. Drafts are
- * listed too: DEC-09 marks them with a notice, not noindex.
+ * registries, so a document added there is listed when it ships. DEC-09 marks
+ * an unapproved one with a notice, not noindex, so it is listed too.
  */
 export const STATIC_PAGES: readonly StaticPage[] = [
   { path: "/", changefreq: "daily" },

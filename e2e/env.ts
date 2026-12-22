@@ -46,6 +46,8 @@ export const LEGAL = {
   grievancePhone: process.env.NIVAS_LEGAL_GRIEVANCE_OFFICER_PHONE || "+91 80 0000 0000",
   // nivas.in, not nivas.example: production refuses reserved domains (RC-WEB-PRIVACY-SEO-1).
   mailDomain: (process.env.NIVAS_MAIL_DOMAIN || "nivas.in").toLowerCase(),
+  // Counsel's approval (DEC-09). Today, so it covers whatever the texts' newest date is.
+  approvedOn: process.env.NIVAS_LEGAL_APPROVED_ON || new Date().toISOString().slice(0, 10),
 } as const;
 
 /** The API under `/api/v1`. */

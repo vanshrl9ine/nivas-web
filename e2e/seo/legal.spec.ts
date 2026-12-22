@@ -61,6 +61,15 @@ test(...check("seo.legal.details", "DEC-112 a: /grievance names the company, off
   expect(problems).toEqual([]);
 }));
 
+test(...check("seo.legal.approved", "DEC-09: with counsel's approval on file (NIVAS_LEGAL_APPROVED_ON) no legal or company page shows the draft notice", async ({ crawler }) => {
+  const problems = await collect([...LEGAL_PAGES, "/cookies", "/listing-policy", "/about"], async (path) => {
+    const snap = await crawler.snapshot(path);
+    if (snap.status !== 200) return `${path}: status ${snap.status}`;
+    return /pending legal review/i.test(snap.text) ? `${path}: shows the draft notice` : [];
+  });
+  expect(problems).toEqual([]);
+}));
+
 test(...check("seo.legal.mailto", "DEC-112 a: every mailto: on the legal pages and the home page is support@, grievance@ or privacy@ the mail domain (NIVAS_MAIL_DOMAIN), and each page links its mailboxes", async ({ crawler }) => {
   const problems = await collect([...LEGAL_PAGES, "/"], async (path) => {
     const snap = await crawler.snapshot(path);

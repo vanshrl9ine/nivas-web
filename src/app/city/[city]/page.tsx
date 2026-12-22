@@ -9,6 +9,7 @@ import { AtAGlance } from "@/components/city/guide/at-a-glance";
 import { GuideFaq } from "@/components/city/guide/guide-faq";
 import { guideFaq, type GuidePlace } from "@/components/city/guide/guide-text";
 import { CitySwitcher } from "@/components/city/city-switcher";
+import { HomeSearchForm } from "@/components/city/home-search-form";
 import { HomeSections } from "@/components/city/home-sections";
 import { Breadcrumbs, crumbsForJsonLd, type Crumb } from "@/components/listing/breadcrumbs";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -160,6 +161,7 @@ export default async function CityHubPage({ params }: { params: Params }) {
             </Button>
           </div>
         </div>
+        <HomeSearchForm city={city.name} placeholder={`Search in ${city.name}`} />
         <CitySwitcher cities={cities} current={city.slug} />
       </header>
 

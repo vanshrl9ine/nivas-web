@@ -13,12 +13,12 @@ import { SearchMap } from "@/components/map/search-map";
 import { AboutPromotedListings } from "@/components/promoted/about-promoted";
 import { PromotedSlot } from "@/components/promoted/promoted-slot";
 import { PropertyCard, PropertyCardSkeleton } from "@/components/property-card";
+import { SearchCombobox } from "@/components/search/search-combobox";
 import { SaveSearchDialog } from "@/components/search/save-search-dialog";
 import { SearchFilters } from "@/components/search/search-filters";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -44,6 +44,7 @@ import { normalisePromoted } from "@/lib/placements/normalise";
 import { layoutSearchPromoted, searchPromotedParams } from "@/lib/placements/search-layout";
 import { useAsync } from "@/lib/use-async";
 import { mapTilesConfigured } from "@/lib/map-tiles";
+import { rememberSearch } from "@/lib/recent-searches";
 import { currentPoint, NO_LOCATION } from "@/lib/near-me";
 import { searchViewMode, withSearchView, type SearchViewMode } from "@/lib/search-view-mode";
 
@@ -112,10 +113,16 @@ export function SearchView() {
   }, [criteriaKey]);
   const data = loaded?.search ?? null;
 
+  const search = (next: SearchCriteria) => {
+    rememberSearch(next);
+    patch(next);
+    setQueryDraft(null);
+  };
+
   const submitQuery = (event: React.FormEvent) => {
     event.preventDefault();
-    patch({ q: queryDraft?.trim() || undefined });
-    setQueryDraft(null);
+    // The box shows the current text until it is edited.
+    search({ ...criteria, q: (queryDraft ?? criteria.q)?.trim() || undefined });
   };
 
   const searchNearby = async () => {
@@ -184,22 +191,28 @@ export function SearchView() {
       <h1 className="mb-4 text-xl font-semibold">{describeSearch(criteria, formatPrice)}</h1>
 
       {/* Query bar */}
-      <form onSubmit={submitQuery} className="mb-6 flex gap-2" role="search">
-        <div className="relative flex-1">
+      <form
+        onSubmit={submitQuery}
+        action="/search"
+        className="relative mb-6 flex gap-2"
+        role="search"
+      >
+        <SearchCombobox
+          className="pl-9 md:h-8"
+          value={queryDraft ?? criteria.q ?? ""}
+          onValueChange={setQueryDraft}
+          criteria={criteria}
+          onSearch={search}
+        >
           <SearchIcon className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            aria-label="Search listings"
-            className="pl-9"
-            placeholder="Try: 2 bhk koramangala with parking"
-            value={queryDraft ?? criteria.q ?? ""}
-            onChange={(event) => setQueryDraft(event.target.value)}
-          />
-        </div>
-        <Button type="submit">Search</Button>
+        </SearchCombobox>
+        <Button type="submit" className="h-11 md:h-8">
+          Search
+        </Button>
         <Button
           type="button"
           variant="outline"
+          className="h-11 min-w-11 md:h-8 md:min-w-0"
           onClick={() => void searchNearby()}
           title="Search near me"
         >

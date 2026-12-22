@@ -977,6 +977,25 @@ export interface LocalitySuggestion {
   longitude: number | null;
 }
 
+/** One place the search box can offer: an active city, or a locality of one. */
+export interface PlaceSuggestion {
+  type: "LOCALITY" | "CITY";
+  name: string;
+  city: string;
+  citySlug: string;
+  /** The key the search filter `localitySlugs` takes; null for a city. */
+  localitySlug: string | null;
+  localityUrlSlug: string | null;
+  /** Live homes there; null when the count is not known. */
+  listings: number | null;
+}
+
+/** GET /search/suggest: phrases from live listings, and places. */
+export interface SearchSuggestions {
+  suggestions: { text: string; propertyId: string | null; city: string | null }[];
+  places: PlaceSuggestion[];
+}
+
 // -- contact reveal (§3.5) ----------------------------------------------------
 
 export interface ContactRevealRequest {

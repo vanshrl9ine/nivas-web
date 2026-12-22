@@ -13,6 +13,7 @@ import {
 } from "@/lib/api/client";
 import { authApi } from "@/lib/api/endpoints";
 import type { OtpVerifyRequest, RegisterRequest, UserResponse } from "@/lib/api/types";
+import { clearRecentSearches } from "@/lib/recent-searches";
 
 interface AuthState {
   user: UserResponse | null;
@@ -130,6 +131,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Clear locally first: the user asked to sign out, and that should happen
     // whether or not the revoke call reaches the server.
     tokenStore.clear();
+    // Deleting the account signs out through here too.
+    clearRecentSearches();
     setUser(null);
     track("logout", {});
     resetIdentity();

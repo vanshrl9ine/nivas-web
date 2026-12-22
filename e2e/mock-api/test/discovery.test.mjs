@@ -50,6 +50,51 @@ describe("search (§3.4)", () => {
   });
 });
 
+describe("search box suggestions", () => {
+  const suggest = (query) => mock.api(`/api/v1/search/suggest?${query}`);
+
+  it("offers localities and cities with their live homes, and phrases from live listings", async () => {
+    const r = await suggest("q=KOR");
+    assert.equal(r.status, 200);
+    const [koramangala, ...others] = r.json.places;
+    assert.deepEqual(others, []);
+    const live = (await mock.api("/api/v1/search?localitySlugs=bengaluru-koramangala")).json.results.totalElements;
+    assert.deepEqual(koramangala, {
+      type: "LOCALITY", name: "Koramangala", city: "Bengaluru", citySlug: "bengaluru",
+      localitySlug: "bengaluru-koramangala", localityUrlSlug: "koramangala", listings: live,
+    });
+    const texts = r.json.suggestions.map((s) => s.text);
+    assert.ok(texts.includes("2 BHK in Koramangala"));
+    assert.equal(new Set(texts).size, texts.length);
+    assert.deepEqual(Object.keys(r.json.suggestions[0]).sort(), ["city", "propertyId", "text"]);
+  });
+
+  it("knows a city by its old name, a city without homes, and no inactive city", async () => {
+    const [mumbai] = (await suggest("q=bomb")).json.places;
+    assert.deepEqual([mumbai.type, mumbai.name, mumbai.localitySlug, mumbai.localityUrlSlug], ["CITY", "Mumbai", null, null]);
+    assert.equal((await suggest("q=jaip")).json.places[0].listings, 0);
+    assert.deepEqual((await suggest("q=kochi")).json, { suggestions: [], places: [] });
+  });
+
+  it("stays in the given city (slug, name or alias), with at most six places", async () => {
+    for (const city of ["bengaluru", "Bengaluru", "bangalore"]) {
+      const { places, suggestions } = (await suggest(`q=b&city=${city}`)).json;
+      assert.ok([...places, ...suggestions].every((s) => s.city === "Bengaluru"), city);
+    }
+    assert.deepEqual((await suggest("q=kor&city=pune")).json, { suggestions: [], places: [] });
+    assert.ok((await suggest("q=a")).json.places.length <= 6);
+  });
+
+  it("refuses a missing or overlong text, and can be rate limited", async () => {
+    assert.equal((await suggest("")).status, 400);
+    assert.equal((await suggest(`q=${"a".repeat(81)}`)).status, 400);
+    await mock.scenario({ suggest: "rate-limited" });
+    const limited = await suggest("q=kor");
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("retry-after"), "60");
+  });
+});
+
 describe("home and trending (§3.4, §3.11)", () => {
   it("a takeover city shows only the hero and organic listings", async () => {
     const r = (await mock.api("/api/v1/home/mumbai")).json;

@@ -19,7 +19,7 @@ test(...check("journey.seeker.home", "UAT-001 home: search box, a tile for every
   // The page may fill in after hydration: wait for the city tiles before reading it.
   await page.locator("main a[href^='/city/']").first().waitFor();
   const problems: string[] = [];
-  if (!(await page.getByRole("searchbox").or(page.getByRole("textbox")).first().isVisible())) problems.push("no search box");
+  if (!(await page.getByRole("combobox", { name: "Search listings" }).isVisible())) problems.push("no search box");
   const tiles = await page.locator("main a[href^='/city/']").evaluateAll((as) => as.map((a) => a.getAttribute("href")));
   for (const city of cities.filter((c) => c.active !== false)) {
     if (!tiles.includes(`/city/${city.slug}`)) problems.push(`no tile linking to /city/${city.slug}`);
